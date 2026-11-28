@@ -384,6 +384,9 @@ class MainActivity : ComponentActivity() {
         content.removeAllViews()
         (tab.web.parent as? ViewGroup)?.removeView(tab.web)
         content.addView(tab.web, FrameLayout.LayoutParams(-1, -1))
+        // sanfter Übergang beim Tab-Wechsel
+        tab.web.alpha = 0.35f
+        tab.web.animate().alpha(1f).setDuration(200).start()
         tab.web.onResume()
         tab.pendingUrl?.let { tab.pendingUrl = null; tab.web.loadUrl(it) }
         address.clearFocus()
@@ -700,7 +703,9 @@ class MainActivity : ComponentActivity() {
         tabCount.text = if (tabs.size > 99) ":D" else tabs.size.toString()
         val bar = if (t.isPrivate) getColor(R.color.private_bar) else yoru
         topBar.setBackgroundColor(bar)
-        bottomBar.setBackgroundColor(bar)
+        findViewById<View>(R.id.root).setBackgroundColor(bar)
+        // Liquid Glass: schwebende Glas-Leiste unten, im privaten Tab rötlich getönt
+        if (bottomBar.tag != t.isPrivate) { bottomBar.tag = t.isPrivate; bottomBar.setBackgroundResource(if (t.isPrivate) R.drawable.glass_pill_private else R.drawable.glass_pill) }
         address.hint = if (t.isPrivate) "Privat suchen oder Adresse eingeben" else "Suchen oder Adresse eingeben"
     }
 
@@ -1423,9 +1428,12 @@ class MainActivity : ComponentActivity() {
         val dlg = Dialog(this)
         val wrap = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(getColor(R.color.kasumi))
-            setPadding(dp(12), dp(16), dp(12), dp(12))
+            setBackgroundResource(R.drawable.sheet_bg)
+            setPadding(dp(14), dp(10), dp(14), dp(14))
         }
+        // Griff oben am Blatt
+        wrap.addView(View(this).apply { setBackgroundResource(R.drawable.badge_bg); alpha = 0.35f },
+            LinearLayout.LayoutParams(dp(40), dp(5)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(12) })
         val head = TextView(this).apply {
             text = "Tabs"
             contentDescription = "Tabs. Lange auf einen Tab drücken, um ihn zu gruppieren"
@@ -1480,8 +1488,8 @@ class MainActivity : ComponentActivity() {
                 val row = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    setPadding(dp(10), dp(6), dp(4), dp(6))
-                    if (t === active) setBackgroundColor(0x22F2B3C5)
+                    setPadding(dp(12), dp(10), dp(4), dp(10))
+                    setBackgroundResource(if (t === active) R.drawable.glass_card_active else R.drawable.glass_card)
                     alpha = when (wilt(t)) { 1 -> 0.85f; 2 -> 0.6f; 3 -> 0.42f; else -> 1f }
                 }
                 val seal = TextView(this).apply {
@@ -1491,7 +1499,9 @@ class MainActivity : ComponentActivity() {
                     textSize = 14f
                     typeface = Typeface.SERIF
                     setTextColor(if (t.isPrivate) Color.WHITE else getColor(R.color.sakura))
-                    setBackgroundColor(if (t.isPrivate) getColor(R.color.beni) else 0x29F2B3C5)
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        cornerRadius = dp(10).toFloat(); setColor(if (t.isPrivate) getColor(R.color.beni) else 0x29F2B3C5)
+                    }
                 }
                 row.addView(seal, LinearLayout.LayoutParams(dp(30), dp(30)))
                 val texts = LinearLayout(this).apply {
@@ -1522,8 +1532,8 @@ class MainActivity : ComponentActivity() {
                     val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
                     line.addView(View(this).apply { setBackgroundColor(groupColor) }, LinearLayout.LayoutParams(dp(3), -1).apply { marginEnd = dp(4) })
                     line.addView(row, LinearLayout.LayoutParams(0, -2, 1f))
-                    list.addView(line, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(2) })
-                } else list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(2) })
+                    list.addView(line, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+                } else list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
             }
         }
         fill()
@@ -1533,7 +1543,8 @@ class MainActivity : ComponentActivity() {
             text = label
             isAllCaps = false
             setTextColor(if (primary) getColor(R.color.fukai) else getColor(R.color.washi))
-            setBackgroundColor(if (primary) getColor(R.color.sakura) else 0x22EEE7E2)
+            setBackgroundResource(if (primary) R.drawable.glass_button_primary else R.drawable.glass_button)
+            stateListAnimator = null
             setOnClickListener { onClick(); dlg.dismiss() }
         }
         val faded = tabs.filter { wilt(it) >= 2 }
@@ -1541,7 +1552,7 @@ class MainActivity : ComponentActivity() {
             wrap.addView(Button(this).apply {
                 text = "${faded.size} verblühte ${if (faded.size == 1) "Tab" else "Tabs"} aufräumen"
                 isAllCaps = false
-                setTextColor(getColor(R.color.sakura)); setBackgroundColor(0x1FF2B3C5)
+                setTextColor(getColor(R.color.sakura)); setBackgroundResource(R.drawable.glass_card); stateListAnimator = null
                 setOnClickListener { faded.forEach { closeTab(it) }; toast("${faded.size} ${if (faded.size == 1) "Tab" else "Tabs"} aufgeräumt"); dlg.dismiss() }
             }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
         }
@@ -1554,6 +1565,8 @@ class MainActivity : ComponentActivity() {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             setLayout(ViewGroup.LayoutParams.MATCH_PARENT, (resources.displayMetrics.heightPixels * 0.7).toInt())
             setGravity(Gravity.BOTTOM)
+            setWindowAnimations(R.style.SheetAnim)
+            setDimAmount(0.45f)
         }
         dlg.show()
     }

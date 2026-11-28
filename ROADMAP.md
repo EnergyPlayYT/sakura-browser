@@ -92,7 +92,7 @@ Vorbild ist der „Beta Browser“ (https://beta-browser.de/). Jede Etappe wird 
 - [x] Linux-Version (AppImage, aktualisiert sich selbst).
 - [x] Sakura-Webseite mit Download für Windows, Linux und Android.
 - [ ] Sync 2.0: Passwörter verschlüsselt zwischen PC und Handy abgleichen, Passwortmanager am Handy.
-- [ ] Handy-App im Liquid-Glass-Look (Tab-Übersicht als Karten, schwebendes Menü, Animationen).
+- [x] Handy-App im Liquid-Glass-Look (Tab-Übersicht als Karten, schwebendes Menü, Animationen).
 
 ## Etappe 11 – Komfort und Extras
 - [x] Zoom pro Seite merken.

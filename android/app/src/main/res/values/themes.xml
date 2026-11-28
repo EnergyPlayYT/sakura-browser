@@ -9,11 +9,22 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:alertDialogTheme">@style/Dialog.Sakura</item>
+        <item name="android:popupMenuStyle">@style/Popup.Sakura</item>
+    </style>
+    <!-- Liquid Glass: abgerundete Glas-Menüs und -Dialoge, Tab-Übersicht gleitet von unten herein -->
+    <style name="Popup.Sakura" parent="android:Widget.Material.PopupMenu">
+        <item name="android:popupBackground">@drawable/popup_bg</item>
+        <item name="android:popupElevation">12dp</item>
+    </style>
+    <style name="SheetAnim">
+        <item name="android:windowEnterAnimation">@anim/sheet_in</item>
+        <item name="android:windowExitAnimation">@anim/sheet_out</item>
     </style>
     <style name="Dialog.Sakura" parent="android:Theme.Material.Dialog.Alert">
         <item name="android:colorAccent">@color/sakura</item>
         <item name="android:colorBackground">#2C2950</item>
         <item name="android:textColorPrimary">@color/washi</item>
+        <item name="android:windowBackground">@drawable/dialog_bg</item>
     </style>
     <style name="BarButton">
         <item name="android:layout_width">0dp</item>

@@ -90,6 +90,17 @@
   .dl .bar i { display: block; height: 100%; background: var(--sakura); border-radius: 2px; transition: width .4s; }
   .dl .txt small.failed { color: var(--err); }
   .dl .fav { font-size: 11px; }
+  /* Liquid Glass wie am PC: Glas-Karten, runde Knöpfe, schwebende Reiterleiste */
+  nav { background: rgba(var(--yoru-rgb, 28, 26, 51), .78); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); }
+  .item { margin: 0 2px 8px; padding: 12px 10px; border-radius: 18px; background: rgba(var(--washi-rgb), .045);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07), inset 0 0 0 1px rgba(var(--washi-rgb), .06); transition: transform .3s cubic-bezier(.34, 1.36, .64, 1), background .2s; }
+  .item:active { transform: scale(.98); }
+  .btn { border-radius: 21px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08); transition: transform .3s cubic-bezier(.34, 1.36, .64, 1); }
+  .btn:active { transform: scale(.95); }
+  .btn.primary { box-shadow: 0 6px 18px rgba(var(--sakura-rgb), .28); }
+  .status { border-radius: 16px; background: rgba(var(--washi-rgb), .05); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06); }
+  #main.enter { animation: glass-in .35s cubic-bezier(.32, .72, 0, 1); }
+  @keyframes glass-in { from { opacity: 0; transform: translateY(8px); } }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
@@ -132,6 +143,7 @@ applyTheme();
 
 function route() {
   const k = (location.hash || '#bookmarks').slice(1);
+  main.classList.remove('enter'); void main.offsetWidth; main.classList.add('enter'); // sanft einblenden beim Reiterwechsel
   for (const a of document.querySelectorAll('nav a')) a.classList.toggle('on', a.id === 't-' + k);
   if (k.startsWith('read-')) { for (const a of document.querySelectorAll('nav a')) a.classList.toggle('on', a.id === 't-readlist'); clearTimeout(dlTimer); readItem(k.slice(5)); return; }
   document.title = { bookmarks: 'Lesezeichen', history: 'Verlauf', downloads: 'Downloads', readlist: 'Leseliste', notes: 'Notizen', settings: 'Einstellungen', scripts: 'Eigene Skripte', watches: 'Preiswecker', timetravel: 'Zeitreise', tempmail: 'Wegwerf-E-Mail', focus: 'Fokus-Modus' }[k] || 'Sakura';
