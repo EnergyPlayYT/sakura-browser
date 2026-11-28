@@ -170,6 +170,7 @@ async function renderSettings() {
   <section class="set">
     <h3>Startseite</h3>
     <label class="switch"><input type="checkbox" id="nt-widgets"${p.ntWidgets !== false ? ' checked' : ''}><span>Widgets zeigen: Uhrzeit in Japan, Wetter, Tageszitat</span></label>
+    <label class="switch"><input type="checkbox" id="nt-deals"${p.gameDeals ? ' checked' : ''}><span>Gaming-Deals: aktuelle Gratis-Spiele (Epic, Steam, GOG, Prime Gaming) auf der Startseite</span></label>
     <label class="field">Ort für das Wetter
       <input id="nt-city" type="text" maxlength="60" placeholder="z. B. Berlin" value="${esc(p.weatherCity || '')}">
     </label>
@@ -271,6 +272,7 @@ async function renderSettings() {
   $('#pp-allow').onchange = e => api.call('setPrefs', { popupAllow: lines(e.target.value).map(u => hostOf(/^https?:/.test(u) ? u : 'https://' + u)) });
   $('#saver').onchange = e => api.call('setPrefs', { batterySaver: e.target.value });
   $('#nt-widgets').onchange = e => api.call('setPrefs', { ntWidgets: e.target.checked });
+  $('#nt-deals').onchange = e => api.call('setPrefs', { gameDeals: e.target.checked });
   $('#nt-city').onchange = e => api.call('setPrefs', { weatherCity: e.target.value.trim().slice(0, 60) });
   $('#phish').onchange = e => api.call('setPrefs', { phishWarn: e.target.checked });
   $('#ck-on').onchange = e => api.call('setPrefs', { cookieReject: e.target.checked });

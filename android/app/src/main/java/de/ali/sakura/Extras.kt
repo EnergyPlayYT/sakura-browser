@@ -316,3 +316,37 @@ class TempMail(private val store: Store) {
 
     fun forget() { store.data.remove("tempMail"); store.save() }
 }
+
+// ================================================================ Gaming-Deals (gleiche Regeln wie desktop/lib/deals.js; im Hintergrund aufrufen)
+object GameDeals {
+    private const val API = "https://www.gamerpower.com/api/giveaways?type=game&sort-by=date"
+    private val STORES = Regex("epic|steam|gog|prime|ubisoft|ea app|origin|itch", RegexOption.IGNORE_CASE)
+    private var cacheAt = 0L
+    private var cache = JSONArray()
+
+    @Synchronized fun list(): JSONArray {
+        val now = System.currentTimeMillis()
+        if (now - cacheAt < 3 * 3_600_000L && cache.length() > 0) return cache
+        val c = URL(API).openConnection() as HttpURLConnection
+        c.connectTimeout = 15000; c.readTimeout = 20000
+        c.setRequestProperty("Accept", "application/json")
+        if (c.responseCode !in 200..299) { c.disconnect(); throw IllegalStateException("Liste nicht erreichbar") }
+        val raw = JSONArray(c.inputStream.bufferedReader().use { it.readText() })
+        c.disconnect()
+        val fmt = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT)
+        val out = (0 until raw.length()).mapNotNull { raw.optJSONObject(it) }.filter { g ->
+            g.optString("title").isNotEmpty() && g.optString("open_giveaway_url").startsWith("https://") &&
+                STORES.containsMatchIn(g.optString("platforms")) && g.optString("status") != "Expired"
+        }.map { g ->
+            val end = try { fmt.parse(g.optString("end_date"))?.time ?: 0L } catch (_: Exception) { 0L }
+            val store = (STORES.find(g.optString("platforms"))?.value ?: "").replaceFirstChar { it.uppercase() }.replace("Gog", "GOG").replace("Ea app", "EA")
+            JSONObject().put("id", g.optString("id"))
+                .put("title", g.optString("title").replace(Regex("\\s+Giveaway$", RegexOption.IGNORE_CASE), "").take(80))
+                .put("store", store).put("worth", if (g.optString("worth").startsWith("$")) g.optString("worth") else "")
+                .put("end", if (end > now) end else 0L).put("url", g.optString("open_giveaway_url"))
+                .put("image", g.optString("thumbnail").takeIf { it.startsWith("https://") } ?: "")
+        }.sortedBy { if (it.optLong("end") > 0) it.optLong("end") else Long.MAX_VALUE }.take(6)
+        cache = JSONArray(out); cacheAt = now
+        return cache
+    }
+}

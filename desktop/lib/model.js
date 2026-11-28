@@ -28,7 +28,8 @@ const DEFAULT_PREFS = {
   cookieAllow: [],    // Seiten, auf denen Banner nicht abgelehnt werden
   animations: true,    // Animationen und weiches Scrollen
   ntWidgets: true,     // Startseite: Uhrzeit in Japan, Wetter, Tageszitat
-  weatherCity: '',     // Ort für das Wetter auf der Startseite
+  weatherCity: '',
+  gameDeals: false,    // Startseite: aktuelle Gratis-Spiele (Epic, Steam, GOG …)     // Ort für das Wetter auf der Startseite
   phishWarn: true,     // vor bekannten Betrugsseiten warnen
   mouseGestures: true,
   linkPreview: true,

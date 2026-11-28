@@ -43,6 +43,7 @@ object SyncModel {
         .put("phishWarn", true)
         .put("ntWidgets", true)
         .put("weatherCity", "")
+        .put("gameDeals", false)
         .put("readerSize", 20)
         .put("readerTheme", "sepia")
         .put("steamInfo", true)

@@ -3266,8 +3266,14 @@ const pageCommands = {
     const patch = {};
     if ('weatherCity' in arg) patch.weatherCity = String(arg.weatherCity || '').trim().slice(0, 60);
     if ('ntWidgets' in arg) patch.ntWidgets = !!arg.ntWidgets;
+    if ('gameDeals' in arg) patch.gameDeals = !!arg.gameDeals;
     store.setPrefs(patch);
     return { ok: true };
+  },
+  // Startseite: Gratis-Spiele (Gaming-Deals)
+  gameDeals: async (wc, arg, from = {}) => {
+    if (!from.top || !/^sakura:\/\/newtab\//.test(from.url || '')) return null;
+    try { return await require('./lib/deals').gameDeals((u, o) => net.fetch(u, o)); } catch (e) { return { error: e.message }; }
   },
   // Warnseite: „Trotzdem öffnen“ gibt die Domain bis zum Neustart frei
   phishAllow: (wc, url, from = {}) => {

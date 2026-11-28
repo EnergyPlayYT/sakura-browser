@@ -623,6 +623,7 @@ async function settings() {
   <section>
     <h2>Cookie-Banner</h2>
     <label class="sw"><input type="checkbox" id="ck-on"${p.cookieReject !== false ? ' checked' : ''}><span>Cookie-Banner automatisch ablehnen</span></label>
+    <label class="sw"><input type="checkbox" id="deals-on"${p.gameDeals ? ' checked' : ''}><span>Gaming-Deals: Gratis-Spiele auf der Startseite</span></label>
     <p>Sakura klickt bei Zustimmungsfenstern auf „Alle ablehnen“ oder „Nur notwendige“. Eine Ausnahme setzt du über das Schild.</p>
     <label class="f">Ausnahmen – hier nichts ablehnen (eine Seite pro Zeile)<textarea id="ck-allow" spellcheck="false">${esc((p.cookieAllow || []).join('\n'))}</textarea></label>
   </section>
@@ -679,6 +680,7 @@ async function settings() {
   $('#vd-intro').onchange = e => api.call('setPrefs', { skipIntro: e.target.checked });
   $('#vd-next').onchange = e => api.call('setPrefs', { autoNext: e.target.checked });
   $('#ck-on').onchange = e => api.call('setPrefs', { cookieReject: e.target.checked });
+  $('#deals-on').onchange = e => api.call('setPrefs', { gameDeals: e.target.checked });
   $('#ck-allow').onchange = e => api.call('setPrefs', { cookieAllow: lines(e.target.value).map(u => host(/^https?:/.test(u) ? u : 'https://' + u)) });
   $('#bgs').onchange = e => api.call('setPrefs', { backgrounds: lines(e.target.value) });
   $('#bgmin').onchange = e => api.call('setPrefs', { bgMinutes: Math.max(1, Number(e.target.value) || 1) });
