@@ -1603,6 +1603,18 @@ async function checkProduct(tab) {
     if (ok !== !!tab.product) { tab.product = ok; tab.w.sendState(); }
   } catch {}
 }
+// Vorlesen (assets/readaloud.js) in einer abgeschotteten Welt der Seite: Stimme und Steuerleiste, Seite kann nicht hineinpfuschen
+const READ_WORLD = 1002;
+async function readAloud(w) {
+  const t = w.active;
+  if (!t || t.pending || t.view.webContents.isDestroyed()) return null;
+  const code = readerFile('readaloud.js');
+  try {
+    const r = await t.view.webContents.executeJavaScriptInIsolatedWorld(READ_WORLD, [{ code: code + '\n;window.__sakuraRead && window.__sakuraRead()' }]);
+    if (r === 'empty') w.ui.webContents.send('toast', 'Auf dieser Seite gibt es keinen Text zum Vorlesen.');
+    return r;
+  } catch { return null; }
+}
 async function checkReadable(tab) {
   const wc = tab.view.webContents;
   if (wc.isDestroyed() || tab.reader || !/^https?:/i.test(wc.getURL()) || !wc.executeJavaScriptInIsolatedWorld) return;
@@ -2491,6 +2503,7 @@ function attachShortcuts(wc, winOrGetter) {
     else if (c && k === 'f') w.openFind();
     else if (c && i.alt && k === 'p') floating ? unfloat() : floatVideo(w);
     else if (k === 'f9') toggleReader(w);
+    else if (c && i.shift && k === 'u') readAloud(w);
     else if (c && k === 'p') act && act.print();
     else if (c && k === 's') savePdf(w);
     else if (c && (k === '+' || k === '=')) w.zoom(0.5);
@@ -2935,6 +2948,7 @@ const uiCommands = {
     return true;
   },
   gardenTidy: w => gardenTidy(w),
+  readAloud: w => readAloud(w),
   // Zeitreise
   ttInfo: () => ({ enabled: store.data.timeTravel === true, count: timeTravel.items.length, bytes: timeTravel.bytes }),
   ttSet: (w, on) => { store.data.timeTravel = on === true; store.save(); return uiCommands.ttInfo(); },

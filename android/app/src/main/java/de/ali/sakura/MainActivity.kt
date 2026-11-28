@@ -239,6 +239,11 @@ class MainActivity : ComponentActivity() {
         checkWatches()
     }
 
+    override fun onDestroy() {
+        tts?.shutdown()
+        super.onDestroy()
+    }
+
     override fun onPause() {
         super.onPause()
         active?.web?.onPause()
@@ -1188,6 +1193,103 @@ class MainActivity : ComponentActivity() {
     }
 
     // ================================================================ Dialoge
+    // ---------- Vorlesen: Text holt assets/readaloud.js (wie am PC), sprechen übernimmt Android
+    private var tts: android.speech.tts.TextToSpeech? = null
+    private var ttsReady = false
+    private var ttsParts = listOf<String>()
+    private var ttsIndex = 0
+    private var ttsPlaying = false
+    private var ttsRate = 1f
+    private var ttsBar: LinearLayout? = null
+    private var ttsLabel: TextView? = null
+    private var ttsPlayBtn: TextView? = null
+    private var ttsLocale: java.util.Locale = java.util.Locale.GERMAN
+    private val readScript by lazy { try { assets.open("readaloud.js").bufferedReader().use { it.readText() } } catch (_: Exception) { "" } }
+
+    private fun readAloud(t: Tab) {
+        t.web.evaluateJavascript("$readScript\n;window.__sakuraReadText ? window.__sakuraReadText() : ''") { res ->
+            val json = try { org.json.JSONArray("[$res]").optString(0) } catch (_: Exception) { "" }
+            val o = try { JSONObject(json) } catch (_: Exception) { null }
+            val parts = o?.optJSONArray("parts")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } } ?: emptyList()
+            if (parts.isEmpty()) { toast("Auf dieser Seite gibt es keinen Text zum Vorlesen."); return@evaluateJavascript }
+            ttsLocale = o?.optString("lang")?.takeIf { it.isNotBlank() }?.let { java.util.Locale.forLanguageTag(it) } ?: java.util.Locale.GERMAN
+            ttsParts = parts; ttsIndex = 0; ttsPlaying = true
+            showTtsBar()
+            if (tts == null) {
+                tts = android.speech.tts.TextToSpeech(this) { status ->
+                    ttsReady = status == android.speech.tts.TextToSpeech.SUCCESS
+                    if (!ttsReady) { toast("Die Sprachausgabe deines Handys ist nicht verfügbar."); stopTts() }
+                    else tts?.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+                        override fun onStart(id: String?) {}
+                        override fun onDone(id: String?) { content.post { if (ttsPlaying && id == "s$ttsIndex") { ttsIndex++; speakTts() } } }
+                        @Deprecated("Deprecated in Java") override fun onError(id: String?) { content.post { if (ttsPlaying) { ttsIndex++; speakTts() } } }
+                    })
+                    if (ttsReady) speakTts()
+                }
+            } else if (ttsReady) speakTts()
+        }
+    }
+
+    private fun speakTts() {
+        val e = tts ?: return
+        paintTts()
+        if (!ttsPlaying) { e.stop(); return }
+        if (ttsIndex >= ttsParts.size) { stopTts(); return }
+        e.language = ttsLocale
+        e.setSpeechRate(ttsRate)
+        e.speak(ttsParts[ttsIndex], android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "s$ttsIndex")
+    }
+
+    private fun paintTts() {
+        ttsLabel?.text = "Satz ${minOf(ttsIndex + 1, ttsParts.size)} von ${ttsParts.size}"
+        ttsPlayBtn?.text = if (ttsPlaying) "Pause" else "Weiter"
+    }
+
+    private fun stopTts() {
+        ttsPlaying = false
+        tts?.stop()
+        ttsBar?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        ttsBar = null
+    }
+
+    private fun showTtsBar() {
+        if (ttsBar != null) { paintTts(); return }
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundResource(R.drawable.glass_pill)
+            elevation = dp(10).toFloat()
+            setPadding(dp(14), dp(4), dp(6), dp(4))
+        }
+        fun btn(label: String, primary: Boolean = false, onClick: () -> Unit) = TextView(this).apply {
+            text = label; gravity = Gravity.CENTER; textSize = 14f
+            setTextColor(getColor(if (primary) R.color.fukai else R.color.washi))
+            setBackgroundResource(if (primary) R.drawable.glass_button_primary else R.drawable.glass_button)
+            setPadding(dp(12), 0, dp(12), 0)
+            setOnClickListener { onClick() }
+        }
+        val label = TextView(this).apply { setTextColor(getColor(R.color.usuzumi)); textSize = 12.5f }
+        bar.addView(label, LinearLayout.LayoutParams(0, -2, 1f))
+        val lp = { LinearLayout.LayoutParams(-2, dp(38)).apply { marginStart = dp(5) } }
+        bar.addView(btn("‹") { ttsIndex = maxOf(0, ttsIndex - 1); speakTts() }, lp())
+        val play = btn("Pause", true) { ttsPlaying = !ttsPlaying; speakTts() }
+        bar.addView(play, lp())
+        bar.addView(btn("›") { ttsIndex = minOf(ttsParts.size - 1, ttsIndex + 1); speakTts() }, lp())
+        val rateBtn = btn("1×") {}
+        rateBtn.setOnClickListener {
+            ttsRate = if (ttsRate >= 2f) 0.75f else ttsRate + 0.25f
+            rateBtn.text = (if (ttsRate % 1f == 0f) ttsRate.toInt().toString() else ttsRate.toString().replace('.', ',')) + "×"
+            if (ttsPlaying) speakTts()
+        }
+        bar.addView(rateBtn, lp())
+        bar.addView(btn("✕") { stopTts() }, lp())
+        ttsLabel = label; ttsPlayBtn = play; ttsBar = bar
+        findViewById<FrameLayout>(R.id.root).addView(bar, FrameLayout.LayoutParams(-1, dp(56)).apply {
+            gravity = Gravity.BOTTOM; leftMargin = dp(14); rightMargin = dp(14); bottomMargin = dp(84)
+        })
+        paintTts()
+    }
+
     // ---------- Passwortmanager auf Webseiten (Sync 2.0)
     private fun unlockPasswords(done: (Boolean) -> Unit) {
         if (System.currentTimeMillis() < pwUnlockedUntil) { done(true); return }
@@ -1381,6 +1483,7 @@ class MainActivity : ComponentActivity() {
         if (page && t != null) {
             val items = mutableListOf<Pair<String, () -> Unit>>(
                 "Auf der Seite suchen" to { openFind() },
+                "Vorlesen" to { readAloud(t) },
                 "Seite übersetzen" to { translate(t) },
                 "Teilen …" to {
                     startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
