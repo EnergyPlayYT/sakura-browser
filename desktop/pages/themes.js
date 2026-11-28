@@ -37,7 +37,8 @@
     const auto = prefs.theme === 'jahreszeit';
     const season = auto ? seasonOf(now) : prefs.theme === 'momiji' ? 'autumn' : prefs.theme === 'yuki' ? 'winter' : prefs.theme === 'natsu' ? 'summer' : 'spring';
     let t = auto ? BY_ID[SEASONS[season]] : (BY_ID[prefs.theme] || BY_ID.sakura);
-    if (auto && isNight(now)) { // Nacht: Flächen und Himmel dunkler, wärmerer Mond
+    const night = (auto && isNight(now)) || prefs.quietNight === true; // Ruhemodus: ruhigere, dunklere Farben
+    if (night) { // Nacht: Flächen und Himmel dunkler, wärmerer Mond
       const d = c => mix(c, '#000000', .28);
       t = { ...t, yoru: d(t.yoru), kasumi: d(t.kasumi), fukai: d(t.fukai), pop: d(t.pop), panel: d(t.panel), sky: t.sky.map(d), moon: mix(t.moon, '#FFD9A0', .35) };
     }
@@ -56,7 +57,7 @@
       center: mix(accent, '#5A1028', .55),
       // Was auf der Startseite fällt: Blüten, Glühwürmchen, Ahornblätter oder Schnee
       fall: season === 'summer' ? 'fireflies' : season === 'autumn' ? 'leaves' : season === 'winter' ? 'snow' : 'petals',
-      night: auto && isNight(now)
+      night
     };
     return { id: auto ? 'jahreszeit' : t.id, label: t.label, dark: t.dark, accent, colors: { ...t, accent }, vars, scene };
   }

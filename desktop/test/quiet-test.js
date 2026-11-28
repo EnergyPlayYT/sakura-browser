@@ -1,0 +1,23 @@
+// Ruhemodus und Benachrichtigungs-Zentrale: Zeiten über Mitternacht, stumme Seiten, Protokoll
+const assert = require('assert');
+const Q = require('../lib/quiet');
+const at = (h, m = 0) => new Date(2026, 10, 28, h, m).getTime();
+const c = { on: true, from: '22:00', to: '07:00' };
+assert(Q.active(c, at(23)) && Q.active(c, at(3)) && !Q.active(c, at(12)) && !Q.active(c, at(7)), 'über Mitternacht');
+assert(!Q.active({ ...c, on: false }, at(23)), 'aus');
+assert(Q.active({ on: true, from: '13:00', to: '14:00' }, at(13, 30)) && !Q.active({ on: true, from: '13:00', to: '14:00' }, at(14)));
+assert.deepEqual(Q.normalize({ pause: 7, from: 'quatsch' }), { on: false, from: '22:00', to: '07:00', pause: 0 });
+const store = { data: {}, save() {} };
+const n = new Q.NotifyCenter(store);
+assert.equal(n.add('www.chat.example', { title: 'Hallo', body: 'Neue Nachricht' }), true, 'normal: zeigen');
+n.setMuted('chat.example', true);
+assert.equal(n.add('chat.example', { title: 'Noch eine' }), false, 'stumm: nicht zeigen');
+assert.equal(n.add('news.example', { title: 'Eilmeldung' }, true), false, 'Ruhemodus: sammeln');
+const l = n.list();
+assert.deepEqual(l.log.map(x => [x.host, x.shown, x.why]), [['news.example', false, 'ruhe'], ['chat.example', false, 'stumm'], ['chat.example', true, '']]);
+assert.deepEqual(l.muted, ['chat.example']);
+n.setMuted('chat.example', false); assert.deepEqual(n.list().muted, []);
+for (let i = 0; i < 250; i++) n.add('x.example', { title: 'n' + i });
+assert.equal(n.list().log.length, 200, 'höchstens 200');
+n.clear(); assert.equal(n.list().log.length, 0);
+console.log('Ruhemodus und Benachrichtigungen ok');

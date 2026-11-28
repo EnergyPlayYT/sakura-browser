@@ -208,6 +208,61 @@ if (/^https?:$/.test(location.protocol)) {
   window.addEventListener('scroll', closeBox, true);
 }
 
+// Benachrichtigungs-Zentrale: Benachrichtigungen der Seite laufen über Sakura (Protokoll, stummgeschaltete Seiten, Ruhemodus).
+// Die Seite bekommt einen gleichwertigen Ersatz für window.Notification; angezeigt wird erst, wenn Sakura zustimmt.
+if (/^https?:$/.test(location.protocol) && window.top === window) {
+  try {
+    contextBridge.executeInMainWorld({ func: () => {
+      const Real = window.Notification;
+      if (!Real || Real.__sakura) return;
+      const live = new Map(); let n = 0;
+      class Notification extends EventTarget {
+        constructor(title, opts = {}) {
+          super();
+          if (Real.permission !== 'granted') { /* wie im Original: ohne Erlaubnis passiert nichts */ }
+          this.title = String(title); this.body = String((opts && opts.body) || ''); this.tag = String((opts && opts.tag) || '');
+          this.icon = String((opts && opts.icon) || ''); this.data = opts && opts.data; this.silent = !!(opts && opts.silent);
+          this.onclick = this.onshow = this.onclose = this.onerror = null;
+          this._id = ++n; live.set(this._id, this);
+          window.postMessage({ __sakuraNotify: { id: this._id, title: this.title, body: this.body, tag: this.tag, icon: this.icon, silent: this.silent } }, '*');
+        }
+        close() { window.postMessage({ __sakuraNotifyClose: this._id }, '*'); }
+        static get permission() { return Real.permission; }
+        static requestPermission(cb) { return Real.requestPermission(cb); }
+        static get maxActions() { return Real.maxActions || 0; }
+      }
+      Notification.__sakura = true;
+      window.addEventListener('message', e => {
+        const d = e.source === window && e.data && e.data.__sakuraNotifyEvent;
+        const o = d && live.get(d.id);
+        if (!o) return;
+        const ev = new Event(d.type);
+        try { if (typeof o['on' + d.type] === 'function') o['on' + d.type](ev); } catch (x) {}
+        o.dispatchEvent(ev);
+        if (d.type === 'close' || d.type === 'error') live.delete(d.id);
+      });
+      Object.defineProperty(window, 'Notification', { value: Notification, writable: true, configurable: true });
+    } });
+    const shown = new Map();
+    window.addEventListener('message', async e => {
+      if (e.source !== window || !e.data) return;
+      const c = e.data.__sakuraNotifyClose;
+      if (c) { const r = shown.get(c); if (r) r.close(); return; }
+      const d = e.data.__sakuraNotify;
+      if (!d || typeof d.id !== 'number') return;
+      const back = type => window.postMessage({ __sakuraNotifyEvent: { id: d.id, type } }, '*');
+      const ok = await ipcRenderer.invoke('notify', { title: String(d.title).slice(0, 200), body: String(d.body).slice(0, 500) }).catch(() => true);
+      if (!ok || Notification.permission !== 'granted') { back('close'); return; }
+      try {
+        const r = new Notification(d.title, { body: d.body, tag: d.tag || undefined, icon: d.icon || undefined, silent: d.silent });
+        shown.set(d.id, r);
+        r.onclick = () => back('click'); r.onshow = () => back('show'); r.onerror = () => back('error');
+        r.onclose = () => { back('close'); shown.delete(d.id); };
+      } catch (x) { back('error'); }
+    });
+  } catch (e) { /* ältere Electron-Version: Benachrichtigungen laufen wie bisher */ }
+}
+
 // Chrome Web Store: „Zu Chrome hinzufügen“ wird zu „Zu Sakura hinzufügen“
 if (location.hostname === 'chromewebstore.google.com') {
   const ID_RE = /\/detail\/(?:[^/?#]+\/)?([a-p]{32})(?:[/?#]|$)/;

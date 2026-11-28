@@ -48,6 +48,7 @@ const Popups = require('./lib/popups');
 const Passwords = require('./lib/passwords');
 const { Watcher } = require('./lib/watch');
 const { TimeTravel } = require('./lib/timetravel');
+const Quiet = require('./lib/quiet');
 const { Emotes } = require('./lib/emotes');
 const { Steam } = require('./lib/steam');
 let autoUpdater = null;
@@ -124,12 +125,25 @@ app.userAgentFallback = app.userAgentFallback
   .join(' ');
 
 /** Aktuelles Design (Farben) aus den Einstellungen */
-function theme() { return Themes.resolve(store.prefs()); }
+function theme() { return Themes.resolve({ ...store.prefs(), quietNight: quietActive() }); }
+// Ruhemodus (lib/quiet.js): zu festen Zeiten Benachrichtigungen sammeln, ruhigere Farben, Pausen-Erinnerung
+function quietActive() { return Quiet.active(store && store.data.quiet); }
+let notifyCenter = null, pauseMin = 0;
+function pauseTick() {
+  const q = Quiet.normalize(store.data.quiet);
+  const focused = [...windows].some(w => !w.win.isDestroyed() && w.win.isFocused());
+  if (!q.pause) { pauseMin = 0; return; }
+  pauseMin = focused ? pauseMin + 1 : Math.max(0, pauseMin - 2);
+  if (pauseMin >= q.pause) {
+    pauseMin = 0;
+    const w = [...windows].find(x => !x.win.isDestroyed() && x.win.isFocused());
+    if (w) w.ui.webContents.send('toast', `Du bist seit ${q.pause} Minuten am Bildschirm – Zeit für eine kurze Pause. Schau ein paar Sekunden in die Ferne.`);
+  }
+}
 // Jahreszeiten-Design: bei Wechsel von Jahres- oder Tageszeit Oberfläche und Startseiten neu färben
 let lastSeasonKey = null;
 function seasonTick() {
-  if (store.prefs().theme !== 'jahreszeit') { lastSeasonKey = null; return; }
-  const r = theme(), key = r.colors.yoru + r.scene.fall;
+  const r = theme(), key = r.colors.yoru + r.scene.fall + quietActive();
   if (lastSeasonKey && key !== lastSeasonKey) { for (const w of windows) w.applyTheme(); broadcastState(); }
   lastSeasonKey = key;
 }
@@ -1529,6 +1543,7 @@ async function extractPage(url) {
   }
 }
 function watchNotify(w, change) {
+  if (quietActive()) return; // Ruhemodus: steht trotzdem im Preiswecker
   try {
     if (!Notification || !Notification.isSupported()) return;
     const n = new Notification({ title: change.text, body: w.title, icon: ICON });
@@ -1752,6 +1767,7 @@ function pauseEverything() {
 // Live-Benachrichtigungen
 let liveWatch = null;
 function liveNotify(c) {
+  if (quietActive()) return;
   try {
     if (!Notification || !Notification.isSupported()) return;
     const n = new Notification({ title: `${c.name} ist jetzt live`, body: c.title || (c.kind === 'twitch' ? 'Auf Twitch' : 'Auf YouTube'), icon: ICON });
@@ -2733,7 +2749,7 @@ const uiCommands = {
     store.save();
     return uiCommands.permList();
   },
-  prefs: () => ({ ...store.prefs(), engines: Object.keys(M.ENGINES), blocklistSize: blocker.size, startTheme, themes: Themes.list }),
+  prefs: () => ({ ...store.prefs(), quietNight: quietActive(), engines: Object.keys(M.ENGINES), blocklistSize: blocker.size, startTheme, themes: Themes.list }),
   setPrefs: async (w, patch) => {
     if ('theme' in patch && !Themes.list.some(t => t.id === patch.theme)) delete patch.theme;
     if ('accent' in patch && patch.accent !== '' && !Themes.isHex(patch.accent)) delete patch.accent;
@@ -2956,6 +2972,12 @@ const uiCommands = {
     return true;
   },
   gardenTidy: w => gardenTidy(w),
+  // Benachrichtigungs-Zentrale und Ruhemodus
+  notifyList: () => ({ ...notifyCenter.list(), quiet: Quiet.normalize(store.data.quiet), quietNow: quietActive() }),
+  notifyMute: (w, { host, on } = {}) => { notifyCenter.setMuted(String(host || ''), !!on); return notifyCenter.list(); },
+  notifyClear: () => { notifyCenter.clear(); return notifyCenter.list(); },
+  quietGet: () => ({ cfg: Quiet.normalize(store.data.quiet), now: quietActive() }),
+  quietSet: (w, cfg) => { store.data.quiet = Quiet.normalize(cfg); store.save(); seasonTick(); broadcastState(); return uiCommands.quietGet(); },
   readAloud: w => readAloud(w),
   // Zeitreise
   ttInfo: () => ({ enabled: store.data.timeTravel === true, count: timeTravel.items.length, bytes: timeTravel.bytes }),
@@ -3369,7 +3391,7 @@ const SETTINGS_COMMANDS = new Set([
   'prefs', 'setPrefs', 'relaunch', 'clearHistory', 'openDataFolder', 'devices', 'copyText', 'openPanel', 'updateInfo',
   'syncInfo', 'syncLogin', 'syncLogout', 'syncUnlock', 'syncChangePassword', 'syncNow', 'syncCreateCode', 'syncConnectCode', 'syncRenewCode', 'syncDeleteCode', 'syncQr',
   'importSources', 'importRun', 'importHtml', 'containers', 'clearContainer', 'itadKey', 'setItadKey',
-  'pinStatus', 'pinSet', 'pinRemove', 'remoteStatus', 'remoteSet', 'updateCheck', 'updateInstall', 'focusGet', 'focusSet', 'focusStart', 'focusStop', 'welcomeOpen', 'webApps', 'webAppOpen', 'webAppRemove', 'discordGet', 'discordSet', 'permList', 'permRemove', 'ttInfo', 'ttSet', 'ttClear'
+  'pinStatus', 'pinSet', 'pinRemove', 'remoteStatus', 'remoteSet', 'updateCheck', 'updateInstall', 'focusGet', 'focusSet', 'focusStart', 'focusStop', 'welcomeOpen', 'webApps', 'webAppOpen', 'webAppRemove', 'discordGet', 'discordSet', 'permList', 'permRemove', 'ttInfo', 'ttSet', 'ttClear', 'quietGet', 'quietSet'
 ]);
 
 // PIN-Sperre: diese Befehle liefern nur { locked: true }, solange gesperrt ist
@@ -3632,6 +3654,19 @@ app.whenReady().then(async () => {
     if (cmd === 'set') store.setVideoPos(key, arg && arg.t, arg && arg.d);
     return null;
   });
+  // Benachrichtigungs-Zentrale (preload-page.js): protokollieren, stummgeschaltet oder Ruhemodus → nicht zeigen
+  notifyCenter = new Quiet.NotifyCenter(store);
+  ipcMain.handle('notify', (e, n) => {
+    let host = '';
+    try { host = new URL(e.senderFrame ? e.senderFrame.url : '').hostname; } catch {}
+    const w = [...windows].find(x => x.tabs.some(t => t.view.webContents === e.sender));
+    if (!host || !n || typeof n !== 'object') return false;
+    if (w && w.isPrivate) return !quietActive() && !notifyCenter.muted.includes(host.replace(/^www\./, ''));
+    const show = notifyCenter.add(host, n, quietActive());
+    broadcast('notify-changed');
+    return show;
+  });
+  setInterval(pauseTick, 60e3);
   ipcMain.handle('page', async (e, cmd, arg) => {
     const fn = pageCommands[cmd];
     const url = e.senderFrame ? e.senderFrame.url : '';

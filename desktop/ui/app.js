@@ -652,8 +652,8 @@ $('#find-prev').onclick = () => doFind(true, false);
 $('#find-close').onclick = () => api.call('closeFind');
 
 // ------------------------------------------------------------ Seitenleiste
-const TITLES = { timetravel: 'Zeitreise', highlights: 'Markierungen', tempmail: 'Wegwerf-E-Mail', archive: 'Tab-Archiv', screentime: 'Bildschirmzeit', live: 'Live-Kanäle', notes: 'Notizen', sessions: 'Sitzungen', readlist: 'Leseliste', watches: 'Preiswecker', passwords: 'Passwörter', performance: 'Leistung', about: 'Über Sakura', bookmarks: 'Lesezeichen', history: 'Verlauf', settings: 'Einstellungen', downloads: 'Downloads', extensions: 'Erweiterungen', scripts: 'Eigene Skripte' };
-const RENDER = () => ({ timetravel: renderTimeTravel, highlights: renderHighlights, tempmail: renderTempMail, archive: renderArchive, screentime: renderScreenTime, live: renderLive, notes: renderNotes, sessions: renderSessions, readlist: renderReadlist, watches: renderWatches, passwords: renderPasswords, performance: renderPerformance, about: renderAbout, bookmarks: renderBookmarks, history: renderHistory, downloads: renderDownloads, extensions: renderExtensions, scripts: renderScripts });
+const TITLES = { notifications: 'Benachrichtigungen', timetravel: 'Zeitreise', highlights: 'Markierungen', tempmail: 'Wegwerf-E-Mail', archive: 'Tab-Archiv', screentime: 'Bildschirmzeit', live: 'Live-Kanäle', notes: 'Notizen', sessions: 'Sitzungen', readlist: 'Leseliste', watches: 'Preiswecker', passwords: 'Passwörter', performance: 'Leistung', about: 'Über Sakura', bookmarks: 'Lesezeichen', history: 'Verlauf', settings: 'Einstellungen', downloads: 'Downloads', extensions: 'Erweiterungen', scripts: 'Eigene Skripte' };
+const RENDER = () => ({ notifications: renderNotifications, timetravel: renderTimeTravel, highlights: renderHighlights, tempmail: renderTempMail, archive: renderArchive, screentime: renderScreenTime, live: renderLive, notes: renderNotes, sessions: renderSessions, readlist: renderReadlist, watches: renderWatches, passwords: renderPasswords, performance: renderPerformance, about: renderAbout, bookmarks: renderBookmarks, history: renderHistory, downloads: renderDownloads, extensions: renderExtensions, scripts: renderScripts });
 function openPanel(kind) {
   if (kind === 'settings') { closeOverlay(); api.call('openSettings'); return; }
   // Zweiter Klick auf denselben Knopf (z. B. Controller-Symbol) schließt die Seitenleiste wieder
@@ -1211,6 +1211,35 @@ api.on('toast', showToast);
 
 // ------------------------------------------------------------ Preiswecker
 const WATCH_LABEL = { down: 'Preis gesunken', up: 'Preis gestiegen', back: 'Wieder verfügbar', gone: 'Nicht mehr verfügbar' };
+// ------------------------------------------------------------ Benachrichtigungen und Ruhemodus
+async function renderNotifications() {
+  const body = $('#panel-body');
+  const d = await api.call('notifyList');
+  if (panelKind !== 'notifications' || !d) return;
+  const q = d.quiet;
+  const when = at => { const m = Math.round((Date.now() - at) / 60000); return m < 1 ? 'gerade eben' : m < 60 ? `vor ${m} Min.` : new Date(at).toLocaleString('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); };
+  const hosts = [...new Set(d.log.map(x => x.host))];
+  body.innerHTML = `<div class="quiet-box">
+      <label class="switch"><input type="checkbox" id="q-on"${q.on ? ' checked' : ''}><span>Ruhemodus${d.quietNow ? ' – <b>gerade aktiv</b>' : ''}</span></label>
+      <p class="p-note">Zu dieser Zeit sammelt Sakura Benachrichtigungen hier, statt sie zu zeigen, und nimmt ruhigere, dunklere Farben.</p>
+      <div class="row q-times"><label>Von<input type="time" id="q-from" value="${esc(q.from)}"></label><label>Bis<input type="time" id="q-to" value="${esc(q.to)}"></label></div>
+      <label class="q-pause">Pausen-Erinnerung<select id="q-pause">${[[0, 'Aus'], [30, 'alle 30 Min.'], [45, 'alle 45 Min.'], [60, 'jede Stunde'], [90, 'alle 90 Min.']].map(([v, l]) => `<option value="${v}"${q.pause === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+    </div>` +
+    (d.muted.length ? `<div class="p-day">Stummgeschaltet</div>` + d.muted.map(h => `<div class="p-item"><span class="fav">${iconImg('https://' + h, h)}</span><div class="txt"><div>${esc(h)}</div></div><button class="btn" data-unmute="${esc(h)}">Wieder erlauben</button></div>`).join('') : '') +
+    `<div class="p-day">Zuletzt${d.log.length ? `<button class="btn" id="n-clear" style="margin-left:auto;height:28px">Liste leeren</button>` : ''}</div>` +
+    (d.log.length ? d.log.slice(0, 100).map(n => `<div class="p-item notif${n.shown ? '' : ' held'}"><span class="fav">${iconImg('https://' + n.host, n.host)}</span>
+      <div class="txt"><div>${esc(n.title || n.host)}</div>${n.body ? `<small class="n-body">${esc(n.body)}</small>` : ''}<small>${esc(n.host)} · ${esc(when(n.at))}${n.why === 'stumm' ? ' · stummgeschaltet' : n.why === 'ruhe' ? ' · im Ruhemodus gesammelt' : ''}</small></div>
+      ${d.muted.includes(n.host) ? '' : `<button class="icon small" data-mute="${esc(n.host)}" title="${esc(n.host)} stummschalten"><svg><use href="#i-muted"/></svg></button>`}</div>`).join('')
+      : `<p class="p-empty">Noch keine Benachrichtigungen. Wenn Webseiten dir etwas melden, steht es hier – auch das, was im Ruhemodus gesammelt wurde.</p>`);
+  const save = async () => { await api.call('quietSet', { on: $('#q-on').checked, from: $('#q-from').value, to: $('#q-to').value, pause: Number($('#q-pause').value) }); renderNotifications(); };
+  ['#q-on', '#q-from', '#q-to', '#q-pause'].forEach(s => $(s).onchange = save);
+  if ($('#n-clear')) $('#n-clear').onclick = async () => { await api.call('notifyClear'); renderNotifications(); };
+  body.querySelectorAll('[data-mute]').forEach(b => b.onclick = async () => { await api.call('notifyMute', { host: b.dataset.mute, on: true }); showToast(`${b.dataset.mute} ist stummgeschaltet.`); renderNotifications(); });
+  body.querySelectorAll('[data-unmute]').forEach(b => b.onclick = async () => { await api.call('notifyMute', { host: b.dataset.unmute, on: false }); renderNotifications(); });
+  void hosts;
+}
+api.on('notify-changed', () => { if (panelKind === 'notifications') renderNotifications(); });
+
 // ------------------------------------------------------------ Zeitreise
 const fmtWhen = at => new Date(at).toLocaleString('de-DE', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 async function renderTimeTravel() {
