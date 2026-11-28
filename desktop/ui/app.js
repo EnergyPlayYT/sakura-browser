@@ -9,6 +9,7 @@ if (isSide) document.body.classList.add('side');
 if (isPrivate) { document.body.classList.add('private'); $('#private-tag').hidden = false; }
 
 let S = { tabs: [], activeId: null };
+const askQueue = []; let askCur = null; // Fragen im Sakura-Stil (siehe nextAsk)
 let addrTabId = null; // zu welchem Tab der Text in der Adressleiste gehört
 let overlay = null; // 'menu' | 'shield' | 'panel' | 'suggest'
 let panelKind = null;
@@ -460,7 +461,7 @@ api.on('glass', url => {
   document.body.classList.add('has-snap');
 });
 // Schließen mit Animation: Flächen gleiten weich weg, erst danach schrumpft die Oberfläche wieder
-const OVERLAY_ELS = ['#space-pop', '#qr-pop', '#note-pop', '#menu', '#shield-pop', '#panel', '#suggest', '#group-pop', '#media-pop', '#tabsearch'];
+const OVERLAY_ELS = ['#ask', '#space-pop', '#qr-pop', '#note-pop', '#menu', '#shield-pop', '#panel', '#suggest', '#group-pop', '#media-pop', '#tabsearch'];
 let closingT = null, closingEls = [];
 function finishClose(shrink) {
   clearTimeout(closingT); closingT = null;
@@ -475,6 +476,7 @@ function closeOverlay(keep) {
   clearTimeout(tmTimer);
   if (overlay === 'linkpreview') { $('#lp-bar').hidden = true; if (!lpClosing) api.call('linkPreviewClose'); }
   if (overlay === 'note') saveNote();
+  if (overlay === 'ask' && askCur) { const d = askCur; askCur = null; api.call('askAnswer', { id: d.id, i: d.cancel }); setTimeout(nextAsk, 300); } // daneben geklickt / Esc = abbrechen
   clearTimeout(mediaTick);
   editingGroup = null;
   const open = OVERLAY_ELS.map(s => $(s)).filter(el => !el.hidden);
@@ -1205,6 +1207,27 @@ function paintFocusTag() {
   $('#focus-tag').title = `Fokus-Modus bis ${end} Uhr – Klick öffnet die Einstellung`;
 }
 setInterval(paintFocusTag, 30000);
+// Fragen im Sakura-Stil (z. B. Passwort speichern, Standort erlauben) – eine nach der anderen
+api.on('ask', d => { askQueue.push(d); if (!askCur) nextAsk(); });
+function nextAsk() {
+  askCur = askQueue.shift() || null;
+  const box = $('#ask');
+  if (!askCur) { box.hidden = true; if (overlay === 'ask') closeOverlay(); return; }
+  openOverlay('ask');
+  box.innerHTML = `<p class="ask-m">${esc(askCur.message)}</p>${askCur.detail ? `<p class="ask-d">${esc(askCur.detail)}</p>` : ''}
+    <div class="row">${askCur.buttons.map((b, i) => `<button class="btn${i === 0 ? ' primary' : ''}" data-i="${i}">${esc(b)}</button>`).join('')}</div>`;
+  box.hidden = false;
+  box.querySelectorAll('[data-i]').forEach(b => b.onclick = () => answerAsk(Number(b.dataset.i)));
+  const first = box.querySelector('[data-i]'); if (first) first.focus();
+}
+function answerAsk(i) {
+  if (!askCur) return;
+  const d = askCur; askCur = null;
+  api.call('askAnswer', { id: d.id, i: i == null ? d.cancel : i });
+  $('#ask').hidden = true;
+  if (overlay === 'ask') closeOverlay();
+  setTimeout(nextAsk, 60);
+}
 function showToast(text) {
   const t = $('#toast');
   t.textContent = text; t.hidden = false;

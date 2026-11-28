@@ -927,3 +927,9 @@ body.side #garden b { position: static; }
 .prof-rename { width: 100%; height: 28px; padding: 0 8px; border: 0; border-radius: 8px; background: rgba(var(--washi-rgb), .1); color: var(--washi); font: inherit; }
 #party-tag { align-self: center; margin-right: 8px; padding: 3px 11px; border-radius: 99px; font: 600 12px var(--gothic); color: var(--fukai); background: var(--sakura); -webkit-app-region: no-drag; }
 .pt-code { text-transform: uppercase; letter-spacing: .08em; }
+
+/* Fragen im Sakura-Stil (statt Windows-Meldungen) */
+#ask { top: calc(var(--tabbar) + var(--bar, 46px) + 10px); right: 16px; width: min(380px, calc(100vw - 32px)); padding: 16px 16px 12px; border-radius: 18px; z-index: 60; animation: toast-in .45s var(--spring); }
+#ask .ask-m { margin: 0 0 6px; font: 600 14.5px/1.4 var(--gothic); color: var(--washi); }
+#ask .ask-d { margin: 0 0 12px; font-size: 12.5px; line-height: 1.45; color: var(--usuzumi); }
+#ask .row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }

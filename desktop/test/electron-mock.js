@@ -28,3 +28,10 @@ const safeStorage={isEncryptionAvailable:()=>true,encryptString:t=>Buffer.from('
 module.exports = { nativeImage:{createFromBuffer:b=>({isEmpty:()=>!b.length,toPNG:()=>b})}, safeStorage, globalShortcut, screen, BrowserWindow, nativeTheme:{themeSource:'system'}, app, BaseWindow, WebContentsView, ipcMain:{handle:(c,f)=>handlers[c]=f, on:(c,f)=>handlers['on:'+c]=f}, session:{defaultSession:ses, fromPartition:()=>({...ses})},
   protocol:{registerSchemesAsPrivileged(){}}, Menu:{buildFromTemplate:()=>({popup(){}})}, clipboard:{writeText(){}}, net:{fetch(){}}, dialog:{showMessageBox:async()=>({response:1})},
   webContents:{fromId:id=>all.find(w=>w.id===id)}, shell:{openPath(){}}, _handlers:handlers, _all:all };
+// Fragen im Sakura-Stil (main.js ask()) im Test automatisch beantworten: gibt eine Funktion zum Zurücksetzen zurück
+module.exports._autoAsk = (answer, onAsk) => {
+  const proto = Object.getPrototypeOf(module.exports._all[0]);
+  const orig = proto.send;
+  proto.send = function (c, d) { orig.call(this, c, d); if (c === 'ask') { if (onAsk) onAsk(d); setTimeout(() => handlers.ui({ sender: this }, 'askAnswer', { id: d.id, i: answer }), 0); } };
+  return () => { proto.send = orig; };
+};

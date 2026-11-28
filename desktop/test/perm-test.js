@@ -5,7 +5,7 @@ require(require('path').join(__dirname,'..')+'/main.js');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 setTimeout(async()=>{
   const ui=mock._all[0]; const call=(c,a)=>mock._handlers.ui({sender:ui},c,a);
-  let asked=0; mock.dialog.showMessageBox=async()=>{ asked++; return {response:0,checkboxChecked:true}; };
+  let asked=0; mock._autoAsk(0, ()=>asked++);
   await call('newTab','https://karte.example/'); await wait(20);
   const wc=mock._all.find(w=>w.url==='https://karte.example/');
   const h=mock.session.defaultSession._perm; assert(h,'Handler gesetzt');

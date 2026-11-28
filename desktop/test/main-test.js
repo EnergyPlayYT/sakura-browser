@@ -299,12 +299,12 @@ setTimeout(async()=>{
     assert.equal(await call('clearContainer', 9), false); }
   // Passwortmanager
   { const pwc = mock._all.find(w=>w.url==='https://github.com'); const fr={url:'https://github.com/login'};
-    const orig = mock.dialog.showMessageBox; let asked = 0; mock.dialog.showMessageBox = async () => { asked++; return { response: 0 }; };
+    let asked = 0; let restoreAsk = mock._autoAsk(0, () => asked++);
     mock._handlers['on:pw-submit']({sender:pwc, senderFrame:fr}, {username:'ali', password:'geheim'}); await new Promise(r=>setTimeout(r,20));
     assert.equal(asked, 1, 'fragt „Passwort speichern?“');
     mock._handlers['on:pw-submit']({sender:pwc, senderFrame:fr}, {username:'ali', password:'geheim'}); await new Promise(r=>setTimeout(r,20));
     assert.equal(asked, 1, 'gleiches Passwort: nicht noch einmal fragen');
-    mock.dialog.showMessageBox = orig;
+    restoreAsk();
     const acc = await mock._handlers['pw-accounts']({sender:pwc, senderFrame:fr}); assert.deepEqual(acc.map(a=>a.username), ['ali']);
     assert.deepEqual(await mock._handlers['pw-accounts']({sender:pwc, senderFrame:{url:'https://evil.com/'}}), []);
     pwc.emit('input-event', {}, {type:'mouseDown'});
@@ -317,9 +317,9 @@ setTimeout(async()=>{
     await call('setPrefs',{passwordManager:false});
     assert.deepEqual(await mock._handlers['pw-accounts']({sender:pwc, senderFrame:fr}), []);
     pwc.emit('input-event', {}, {type:'mouseDown'}); assert.equal(await mock._handlers['pw-fill']({sender:pwc, senderFrame:fr}, acc[0].id), null);
-    let asked2 = 0; mock.dialog.showMessageBox = async () => { asked2++; return { response: 0 }; };
+    let asked2 = 0; restoreAsk = mock._autoAsk(0, () => asked2++);
     mock._handlers['on:pw-submit']({sender:pwc, senderFrame:fr}, {username:'neu', password:'x'}); await new Promise(r=>setTimeout(r,20));
-    assert.equal(asked2, 0); mock.dialog.showMessageBox = orig;
+    assert.equal(asked2, 0); restoreAsk();
     const off = await call('pwList'); assert.equal(off.enabled, false); assert.equal(off.entries.length, 1);
     await call('setPrefs',{passwordManager:true});
     await call('pwClear'); assert.equal((await call('pwList')).entries.length, 0); }

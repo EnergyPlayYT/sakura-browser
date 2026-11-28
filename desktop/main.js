@@ -150,6 +150,21 @@ app.userAgentFallback = app.userAgentFallback
 
 /** Aktuelles Design (Farben) aus den Einstellungen */
 function theme() { return Themes.resolve({ ...store.prefs(), quietNight: quietActive() }); }
+// ---------------------------------------------------------------- Hinweise und Fragen im Sakura-Stil (statt Windows-Meldungen)
+/** Kurzer Hinweis oben in der Leiste */
+function notice(w, text) { const x = w && !w.win.isDestroyed() ? w : [...windows].find(v => !v.win.isDestroyed()); if (x) x.ui.webContents.send('toast', String(text)); }
+const asks = new Map(); let askId = 0;
+/** Frage als Glas-Karte in der Oberfläche. Ergebnis: Index des gewählten Knopfs (cancel bei Schließen) */
+function ask(w, { message, detail = '', buttons = ['OK'], cancel = buttons.length - 1 }) {
+  if (!w || w.win.isDestroyed()) return Promise.resolve(cancel);
+  const id = ++askId;
+  return new Promise(resolve => {
+    asks.set(id, { resolve, cancel, w });
+    w.win.once('closed', () => { if (asks.has(id)) { asks.delete(id); resolve(cancel); } });
+    w.ui.webContents.send('ask', { id, message: String(message), detail: String(detail), buttons: buttons.map(String), cancel });
+  });
+}
+
 // Gemeinsam schauen (lib/party.js): ein Raum, an den ein Tab gebunden ist
 let party = null; // { room, tab, w, last, status }
 function partyTabWc() { const p = party; return p && p.tab && !p.tab.view.webContents.isDestroyed() ? p.tab.view.webContents : null; }
@@ -298,17 +313,15 @@ function prepareSession(ses, isPrivate) {
       const kiWin = [...windows].find(x => x.ki && x.ki.view && x.ki.view.webContents === wc);
       if (kiWin && permission !== 'media' && permission !== 'clipboard-read') return cb(false);
     }
-    dialog.showMessageBox(w ? w.win : undefined, {
-      type: 'question', buttons: ['Erlauben', 'Blockieren'], defaultId: 1, cancelId: 1,
-      title: 'Berechtigung', message: `${origin} möchte ${LABEL[permission]}.`,
-      detail: isPrivate ? '' : 'Ändern kannst du das später in den Einstellungen unter „Daten“.',
-      checkboxLabel: isPrivate ? 'Für dieses Fenster merken' : 'Entscheidung merken', checkboxChecked: true
-    }).then(r => {
-      const ok = r.response === 0;
-      if (r.checkboxChecked) {
-        if (isPrivate) decisions.set(key, ok);
-        else { store.data.permissions = { ...(store.data.permissions || {}), [key]: ok }; store.save(); }
-      }
+    if (!w) return cb(false);
+    ask(w, {
+      message: `${origin} möchte ${LABEL[permission]}.`,
+      detail: isPrivate ? 'Gilt, solange dieses private Fenster offen ist.' : 'Sakura merkt sich deine Antwort – ändern kannst du sie in den Einstellungen unter „Daten“.',
+      buttons: ['Erlauben', 'Blockieren'], cancel: 1
+    }).then(i => {
+      const ok = i === 0;
+      if (isPrivate) decisions.set(key, ok);
+      else { store.data.permissions = { ...(store.data.permissions || {}), [key]: ok }; store.save(); }
       cb(ok);
     }).catch(() => cb(false));
   });
@@ -1221,7 +1234,7 @@ class SakuraWindow {
     if (!url) {
       const opt = extensions.pageUrl(id, 'options');
       if (opt) this.newTab(opt);
-      else dialog.showMessageBox(this.win, { type: 'info', message: 'Diese Erweiterung hat kein eigenes Fenster.', detail: 'Sie arbeitet direkt auf den Webseiten.' });
+      else notice(this, 'Diese Erweiterung hat kein eigenes Fenster – sie arbeitet direkt auf den Webseiten.');
       return;
     }
     const cb = this.win.getContentBounds();
@@ -1428,7 +1441,7 @@ async function savePdf(w) {
     fs.writeFileSync(r.filePath, data);
     shell.showItemInFolder(r.filePath);
   } catch (e) {
-    dialog.showMessageBox(w.win, { type: 'error', message: 'Die PDF konnte nicht gespeichert werden.', detail: e.message });
+    notice(w, 'Die PDF konnte nicht gespeichert werden: ' + e.message);
   }
 }
 
@@ -1533,14 +1546,13 @@ async function offerSavePassword(sender, url, d) {
   pwPrompting.add(f.t.id);
   try {
     const host = Passwords.originOf(url).replace(/^https?:\/\/(www\.)?/, '');
-    const r = await dialog.showMessageBox(f.w.win, {
-      type: 'question', title: 'Passwort speichern',
+    const r = await ask(f.w, {
       message: st === 'new' ? `Passwort für ${host} speichern?` : `Neues Passwort für ${host} übernehmen?`,
-      detail: `Benutzer: ${String(d.username || '') || '(ohne Benutzername)'}\nDas Passwort wird mit deinem Windows-Konto verschlüsselt gespeichert.`,
-      buttons: [st === 'new' ? 'Speichern' : 'Aktualisieren', 'Nicht jetzt', 'Nie für diese Seite'], defaultId: 0, cancelId: 1, noLink: true
+      detail: `Benutzer: ${String(d.username || '') || '(ohne Benutzername)'} – wird mit deinem Windows-Konto verschlüsselt gespeichert.`,
+      buttons: [st === 'new' ? 'Speichern' : 'Aktualisieren', 'Nie für diese Seite', 'Nicht jetzt'], cancel: 2
     });
-    if (r.response === 0) vault.upsert(url, d.username, d.password);
-    if (r.response === 2) vault.addNever(url);
+    if (r === 0) { vault.upsert(url, d.username, d.password); notice(f.w, 'Passwort gespeichert'); }
+    if (r === 1) vault.addNever(url);
   } catch (e) { console.error('Passwort speichern:', e.message); }
   finally { pwPrompting.delete(f.t.id); }
 }
@@ -1751,7 +1763,7 @@ async function toggleReader(w) {
     const ok = await wc.executeJavaScriptInIsolatedWorld(READER_WORLD, [{ code: `${lib}\nwindow.__sakuraReaderPrefs = ${prefs};\n${view}` }], true);
     t.reader = ok === true || ok === 'schon';
   } catch { t.reader = false; }
-  if (!t.reader) dialog.showMessageBox(w.win, { type: 'info', message: 'Diese Seite lässt sich nicht im Lesemodus anzeigen.', detail: 'Der Lesemodus funktioniert bei Artikeln und Berichten mit genug Text.' });
+  if (!t.reader) notice(w, 'Diese Seite lässt sich nicht im Lesemodus anzeigen – er funktioniert bei Artikeln mit genug Text.');
   w.sendState();
   return t.reader;
 }
@@ -2160,7 +2172,7 @@ async function floatVideo(w, tabId) {
   let ok = false;
   try { ok = await wc.executeJavaScript(FLOAT_PICK, true); } catch {}
   if (!ok) {
-    dialog.showMessageBox(w.win, { type: 'info', message: 'Auf dieser Seite läuft kein Video.', detail: 'Starte ein Video und versuch es noch einmal.' });
+    notice(w, 'Auf dieser Seite läuft kein Video – starte eins und versuch es noch einmal.');
     return { error: 'Kein Video' };
   }
   const cssKey = await wc.insertCSS(FLOAT_CSS).catch(() => null);
@@ -2527,36 +2539,22 @@ function openTabsForSync() {
 }
 
 // ---------------------------------------------------------------- Erweiterungen
-async function confirmInstall(info) {
-  const w = [...windows].find(x => x.win.isFocused()) || [...windows][0];
-  const detail = (info.permissions.length
-    ? 'Die Erweiterung kann:\n' + info.permissions.map(p => '•  ' + p).join('\n')
-    : 'Die Erweiterung braucht keine besonderen Berechtigungen.') +
-    '\n\nInstalliere nur Erweiterungen, denen du vertraust.';
-  const r = await dialog.showMessageBox(w ? w.win : undefined, {
-    type: 'question', buttons: ['Erweiterung hinzufügen', 'Abbrechen'], defaultId: 0, cancelId: 1,
-    title: 'Erweiterung hinzufügen', message: `„${info.name}“ hinzufügen?`, detail
-  });
-  return r.response === 0;
-}
+// Erweiterungen: keine Rückfrage – du hast ja schon auf „Hinzufügen“ bzw. „Entfernen“ geklickt
+async function confirmInstall() { return true; }
 
 async function confirmRemoveExtension(w, info) {
-  const r = await dialog.showMessageBox(w.win, {
-    type: 'question', buttons: ['Entfernen', 'Abbrechen'], defaultId: 1, cancelId: 1,
-    message: `„${info.name}“ entfernen?`, detail: 'Die Einstellungen der Erweiterung gehen dabei verloren.'
-  });
-  if (r.response === 0) await extensions.remove(info.id);
+  await extensions.remove(info.id);
+  notice(w, `„${info.name}“ entfernt`);
 }
 
 async function installFromStore(w, id) {
   try {
     const r = await extensions.installFromStore(id);
-    if (r.ok && r.error) {
-      dialog.showMessageBox(w.win, { type: 'warning', message: `„${r.name}“ wurde installiert, startet aber nicht.`, detail: r.error });
-    }
+    if (r.ok && r.error) notice(w, `„${r.name}“ wurde hinzugefügt, startet aber nicht: ${r.error}`);
+    else if (r.ok) notice(w, `„${r.name}“ hinzugefügt`);
     return r;
   } catch (e) {
-    dialog.showMessageBox(w.win, { type: 'error', message: 'Die Erweiterung konnte nicht installiert werden.', detail: e.message });
+    notice(w, 'Die Erweiterung konnte nicht hinzugefügt werden: ' + e.message);
     return { error: e.message };
   }
 }
@@ -2926,7 +2924,7 @@ const uiCommands = {
     const r = await dialog.showOpenDialog(w.win, { title: 'Ordner der entpackten Erweiterung wählen', properties: ['openDirectory'] });
     if (r.canceled || !r.filePaths[0]) return null;
     try { return await extensions.loadUnpacked(r.filePaths[0]); }
-    catch (e) { dialog.showMessageBox(w.win, { type: 'error', message: 'Die Erweiterung konnte nicht geladen werden.', detail: e.message }); return null; }
+    catch (e) { notice(w, 'Die Erweiterung konnte nicht geladen werden: ' + e.message); return null; }
   },
   openWebstore: w => w.newTab(WEBSTORE),
   // Video und Ton
@@ -3043,6 +3041,7 @@ const uiCommands = {
     return true;
   },
   gardenTidy: w => gardenTidy(w),
+  askAnswer: (w, { id, i } = {}) => { const a = asks.get(Number(id)); if (!a || a.w !== w) return false; asks.delete(Number(id)); a.resolve(Number.isInteger(i) && i >= 0 ? i : a.cancel); return true; },
   // AniList
   anilistInfo: () => anilist.info(),
   anilistLogout: () => { anilist.logout(); return anilist.info(); },
@@ -3288,7 +3287,7 @@ const uiCommands = {
   // Seitenüberwachung
   watchPage: async w => {
     const r = await watchActive(w);
-    dialog.showMessageBox(w.win, { type: r.error ? 'info' : 'none', title: 'Preiswecker', message: r.error || 'Preis wird beobachtet', detail: r.message || '', buttons: ['OK'] });
+    notice(w, r.error || r.message || 'Preis wird beobachtet');
     return r;
   },
   watches: () => watcher.list(),
