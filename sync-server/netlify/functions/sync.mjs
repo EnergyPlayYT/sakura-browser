@@ -18,6 +18,8 @@ export async function handle(req, id, store) {
   if (req.method === "GET") {
     const doc = await store.get(id, { type: "json" });
     if (!doc) return json({ error: "Nicht gefunden" }, 404);
+    // Gelöschter Code: Geräte trennen sich (und löschen auf Wunsch ihre abgeglichenen Daten)
+    if (doc.deleted) return json({ deleted: true, wipe: !!doc.wipe }, 410);
     return json({ payload: doc.payload, salt: doc.salt || "", updatedAt: doc.updatedAt || 0 });
   }
 
@@ -31,6 +33,7 @@ export async function handle(req, id, store) {
     if (typeof body.payload !== "string" || !body.payload.startsWith("enc1:")) return json({ error: "Nur verschlüsselte Daten" }, 400);
     const old = await store.get(id, { type: "json" });
     if (old && old.writeHash !== sha(write)) return json({ error: "Keine Schreibberechtigung" }, 403);
+    if (old && old.deleted) return json({ deleted: true, wipe: !!old.wipe }, 410); // gelöschte Codes bleiben gesperrt
     const updatedAt = Date.now();
     await store.setJSON(id, { payload: body.payload, salt: String(body.salt || "").slice(0, 100), writeHash: sha(write), updatedAt });
     return json({ ok: true, updatedAt });
@@ -39,9 +42,11 @@ export async function handle(req, id, store) {
   if (req.method === "DELETE") {
     const write = req.headers.get("x-sakura-write") || "";
     const old = await store.get(id, { type: "json" });
-    if (!old) return json({ ok: true });
-    if (old.writeHash !== sha(write)) return json({ error: "Keine Schreibberechtigung" }, 403);
-    await store.delete(id);
+    if (!/^[0-9a-f]{64}$/.test(write)) return json({ error: "Keine Schreibberechtigung" }, 403);
+    if (old && old.writeHash !== sha(write)) return json({ error: "Keine Schreibberechtigung" }, 403);
+    // Daten weg, nur ein Grabstein bleibt: so lädt ein anderes Gerät die alten Daten nicht wieder hoch
+    const wipe = req.headers.get("x-sakura-wipe") === "1";
+    await store.setJSON(id, { deleted: true, wipe, writeHash: sha(write), updatedAt: Date.now() });
     return json({ ok: true });
   }
 

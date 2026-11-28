@@ -511,7 +511,16 @@ function syncHtml(si) {
     return `<h2>Synchronisation</h2><div class="status ${esc(si.state)}"><i></i><span>${esc(label)}</span></div>
       <p>Alle Geräte mit diesem Sync-Code gleichen sich automatisch ab – Ende-zu-Ende-verschlüsselt.</p>
       <p>Dein Sync-Code: <code id="code" style="filter:blur(5px)">${esc(si.code)}</code> <small>(antippen zum Anzeigen)</small></p>
-      <div class="row" style="justify-content:flex-start"><button class="btn primary" id="now">Jetzt synchronisieren</button><button class="btn" id="out">Trennen</button></div>`;
+      <div class="row" style="justify-content:flex-start"><button class="btn primary" id="now">Jetzt synchronisieren</button><button class="btn" id="out">Nur dieses Handy trennen</button></div>
+      <div id="devs"></div>
+      <details style="margin-top:14px"><summary>Code ersetzen oder löschen</summary>
+        <p><b>Neuen Code erstellen:</b> Der alte Code wird ungültig. Deine Daten werden mit dem neuen Code hochgeladen; die anderen Geräte trennen sich und brauchen den neuen Code.</p>
+        <button class="btn" id="renew">Neuen Code erstellen</button>
+        <p style="margin-top:14px"><b>Code löschen:</b> Die Daten beim Sync-Dienst werden gelöscht, alle Geräte trennen sich. Dieses Handy behält seine Daten.</p>
+        <label class="f" style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" id="wipe" style="width:auto;margin-top:3px"><span>Auch auf allen anderen Geräten die abgeglichenen Daten löschen (Lesezeichen, Kacheln, Verlauf, Skripte)</span></label>
+        <p class="err" id="err" hidden></p>
+        <button class="btn danger" id="del">Code löschen</button>
+      </details>`;
   }
   if (!si.email) { // Abgleich per Sync-Code (eigenes Firebase-Projekt wird nicht mehr angeboten)
     return `<h2>Synchronisation</h2>
@@ -586,11 +595,28 @@ function bindSync() {
     redraw(r); setTimeout(refreshSync, 3000); setTimeout(refreshSync, 8000);
   };
   if ($('#connect')) { $('#connect').onclick = codeGo('syncConnectCode', () => $('#codein').value); $('#newcode').onclick = codeGo('syncCreateCode'); }
+  if ($('#renew')) $('#renew').onclick = async () => {
+    if (!confirm('Neuen Sync-Code erstellen? Der alte funktioniert danach nicht mehr – gib auf deinen anderen Geräten den neuen ein.')) return;
+    await codeGo('syncRenewCode')();
+  };
+  if ($('#del')) $('#del').onclick = async () => {
+    const wipe = $('#wipe').checked;
+    if (!confirm(wipe ? 'Sync-Code löschen und auf allen anderen Geräten Lesezeichen, Kacheln, Verlauf und Skripte entfernen? Das lässt sich nicht rückgängig machen.'
+      : 'Sync-Code löschen? Alle Geräte trennen sich, die Daten beim Sync-Dienst werden gelöscht.')) return;
+    await codeGo('syncDeleteCode', () => ({ wipe }))();
+  };
+  if ($('#devs')) api.call('devices').then(list => {
+    const box = $('#devs');
+    if (!box || !Array.isArray(list)) return;
+    const kind = p => p === 'android' ? 'Android-Handy' : p === 'linux' ? 'Linux-PC' : 'Windows-PC';
+    box.innerHTML = '<p style="margin:14px 0 4px"><b>Verbundene Geräte</b></p>' + (!list.length ? '<p>Noch keine anderen Geräte.</p>'
+      : list.map(d => `<p style="margin:6px 0"><b>${esc(d.name || 'Gerät')}</b> · ${esc(kind(d.platform))}<br><small>Zuletzt abgeglichen ${esc(ago(d.updatedAt))} · ${(d.tabs || []).length} offene Tabs</small></p>`).join(''));
+  });
   if ($('#code')) $('#code').onclick = e => { e.target.style.filter = e.target.style.filter ? '' : 'blur(5px)'; };
 }
 async function refreshSync() {
   const sec = $('#sync');
-  if (!sec || $('#pw') || $('#sp') || $('#codein') || ($('#chgbox') && !$('#chgbox').hidden)) return;
+  if (!sec || $('#pw') || $('#sp') || $('#codein') || (sec.querySelector('details[open]')) || ($('#chgbox') && !$('#chgbox').hidden)) return;
   sec.innerHTML = syncHtml(await api.call('syncInfo'));
   bindSync();
 }

@@ -1016,6 +1016,8 @@ class MainActivity : ComponentActivity() {
             "syncCreateCode" -> sync.createCode { err -> send(if (err == null) sync.info() else sync.info().put("message", err).put("failed", true)) }
             "syncConnectCode" -> sync.connectCode(str) { err -> send(if (err == null) sync.info() else sync.info().put("message", err).put("failed", true)) }
             "syncNow" -> { sync.syncNow(); send(sync.info()) }
+            "syncRenewCode" -> sync.renewCode { err -> send(if (err == null) sync.info() else sync.info().put("message", err).put("failed", true)) }
+            "syncDeleteCode" -> sync.deleteCode(obj.optBoolean("wipe")) { err -> send(if (err == null) sync.info() else sync.info().put("message", err).put("failed", true)) }
             else -> send(null)
         }
     }

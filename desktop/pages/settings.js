@@ -514,7 +514,14 @@ function syncHtml(si) {
       <p>Gib diesen Code auf dem Handy in der Sakura-App unter Einstellungen → Synchronisation ein. Behandle ihn wie ein Passwort.</p>
       <div id="s-devices"></div>
       <p class="msg-error" id="s-err" hidden></p>
-      <div class="row"><button class="btn primary" id="sync-now">Jetzt synchronisieren</button><button class="btn" id="sync-out">Trennen</button></div>`;
+      <div class="row"><button class="btn primary" id="sync-now">Jetzt synchronisieren</button><button class="btn" id="sync-out">Nur dieses Gerät trennen</button></div>
+      <details class="s-manage"><summary>Code ersetzen oder löschen</summary>
+        <p><b>Neuen Code erstellen:</b> Der alte Code wird ungültig. Deine Daten bleiben und werden mit dem neuen Code hochgeladen; die anderen Geräte trennen sich und brauchen den neuen Code.</p>
+        <div class="row"><button class="btn" id="s-renew">Neuen Code erstellen</button></div>
+        <p style="margin-top:14px"><b>Code löschen:</b> Die Daten beim Sync-Dienst werden gelöscht, alle Geräte trennen sich. Dieser PC behält seine Daten.</p>
+        <label class="switch"><input type="checkbox" id="s-wipe"><span>Auch auf allen anderen Geräten die abgeglichenen Daten löschen (Lesezeichen, Kacheln, Verlauf, Skripte)</span></label>
+        <div class="row"><button class="btn danger" id="s-delete">Code löschen</button></div>
+      </details>`;
   }
   if (!si.email) { // Abgleich per Sync-Code (eigenes Firebase-Projekt wird nicht mehr angeboten)
     return `<h3>Synchronisation</h3>
@@ -606,10 +613,25 @@ function bindSync() {
   }
   if ($('#s-code')) $('#s-code').onclick = e => e.target.classList.toggle('blur');
   if ($('#s-copy')) $('#s-copy').onclick = async () => { await api.call('copyText', $('#s-code').textContent); $('#s-copy').textContent = 'Kopiert'; };
+  if ($('#s-renew')) $('#s-renew').onclick = async () => {
+    if (!confirm('Neuen Sync-Code erstellen? Der alte Code funktioniert danach nicht mehr – gib auf deinen anderen Geräten den neuen ein.')) return;
+    showErr(''); busy(true); codeDone(await api.call('syncRenewCode'));
+  };
+  if ($('#s-delete')) $('#s-delete').onclick = async () => {
+    const wipe = $('#s-wipe').checked;
+    if (!confirm(wipe ? 'Sync-Code löschen und auf allen anderen Geräten Lesezeichen, Kacheln, Verlauf und Skripte entfernen? Das lässt sich nicht rückgängig machen.'
+      : 'Sync-Code löschen? Alle Geräte trennen sich, die Daten beim Sync-Dienst werden gelöscht.')) return;
+    showErr(''); busy(true);
+    const r = await api.call('syncDeleteCode', { wipe });
+    if (r && r.failed) { busy(false); return showErr(r.message); }
+    redraw(r);
+  };
   if ($('#s-devices')) api.call('devices').then(list => {
     const box = $('#s-devices');
-    if (!box || !list || !list.length) return;
-    box.innerHTML = `<p>Verbundene Geräte: ${list.map(d => `<b>${esc(d.name || 'Gerät')}</b> (${esc(timeAgo(d.updatedAt))})`).join(', ')}</p>`;
+    if (!box || !list) return;
+    const kind = p => p === 'android' ? 'Android-Handy' : p === 'linux' ? 'Linux-PC' : 'Windows-PC';
+    box.innerHTML = `<p class="perm-title"><b>Verbundene Geräte</b></p>` + (!list.length ? '<p class="hint">Noch keine anderen Geräte – gib den Code am Handy ein.</p>'
+      : list.map(d => `<div class="row perm"><span><b>${esc(d.name || 'Gerät')}</b> · ${esc(kind(d.platform))}<br><small>Zuletzt abgeglichen ${esc(timeAgo(d.updatedAt))} · ${(d.tabs || []).length} offene Tabs${(d.tabs || [])[0] ? ` · z. B. „${esc(String(d.tabs[0].title || d.tabs[0].url || '').slice(0, 60))}“` : ''}</small></span></div>`).join(''));
   });
 }
 
@@ -710,7 +732,7 @@ render();
 // Synchronisationsstatus aktuell halten (nicht während einer Eingabe)
 setInterval(async () => {
   const sec = $('#sync-section');
-  if (!sec || sec.hidden || document.querySelector('#s-pw, #s-sync, #s-new, #s-codein')) return;
+  if (!sec || sec.hidden || document.querySelector('#s-pw, #s-sync, #s-new, #s-codein, .s-manage[open]')) return;
   const si = await api.call('syncInfo');
   const html = syncHtml(si);
   if (sec.dataset.last !== html) { sec.dataset.last = html; sec.innerHTML = html; bindSync(); }

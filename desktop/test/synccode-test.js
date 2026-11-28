@@ -58,7 +58,19 @@ assert.equal(fixed.id, require('crypto').createHash('sha256').update('sakura-id:
   const r2 = await handle(new Request('https://x/', { method: 'PUT', headers: { 'x-sakura-write': 'b'.repeat(64) }, body: JSON.stringify({ payload: 'klartext' }) }), 'c'.repeat(64), store);
   assert.equal(r2.status, 400, 'nur verschlüsselte Daten');
   assert.equal((await handle(new Request('https://x/'), '../etc', store)).status, 400);
+  // Neuen Code erstellen: alter wird gesperrt, Handy trennt sich, behält aber seine Daten
+  const oldCode = pc.info().code;
+  const i3 = await pc.renewCode(); assert.equal(i3.state, 'ok', i3.message); assert.notEqual(i3.code, oldCode);
+  const p1 = await phone.syncNow(); assert.equal(p1.state, 'off'); assert.match(p1.message, /gelöscht oder ersetzt/);
+  assert(phoneStore.bookmarks().length === 2, 'ohne Löschen bleiben die Daten');
+  const re = await phone.connectCode({ code: oldCode }); assert.equal(re.state, 'off', 'alter Code bleibt gesperrt');
+  // Code löschen mit „überall löschen“
+  await phone.connectCode({ code: i3.code }); assert.equal(phone.info().state, 'ok');
+  await pc.deleteCode({ wipe: true }); assert.equal(pc.info().mode, ''); assert(pcStore.bookmarks().length === 2, 'dieser PC behält seine Daten');
+  const p2 = await phone.syncNow(); assert.equal(p2.state, 'off'); assert.equal(phoneStore.bookmarks().length, 0, 'Handy-Daten gelöscht');
+  await pc.connectCode({ code: i3.code }); assert.equal(pc.info().mode, '', 'gelöschter Code nicht mehr nutzbar');
   // Abmelden
+  await pc.createCode();
   pc.logout(); assert.equal(pc.info().state, 'off'); assert.equal(pc.info().mode, '');
   clearInterval(pc._interval); clearInterval(phone._interval);
   console.log('Sync-Code ok');

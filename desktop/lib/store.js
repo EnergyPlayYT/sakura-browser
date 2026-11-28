@@ -303,7 +303,7 @@ class Store extends EventEmitter {
   // ---------- Geräte ----------
   setDeviceTabs(tabs) {
     this.data.devices[this.data.deviceId] = {
-      name: os.hostname() || 'Windows-PC', platform: 'windows',
+      name: os.hostname() || 'Windows-PC', platform: process.platform === 'linux' ? 'linux' : 'windows',
       tabs: tabs.slice(0, 60), sent: this.outbox(), updatedAt: Date.now()
     };
   }

@@ -147,6 +147,43 @@ class SyncClient(ctx: Context, private val store: Store) {
     /** Neuen Sync-Code erzeugen und die Daten dieses Handys hochladen */
     fun createCode(cb: (String?) -> Unit) = connectCode(SyncCode.newCode(), cb)
 
+    /** Neuen Sync-Code erstellen und den alten beim Dienst löschen – andere Geräte trennen sich */
+    fun renewCode(cb: (String?) -> Unit) {
+        val oldUrl = if (isCode) codeUrl() else null
+        val oldHeaders = codeHeaders()
+        connectCode(SyncCode.newCode()) { err ->
+            if (err == null && oldUrl != null) net.execute { try { http("DELETE", oldUrl, headers = oldHeaders) } catch (_: Exception) {} }
+            cb(err)
+        }
+    }
+
+    /** Sync-Code löschen; wipe = auch auf den anderen Geräten die abgeglichenen Daten löschen (dieses Handy behält seine) */
+    fun deleteCode(wipe: Boolean, cb: (String?) -> Unit) {
+        if (!isCode) { cb(null); return }
+        val url = codeUrl()
+        val headers = codeHeaders() + (if (wipe) mapOf("X-Sakura-Wipe" to "1") else emptyMap())
+        net.execute {
+            val err = try {
+                val r = http("DELETE", url, headers = headers)
+                if (r.code in 200..299) null else "Der Sync-Dienst hat das Löschen abgelehnt (${r.code})."
+            } catch (e: Exception) { netError(e) }
+            main.post { if (err == null) logout(); cb(err) }
+        }
+    }
+
+    /** Der Code wurde auf einem anderen Gerät gelöscht oder ersetzt */
+    private class Gone(val wipe: Boolean) : Exception("gone")
+    private fun gone(body: String) = Gone(try { JSONObject(body).optBoolean("wipe") } catch (_: Exception) { false })
+    private fun codeGone(wipe: Boolean) {
+        main.post {
+            if (wipe) { store.wipeSynced(); onMerged?.invoke() }
+            sp.edit().clear().apply()
+            busy = false; again = false
+            setStatus("off", if (wipe) "Der Sync-Code wurde auf einem anderen Gerät gelöscht – die abgeglichenen Daten wurden hier entfernt."
+                else "Der Sync-Code wurde auf einem anderen Gerät gelöscht oder ersetzt. Gib den neuen Code ein, um weiter abzugleichen.")
+        }
+    }
+
     private fun codeUrl() = (sp.getString("server", SyncCode.DEFAULT_SERVER) ?: SyncCode.DEFAULT_SERVER) + "/api/sync/" + sp.getString("id", "")
     private fun codeHeaders() = mapOf("X-Sakura-Write" to (sp.getString("write", "") ?: ""))
 
@@ -185,6 +222,7 @@ class SyncClient(ctx: Context, private val store: Store) {
     private fun readDoc(tok: String): Doc {
         if (isCode) {
             val r = http("GET", codeUrl(), headers = codeHeaders())
+            if (r.code == 410) throw gone(r.body)
             if (r.code == 404) return Doc("", "")
             if (r.code != 200) throw IllegalStateException("Der Sync-Dienst antwortet nicht (${r.code}).")
             val j = JSONObject(r.body)
@@ -300,6 +338,8 @@ class SyncClient(ctx: Context, private val store: Store) {
                     val text = SyncModel.payload(merged).toString()
                     net.execute { upload(tok, key, text) }
                 }
+            } catch (e: Gone) {
+                codeGone(e.wipe)
             } catch (e: Exception) {
                 finish("error", netError(e))
             }
@@ -311,6 +351,7 @@ class SyncClient(ctx: Context, private val store: Store) {
             if (isCode) {
                 val body = JSONObject().put("payload", SyncCrypto.encrypt(key, text)).put("salt", sp.getString("salt", "")).toString()
                 val r = http("PUT", codeUrl(), body, headers = codeHeaders())
+                if (r.code == 410) throw gone(r.body)
                 if (r.code !in 200..299) throw IllegalStateException(if (r.code == 403) "Der Sync-Dienst lehnt das Schreiben ab." else "Hochladen fehlgeschlagen (${r.code}).")
                 sp.edit().putLong("lastSync", System.currentTimeMillis()).apply()
                 finish("ok", "")
@@ -325,6 +366,8 @@ class SyncClient(ctx: Context, private val store: Store) {
             if (r.code !in 200..299) throw IllegalStateException(errorText(r.body, "Hochladen fehlgeschlagen (${r.code})."))
             sp.edit().putLong("lastSync", System.currentTimeMillis()).apply()
             finish("ok", "")
+        } catch (e: Gone) {
+            codeGone(e.wipe)
         } catch (e: Exception) {
             finish("error", netError(e))
         }

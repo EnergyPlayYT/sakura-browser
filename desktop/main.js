@@ -3138,6 +3138,8 @@ const uiCommands = {
   syncLogin: (w, cfg) => sync.login(cfg).catch(e => ({ ...sync.info(), state: 'error', message: e.message })),
   syncLogout: () => { sync.logout(); return sync.info(); },
   syncCreateCode: () => sync.createCode().catch(e => ({ ...sync.info(), state: 'error', message: e.message, failed: true })),
+  syncRenewCode: () => sync.renewCode().catch(e => ({ ...sync.info(), state: 'error', message: e.message, failed: true })),
+  syncDeleteCode: (w, o) => sync.deleteCode({ wipe: !!(o && o.wipe) }).catch(e => ({ ...sync.info(), state: 'error', message: e.message, failed: true })),
   syncConnectCode: (w, code) => sync.connectCode({ code }).catch(e => ({ ...sync.info(), state: 'error', message: e.message, failed: true })),
   copyText: (w, text) => { clipboard.writeText(String(text || '').slice(0, 200)); return true; },
   syncUnlock: (w, { password, reset }) => sync.unlock({ password, reset }).then(() => sync.info()).catch(e => ({ ...sync.info(), message: e.message, failed: true })),
@@ -3267,7 +3269,7 @@ const pageCommands = {
 };
 const SETTINGS_COMMANDS = new Set([
   'prefs', 'setPrefs', 'relaunch', 'clearHistory', 'openDataFolder', 'devices', 'copyText', 'openPanel', 'updateInfo',
-  'syncInfo', 'syncLogin', 'syncLogout', 'syncUnlock', 'syncChangePassword', 'syncNow', 'syncCreateCode', 'syncConnectCode',
+  'syncInfo', 'syncLogin', 'syncLogout', 'syncUnlock', 'syncChangePassword', 'syncNow', 'syncCreateCode', 'syncConnectCode', 'syncRenewCode', 'syncDeleteCode',
   'importSources', 'importRun', 'importHtml', 'containers', 'clearContainer', 'itadKey', 'setItadKey',
   'pinStatus', 'pinSet', 'pinRemove', 'remoteStatus', 'remoteSet', 'updateCheck', 'updateInstall', 'focusGet', 'focusSet', 'focusStart', 'focusStop', 'welcomeOpen', 'webApps', 'webAppOpen', 'webAppRemove', 'discordGet', 'discordSet', 'permList', 'permRemove'
 ]);

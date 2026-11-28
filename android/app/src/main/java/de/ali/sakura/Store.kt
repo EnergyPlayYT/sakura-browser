@@ -335,6 +335,14 @@ class Store(ctx: Context) {
         .put("devices", data.optJSONObject("devices") ?: JSONObject())
         .put("prefs", prefs())
 
+    /** Sync-Code wurde auf einem anderen Gerät „überall gelöscht“: abgeglichene Daten entfernen (Einstellungen bleiben) */
+    fun wipeSynced() {
+        for (k in listOf("bookmarks", "shortcuts", "history", "scripts")) data.put(k, JSONArray())
+        data.put("devices", JSONObject()).put("historyClearedAt", now())
+        save()
+        onChange?.invoke("all", false)
+    }
+
     fun applySynced(merged: JSONObject) {
         for (k in merged.keys()) data.put(k, merged.get(k))
         save()

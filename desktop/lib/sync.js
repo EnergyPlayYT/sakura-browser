@@ -93,13 +93,44 @@ class Sync extends EventEmitter {
   /** Neuen Sync-Code erzeugen und die Daten dieses Geräts hochladen */
   createCode(opts = {}) { return this.connectCode({ ...opts, code: SC.newCode() }); }
 
-  async codeFetch(method, body) {
-    const c = this.cfg;
+  async codeFetch(method, body, extra = {}, cfg = this.cfg) {
+    const c = cfg;
     const res = await fetch(`${c.server}/api/sync/${c.id}`, {
-      method, headers: { 'Content-Type': 'application/json', 'X-Sakura-Write': c.write }, body: body ? JSON.stringify(body) : undefined
+      method, headers: { 'Content-Type': 'application/json', 'X-Sakura-Write': c.write, ...extra }, body: body ? JSON.stringify(body) : undefined
     });
     const j = await res.json().catch(() => ({}));
     return { status: res.status, ok: res.ok, j };
+  }
+
+  /** Neuen Sync-Code erstellen und den alten löschen: andere Geräte trennen sich und brauchen den neuen Code */
+  async renewCode() {
+    const old = this.isCode ? { ...this.cfg } : null;
+    const info = await this.connectCode({ code: SC.newCode(), server: old && old.server });
+    if (old && info.state === 'ok') await this.codeFetch('DELETE', null, {}, old).catch(() => {});
+    return this.info();
+  }
+
+  /** Sync-Code löschen. wipe = auch auf den anderen Geräten die abgeglichenen Daten löschen (dieses Gerät behält seine) */
+  async deleteCode({ wipe = false } = {}) {
+    if (!this.isCode) return this.info();
+    const r = await this.codeFetch('DELETE', null, wipe ? { 'X-Sakura-Wipe': '1' } : {});
+    if (!r.ok) throw new Error('Der Sync-Dienst hat das Löschen abgelehnt (' + r.status + ').');
+    this.logout();
+    return this.info();
+  }
+
+  /** Der Code wurde auf einem anderen Gerät gelöscht oder ersetzt */
+  codeGone(wipe) {
+    if (wipe) {
+      const now = Date.now();
+      Object.assign(this.store.data, { bookmarks: [], shortcuts: [], history: [], historyClearedAt: now, scripts: [], devices: {} });
+      this.store.save();
+      this.store.emit('change', 'all', false);
+    }
+    this.store.data.sync = null;
+    this.store.flush();
+    this.setStatus('off', wipe ? 'Der Sync-Code wurde auf einem anderen Gerät gelöscht – die abgeglichenen Daten wurden hier entfernt.'
+      : 'Der Sync-Code wurde auf einem anderen Gerät gelöscht oder ersetzt. Gib den neuen Code ein, um weiter abzugleichen.');
   }
 
   async login({ apiKey, projectId, email, password, create, syncPassword }) {
@@ -152,6 +183,7 @@ class Sync extends EventEmitter {
   async readDoc(tok) {
     if (this.isCode) {
       const r = await this.codeFetch('GET');
+      if (r.status === 410) { const e = new Error('gone'); e.gone = true; e.wipe = !!(r.j && r.j.wipe); throw e; }
       if (r.status === 404) return { exists: false, payload: '', salt: '' };
       if (!r.ok) throw new Error('Der Sync-Dienst antwortet nicht (' + r.status + ').');
       return { exists: true, payload: r.j.payload || '', salt: r.j.salt || '' };
@@ -174,6 +206,7 @@ class Sync extends EventEmitter {
     const c = this.cfg;
     if (this.isCode) {
       const r = await this.codeFetch('PUT', { payload: C.encrypt(c.key, JSON.stringify(M.syncPayload(data))), salt: c.salt });
+      if (r.status === 410) { const e = new Error('gone'); e.gone = true; e.wipe = !!(r.j && r.j.wipe); throw e; }
       if (!r.ok) throw new Error(r.status === 403 ? 'Der Sync-Dienst lehnt das Schreiben ab.' : 'Hochladen fehlgeschlagen (' + r.status + ').');
       return;
     }
@@ -272,6 +305,7 @@ class Sync extends EventEmitter {
       this.store.flush();
       this.setStatus('ok');
     } catch (e) {
+      if (e.gone) { this.codeGone(e.wipe); return this.info(); }
       const offline = /fetch failed|ENOTFOUND|ECONN|network/i.test(String(e.message));
       this.setStatus('error', offline ? 'Keine Internetverbindung – versuche es später erneut.' : e.message);
     } finally {
