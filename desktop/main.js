@@ -3052,8 +3052,16 @@ const uiCommands = {
       webPreferences: { sandbox: true, contextIsolation: true } });
     let done = false;
     const check = async url => {
+      if (done) return;
       const t = AniListLib.tokenFromUrl(url);
-      if (!t || done) return;
+      if (!t && String(url).startsWith(AniListLib.PIN_URL)) {
+        // AniList hat ohne Schlüssel weitergeleitet – meist fehlt beim API-Client die Redirect URL
+        done = true;
+        resolve({ error: 'AniList hat keinen Zugangsschlüssel geschickt. Trag bei deinem AniList-API-Client als „Redirect URL“ genau https://anilist.co/api/v2/oauth/pin ein, speichere und versuch es noch einmal.' });
+        if (!win.isDestroyed()) win.close();
+        return;
+      }
+      if (!t) return;
       done = true;
       try { resolve(await anilist.connect(t)); } catch (e) { resolve({ error: e.message }); }
       if (!win.isDestroyed()) win.close();
