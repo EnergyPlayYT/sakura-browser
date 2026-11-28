@@ -1231,64 +1231,97 @@ class MainActivity : ComponentActivity() {
         b.show()
     }
 
-    private fun showMenu(anchor: View) {
+    /** Menü (drei Striche): geordnet in Gruppen wie am PC, als Glas-Blatt von unten */
+    private fun showMenu(@Suppress("UNUSED_PARAMETER") anchor: View) {
         val t = active
-        val m = PopupMenu(this, anchor)
-        m.menu.add(0, 1, 0, "Neuer Tab")
-        m.menu.add(0, 2, 1, "Neuer privater Tab")
-        m.menu.add(0, 3, 2, "Lesezeichen")
-        m.menu.add(0, 4, 3, "Verlauf")
-        m.menu.add(0, 13, 3, "Downloads")
-        m.menu.add(0, 16, 3, "Leseliste und Notizen")
-        if (t != null && realUrl(t).isNotEmpty()) {
-            m.menu.add(0, 9, 4, "Auf der Seite suchen")
-            m.menu.add(0, 10, 5, "Seite übersetzen")
-            m.menu.add(0, 5, 6, "Zur Startseite hinzufügen")
-            m.menu.add(0, 6, 7, "Teilen …")
-            if (!t.isPrivate) m.menu.add(0, 12, 7, "An Gerät senden …")
-            if (!t.isPrivate) m.menu.add(0, 14, 7, "Zur Leseliste")
-            if (!t.isPrivate) m.menu.add(0, 15, 7, "Notiz zur Seite …")
-            if (!t.isPrivate) m.menu.add(0, 17, 7, if (watches.has(realUrl(t))) "Preiswecker öffnen" else "Preis beobachten")
-            if (!t.isPrivate) m.menu.add(0, 18, 7, "Zeitreise – frühere Stände")
-            m.menu.add(0, 7, 8, "Desktop-Version").apply { isCheckable = true; isChecked = t.desktop }
-        }
-        m.menu.add(0, 19, 9, "Wegwerf-E-Mail")
-        m.menu.add(0, 20, 9, "Fokus-Modus")
-        m.menu.add(0, 11, 9, "Eigene Skripte")
-        m.menu.add(0, 8, 10, "Einstellungen und Synchronisation")
-        m.setOnMenuItemClickListener { item ->
-            when (item.itemId) {
-                1 -> { newTab(NEWTAB); address.requestFocus() }
-                2 -> newTab(NEWTAB, isPrivate = true)
-                3 -> openManage("bookmarks")
-                4 -> openManage("history")
-                13 -> openManage("downloads")
-                9 -> openFind()
-                10 -> t?.let { translate(it) }
-                11 -> openManage("scripts")
-                5 -> t?.let {
-                    val u = realUrl(it)
-                    store.saveShortcut(null, it.title.take(40).ifBlank { hostOf(u) ?: u }, u)
-                    toast("Zur Startseite hinzugefügt")
-                }
-                6 -> t?.let {
+        val page = t != null && realUrl(t).isNotEmpty()
+        val priv = t?.isPrivate == true
+        val dlg = Dialog(this)
+        val sections = mutableListOf<Pair<String, List<Pair<String, () -> Unit>>>>()
+        sections.add("Neu" to listOf(
+            "Neuer Tab" to { newTab(NEWTAB); address.requestFocus(); Unit },
+            "Neuer privater Tab" to { newTab(NEWTAB, isPrivate = true); Unit }))
+        if (page && t != null) {
+            val items = mutableListOf<Pair<String, () -> Unit>>(
+                "Auf der Seite suchen" to { openFind() },
+                "Seite übersetzen" to { translate(t) },
+                "Teilen …" to {
                     startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
-                        .putExtra(Intent.EXTRA_SUBJECT, it.title).putExtra(Intent.EXTRA_TEXT, realUrl(it)), "Teilen"))
-                }
-                7 -> t?.let { toggleDesktop(it) }
-                12 -> t?.let { sendToDevice(it) }
-                14 -> t?.let { addToReadlist(it) }
-                15 -> t?.let { editNote(it) }
-                16 -> openManage("readlist")
-                17 -> t?.let { if (watches.has(realUrl(it))) openManage("watches") else watchPage(it) }
-                18 -> openManage("timetravel")
-                19 -> openManage("tempmail")
-                20 -> openManage("focus")
-                8 -> openManage("settings")
+                        .putExtra(Intent.EXTRA_SUBJECT, t.title).putExtra(Intent.EXTRA_TEXT, realUrl(t)), "Teilen"))
+                })
+            if (!priv) {
+                items.add("An Gerät senden …" to { sendToDevice(t) })
+                items.add("Zur Leseliste" to { addToReadlist(t) })
+                items.add("Notiz zur Seite …" to { editNote(t) })
+                items.add((if (watches.has(realUrl(t))) "Preiswecker öffnen" else "Preis beobachten") to { if (watches.has(realUrl(t))) openManage("watches") else watchPage(t) })
             }
-            true
+            items.add("Zur Startseite hinzufügen" to {
+                val u = realUrl(t)
+                store.saveShortcut(null, t.title.take(40).ifBlank { hostOf(u) ?: u }, u)
+                toast("Zur Startseite hinzugefügt")
+            })
+            items.add((if (t.desktop) "Desktop-Version aus" else "Desktop-Version") to { toggleDesktop(t) })
+            sections.add("Diese Seite" to items)
         }
-        m.show()
+        sections.add("Bibliothek" to listOf(
+            "Lesezeichen" to { openManage("bookmarks") },
+            "Verlauf" to { openManage("history") },
+            "Downloads" to { openManage("downloads") },
+            "Leseliste und Notizen" to { openManage("readlist") },
+            "Preiswecker" to { openManage("watches") },
+            "Zeitreise" to { openManage("timetravel") }))
+        sections.add("Werkzeuge" to listOf(
+            "Wegwerf-E-Mail" to { openManage("tempmail") },
+            "Fokus-Modus" to { openManage("focus") },
+            "Eigene Skripte" to { openManage("scripts") }))
+
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.sheet_bg)
+            setPadding(dp(14), dp(10), dp(14), dp(14))
+        }
+        wrap.addView(View(this).apply { setBackgroundResource(R.drawable.badge_bg); alpha = 0.35f },
+            LinearLayout.LayoutParams(dp(40), dp(5)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(10) })
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        for ((title, items) in sections) {
+            list.addView(TextView(this).apply {
+                text = title
+                setTextColor(getColor(R.color.usuzumi)); textSize = 13f; typeface = Typeface.SERIF
+                setPadding(dp(8), dp(12), 0, dp(6))
+            })
+            val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundResource(R.drawable.glass_card) }
+            items.forEachIndexed { k, (label, action) ->
+                if (k > 0) card.addView(View(this).apply { setBackgroundColor(0x14EEE7E2) }, LinearLayout.LayoutParams(-1, 1).apply { marginStart = dp(14); marginEnd = dp(14) })
+                card.addView(TextView(this).apply {
+                    text = label
+                    setTextColor(getColor(R.color.washi)); textSize = 15.5f
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(16), 0, dp(16), 0)
+                    setBackgroundResource(R.drawable.ripple)
+                    setOnClickListener { dlg.dismiss(); action() }
+                }, LinearLayout.LayoutParams(-1, dp(48)))
+            }
+            list.addView(card, LinearLayout.LayoutParams(-1, -2))
+        }
+        val settings = Button(this).apply {
+            text = "Einstellungen und Synchronisation"
+            isAllCaps = false
+            setTextColor(getColor(R.color.fukai))
+            setBackgroundResource(R.drawable.glass_button_primary)
+            stateListAnimator = null
+            setOnClickListener { dlg.dismiss(); openManage("settings") }
+        }
+        list.addView(settings, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(16) })
+        wrap.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, 0, 1f))
+        dlg.setContentView(wrap)
+        dlg.window?.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, (resources.displayMetrics.heightPixels * 0.78).toInt())
+            setGravity(Gravity.BOTTOM)
+            setWindowAnimations(R.style.SheetAnim)
+            setDimAmount(0.45f)
+        }
+        dlg.show()
     }
 
     /** Merkt sich die aktuelle Seite (für „Skript für diese Seite“) und öffnet die Verwaltung */
