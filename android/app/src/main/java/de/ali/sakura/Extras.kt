@@ -1,0 +1,302 @@
+package de.ali.sakura
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.SecureRandom
+import java.util.Calendar
+import java.util.Locale
+
+/* Funktionen wie am PC (gleiche Regeln wie desktop/lib/focus.js, watch.js, timetravel.js, tempmail.js) */
+
+// ================================================================ Fokus-Modus
+object Focus {
+    val DEFAULT_SITES = listOf("tiktok.com", "instagram.com", "facebook.com", "x.com", "twitter.com", "reddit.com", "snapchat.com")
+
+    fun cleanSite(s: String): String {
+        val h = s.trim().lowercase(Locale.ROOT).replace(Regex("^[a-z]+://"), "").removePrefix("www.").split('/', '?', '#')[0]
+        return if (Regex("^[a-z0-9.-]+\\.[a-z]{2,}$").matches(h)) h else ""
+    }
+
+    private fun time(v: String?): String? = if (v != null && Regex("^([01]\\d|2[0-3]):[0-5]\\d$").matches(v)) v else null
+
+    fun normalize(c: JSONObject?): JSONObject {
+        val cfg = c ?: JSONObject()
+        val sites = cfg.optJSONArray("sites")?.let { a -> (0 until a.length()).map { cleanSite(a.optString(it)) }.filter { it.isNotEmpty() }.take(200) } ?: DEFAULT_SITES
+        val days = cfg.optJSONArray("days")?.let { a -> (0 until a.length()).map { a.optInt(it, -1) }.filter { it in 0..6 } } ?: listOf(1, 2, 3, 4, 5)
+        return JSONObject().put("sites", JSONArray(sites)).put("scheduled", cfg.optBoolean("scheduled", false))
+            .put("days", JSONArray(days)).put("from", time(cfg.optString("from")) ?: "08:00").put("to", time(cfg.optString("to")) ?: "15:00")
+            .put("until", cfg.optLong("until", 0))
+    }
+
+    private fun minutes(hhmm: String): Int { val p = hhmm.split(":"); return p[0].toInt() * 60 + p[1].toInt() }
+
+    /** Bis wann ist der Fokus aktiv? 0 = nicht aktiv */
+    fun activeUntil(c: JSONObject?, now: Long = System.currentTimeMillis()): Long {
+        val cfg = normalize(c)
+        var until = if (cfg.optLong("until") > now) cfg.optLong("until") else 0L
+        if (cfg.optBoolean("scheduled")) {
+            val cal = Calendar.getInstance().apply { timeInMillis = now }
+            val cur = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+            val a = minutes(cfg.optString("from")); val b = minutes(cfg.optString("to"))
+            val inRange = if (a < b) cur in a until b else cur >= a || cur < b
+            val dow = cal.get(Calendar.DAY_OF_WEEK) - 1 // 0 = Sonntag wie in JavaScript
+            val day = if (a < b || cur >= a) dow else (dow + 6) % 7
+            val days = cfg.optJSONArray("days")!!
+            if (inRange && (0 until days.length()).any { days.optInt(it) == day }) {
+                val end = Calendar.getInstance().apply { timeInMillis = now; set(Calendar.HOUR_OF_DAY, b / 60); set(Calendar.MINUTE, b % 60); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }
+                if (end.timeInMillis <= now) end.add(Calendar.DAY_OF_MONTH, 1)
+                until = maxOf(until, end.timeInMillis)
+            }
+        }
+        return until
+    }
+
+    fun blocks(host: String?, c: JSONObject?, now: Long = System.currentTimeMillis()): Boolean {
+        val h = host?.lowercase(Locale.ROOT)?.removePrefix("www.") ?: return false
+        if (activeUntil(c, now) == 0L) return false
+        val sites = normalize(c).optJSONArray("sites")!!
+        return (0 until sites.length()).any { val s = sites.optString(it); h == s || h.endsWith(".$s") }
+    }
+}
+
+// ================================================================ Preiswecker
+class Watches(private val store: Store) {
+    private fun all(): JSONArray = store.data.optJSONArray("watches") ?: JSONArray().also { store.data.put("watches", it) }
+    private fun objects() = SyncModel.objects(all())
+
+    fun find(url: String) = objects().firstOrNull { it.optString("url") == url }
+    fun has(url: String) = find(url) != null
+
+    fun list(): JSONArray = JSONArray(objects().map { w ->
+        val h = w.optJSONArray("history") ?: JSONArray()
+        val prices = (0 until h.length()).mapNotNull { h.optJSONObject(it)?.takeIf { p -> p.has("price") && !p.isNull("price") }?.optDouble("price") }
+        val cur = w.optString("currency")
+        JSONObject(w.toString()).put("priceText", fmt(w.opt("price"), cur)).put("lowText", fmt(prices.minOrNull(), cur))
+            .put("low", prices.minOrNull() ?: JSONObject.NULL)
+    })
+
+    /** Neue Beobachtung aus dem Ergebnis von watch.js; null = ok, sonst Fehlertext */
+    fun add(url: String, r: JSONObject): String? {
+        if (!url.startsWith("http")) return "Nur Webseiten lassen sich beobachten."
+        if (r.isNull("price") && r.isNull("available")) return "Auf dieser Seite wurde kein Preis und keine Verfügbarkeit gefunden."
+        if (has(url)) return null
+        if (all().length() >= 100) return "Du beobachtest schon 100 Seiten."
+        val now = System.currentTimeMillis()
+        all().put(JSONObject().put("id", SyncModel.newId()).put("url", url).put("title", r.optString("title").ifBlank { url }.take(200))
+            .put("price", r.opt("price") ?: JSONObject.NULL).put("currency", r.optString("currency")).put("available", r.opt("available") ?: JSONObject.NULL)
+            .put("addedAt", now).put("lastCheck", now)
+            .put("history", JSONArray().put(JSONObject().put("at", now).put("price", r.opt("price") ?: JSONObject.NULL).put("available", r.opt("available") ?: JSONObject.NULL))))
+        store.save()
+        return null
+    }
+
+    fun remove(id: String) { store.data.put("watches", JSONArray(objects().filter { it.optString("id") != id })); store.save() }
+
+    fun setTarget(id: String, value: String) {
+        val w = objects().firstOrNull { it.optString("id") == id } ?: return
+        val p = value.replace(",", ".").trim().toDoubleOrNull()
+        if (p != null && p > 0) w.put("target", Math.round(p * 100) / 100.0) else w.remove("target")
+        store.save()
+    }
+
+    fun due(hours: Int = 3): List<JSONObject> = objects().filter { System.currentTimeMillis() - it.optLong("lastCheck") >= hours * 3_600_000L }
+
+    /** Neues Ergebnis eintragen; liefert den Text für eine Nachricht oder null */
+    fun update(w: JSONObject, r: JSONObject?): String? {
+        val now = System.currentTimeMillis()
+        w.put("lastCheck", now)
+        if (r == null || (r.isNull("price") && r.isNull("available"))) { w.put("error", "Preis nicht gefunden"); store.save(); return null }
+        w.put("error", "")
+        val oldPrice = if (w.isNull("price")) null else w.optDouble("price")
+        val newPrice = if (r.isNull("price")) null else r.optDouble("price")
+        val oldAvail = if (w.isNull("available")) null else w.optBoolean("available")
+        val newAvail = if (r.isNull("available")) null else r.optBoolean("available")
+        val cur = r.optString("currency").ifBlank { w.optString("currency") }
+        var kind: String? = null; var text: String? = null
+        if (oldAvail == false && newAvail == true) { kind = "back"; text = "Wieder verfügbar" + (newPrice?.let { " – " + fmt(it, cur) } ?: "") }
+        else if (oldPrice != null && newPrice != null && Math.abs(oldPrice - newPrice) >= 0.01) {
+            val down = newPrice < oldPrice
+            kind = if (down) "down" else "up"
+            text = "Preis ${if (down) "gesunken" else "gestiegen"}: ${fmt(oldPrice, cur)} → ${fmt(newPrice, cur)}"
+        } else if (oldAvail == true && newAvail == false) { kind = "gone"; text = "Nicht mehr verfügbar" }
+        if (newPrice != null) w.put("price", newPrice)
+        if (cur.isNotBlank()) w.put("currency", cur)
+        if (newAvail != null) w.put("available", newAvail)
+        val h = w.optJSONArray("history") ?: JSONArray().also { w.put("history", it) }
+        val last = h.optJSONObject(h.length() - 1)
+        if (kind != null || last == null || now - last.optLong("at") > 20 * 3_600_000L) {
+            h.put(JSONObject().put("at", now).put("price", newPrice ?: JSONObject.NULL).put("available", newAvail ?: JSONObject.NULL))
+            while (h.length() > 120) h.remove(0)
+        }
+        var notify: String? = null
+        if (kind != null) {
+            val target = if (w.has("target")) w.optDouble("target") else null
+            if (kind == "down" && target != null && newPrice != null && newPrice <= target) text = "Wunschpreis erreicht: " + fmt(newPrice, cur)
+            w.put("last", JSONObject().put("kind", kind).put("text", text)).put("lastChange", now)
+            if (kind == "back" || (kind == "down" && (target == null || (newPrice != null && newPrice <= target)))) notify = text
+        }
+        store.save()
+        return notify
+    }
+
+    companion object {
+        fun fmt(p: Any?, cur: String): String {
+            val v = (p as? Number)?.toDouble() ?: return ""
+            return String.format(Locale.GERMANY, "%,.2f", v) + if (cur.isNotBlank()) " $cur" else ""
+        }
+    }
+}
+
+// ================================================================ Zeitreise (frühere Stände von Seiten, nur auf diesem Handy)
+class TimeTravel(private val dir: File) {
+    private val index = File(dir, "index.json")
+    var items: MutableList<JSONObject> = try { SyncModel.objects(JSONArray(index.readText())).toMutableList() } catch (_: Exception) { mutableListOf() }
+        private set
+
+    private fun saveIndex() { dir.mkdirs(); index.writeText(JSONArray(items).toString()) }
+    private fun key(url: String) = url.substringBefore('#')
+
+    fun wants(url: String, now: Long = System.currentTimeMillis()): Boolean {
+        if (!url.startsWith("http")) return false
+        val host = try { java.net.URI(url).host ?: "" } catch (_: Exception) { "" }
+        if (SKIP.containsMatchIn(host)) return false
+        val last = items.filter { it.optString("url") == key(url) }.maxByOrNull { it.optLong("at") }
+        return last == null || now - last.optLong("at") >= GAP
+    }
+
+    fun newFile(): File { dir.mkdirs(); return File(dir, "${System.currentTimeMillis()}-${SyncModel.newId().take(8)}.mht") }
+
+    fun add(url: String, title: String, file: File) {
+        if (!file.exists()) return
+        items.add(JSONObject().put("id", file.nameWithoutExtension).put("url", key(url)).put("title", title.take(300))
+            .put("at", System.currentTimeMillis()).put("size", file.length()))
+        prune()
+        saveIndex()
+    }
+
+    private fun prune() {
+        val drop = mutableSetOf<JSONObject>()
+        items.groupBy { it.optString("url") }.values.forEach { l -> l.sortedByDescending { it.optLong("at") }.drop(PER_URL).forEach { drop.add(it) } }
+        var total = 0L
+        for (x in items.sortedByDescending { it.optLong("at") }) { if (x in drop) continue; total += x.optLong("size"); if (total > MAX_BYTES) drop.add(x) }
+        drop.forEach { fileOf(it).delete() }
+        items.removeAll(drop)
+    }
+
+    fun fileOf(x: JSONObject) = File(dir, x.optString("id") + ".mht")
+    fun find(id: String) = items.firstOrNull { it.optString("id") == id }
+    fun list(url: String?, limit: Int = 200): JSONArray =
+        JSONArray(items.filter { url == null || it.optString("url") == key(url) }.sortedByDescending { it.optLong("at") }.take(limit))
+    fun remove(id: String) { find(id)?.let { fileOf(it).delete(); items.remove(it); saveIndex() } }
+    fun clear() { items.forEach { fileOf(it).delete() }; items.clear(); saveIndex() }
+    val bytes get() = items.sumOf { it.optLong("size") }
+
+    companion object {
+        const val GAP = 12 * 3_600_000L
+        const val PER_URL = 20
+        const val MAX_BYTES = 300L * 1024 * 1024
+        val SKIP = Regex("(^|\\.)(accounts\\.google\\.com|login\\.|signin\\.|auth\\.|paypal\\.com|klarna\\.com|mail\\.google\\.com|outlook\\.(live|office)\\.com|web\\.whatsapp\\.com|banking\\.|sparkasse\\.de|volksbank|commerzbank\\.de|dkb\\.de|ing\\.de|n26\\.com|comdirect\\.de|postbank\\.de|deutsche-bank\\.de)", RegexOption.IGNORE_CASE)
+    }
+}
+
+// ================================================================ Wegwerf-E-Mail über mail.tm (Hintergrund-Thread aufrufen!)
+class TempMail(private val store: Store) {
+    private val api = "https://api.mail.tm"
+    private val rnd = SecureRandom()
+    private fun pick(n: Int, abc: String) = (1..n).map { abc[rnd.nextInt(abc.length)] }.joinToString("")
+    val acc: JSONObject? get() = store.data.optJSONObject("tempMail")?.takeIf { it.optString("address").isNotEmpty() }
+
+    class Gone : Exception("gone")
+
+    private fun http(method: String, path: String, body: JSONObject? = null, token: String? = null): Pair<Int, String> {
+        val c = URL(api + path).openConnection() as HttpURLConnection
+        c.connectTimeout = 15000; c.readTimeout = 20000
+        c.requestMethod = method
+        c.setRequestProperty("Accept", "application/json")
+        if (token != null) c.setRequestProperty("Authorization", "Bearer $token")
+        if (body != null) {
+            c.doOutput = true
+            c.setRequestProperty("Content-Type", "application/json")
+            c.outputStream.use { it.write(body.toString().toByteArray()) }
+        }
+        val code = c.responseCode
+        val text = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
+        c.disconnect()
+        return code to text
+    }
+
+    private fun check(r: Pair<Int, String>): String {
+        if (r.first == 429) throw IllegalStateException("Zu viele Anfragen – warte kurz und versuch es noch einmal.")
+        if (r.first !in 200..299) throw IllegalStateException("Der E-Mail-Dienst antwortet gerade nicht (${r.first}).")
+        return r.second
+    }
+
+    private fun members(text: String): JSONArray {
+        val t = text.trim()
+        if (t.startsWith("[")) return JSONArray(t)
+        val o = JSONObject(t)
+        return o.optJSONArray("hydra:member") ?: o.optJSONArray("member") ?: JSONArray()
+    }
+
+    private fun login() {
+        val a = acc ?: return
+        val r = http("POST", "/token", JSONObject().put("address", a.optString("address")).put("password", a.optString("password")))
+        if (r.first == 401) throw Gone()
+        a.put("token", JSONObject(check(r)).optString("token"))
+        store.save()
+    }
+
+    fun create(): JSONObject {
+        val domains = members(check(http("GET", "/domains")))
+        val domain = (0 until domains.length()).map { domains.optJSONObject(it)?.optString("domain") ?: "" }.firstOrNull { it.isNotEmpty() }
+            ?: throw IllegalStateException("Der E-Mail-Dienst hat gerade keine Adressen frei.")
+        val address = "sakura." + pick(10, "abcdefghijkmnpqrstuvwxyz23456789") + "@" + domain
+        val password = pick(24, "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789")
+        check(http("POST", "/accounts", JSONObject().put("address", address).put("password", password)))
+        store.data.put("tempMail", JSONObject().put("address", address).put("password", password).put("token", "").put("createdAt", System.currentTimeMillis()))
+        login()
+        return info()
+    }
+
+    fun info(): JSONObject = acc?.let { JSONObject().put("address", it.optString("address")).put("createdAt", it.optLong("createdAt")) } ?: JSONObject()
+
+    private fun authed(path: String): String {
+        if (acc!!.optString("token").isEmpty()) login()
+        var r = http("GET", path, token = acc!!.optString("token"))
+        if (r.first == 401) { login(); r = http("GET", path, token = acc!!.optString("token")) }
+        return check(r)
+    }
+
+    /** Posteingang; ist die Adresse beim Dienst abgelaufen, wird eine neue angelegt (renewed = true) */
+    fun inbox(): JSONObject {
+        if (acc == null) return JSONObject().put("list", JSONArray())
+        val text = try { authed("/messages") } catch (_: Gone) { create(); return JSONObject().put("list", JSONArray()).put("renewed", true) }
+        val l = members(text)
+        val out = JSONArray()
+        for (i in 0 until minOf(50, l.length())) {
+            val m = l.optJSONObject(i) ?: continue
+            val from = m.optJSONObject("from")
+            out.put(JSONObject().put("id", m.optString("id")).put("from", from?.optString("name")?.ifBlank { from.optString("address") } ?: "")
+                .put("subject", m.optString("subject").ifBlank { "(ohne Betreff)" }).put("intro", m.optString("intro")).put("at", m.optString("createdAt")))
+        }
+        return JSONObject().put("list", out)
+    }
+
+    fun message(id: String): JSONObject {
+        if (acc == null || !Regex("^[\\w-]{1,64}$").matches(id)) return JSONObject()
+        val m = JSONObject(authed("/messages/$id"))
+        val htmlArr = m.optJSONArray("html")
+        val html = if (htmlArr != null) (0 until htmlArr.length()).joinToString("\n") { htmlArr.optString(it) } else m.optString("html")
+        var text = m.optString("text").trim()
+        if (text.isEmpty()) text = html.replace(Regex("(?is)<style.*?</style>|<script.*?</script>"), "").replace(Regex("<[^>]+>"), " ").replace("&nbsp;", " ").replace(Regex("[ \\t]+"), " ").trim()
+        val links = (Regex("href=\"(https?://[^\"]+)\"", RegexOption.IGNORE_CASE).findAll(html).map { it.groupValues[1].replace("&amp;", "&") } +
+            Regex("https?://[^\\s<>\"')\\]]+").findAll(text).map { it.value }).distinct().take(20).toList()
+        return JSONObject().put("id", m.optString("id")).put("from", m.optJSONObject("from")?.optString("address") ?: "")
+            .put("subject", m.optString("subject")).put("text", text.take(20000)).put("links", JSONArray(links))
+    }
+
+    fun forget() { store.data.remove("tempMail"); store.save() }
+}

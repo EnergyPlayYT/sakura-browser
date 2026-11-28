@@ -55,6 +55,7 @@ class Tab(val id: Int, val web: WebView, val isPrivate: Boolean, val openerId: I
     var pendingUrl: String? = null
     var noteShownFor: String? = null
     var group: String? = null
+    var lastActive = System.currentTimeMillis()
 }
 
 class TabGroup(val id: String, var name: String, var color: String, var collapsed: Boolean = false)
@@ -74,6 +75,10 @@ class MainActivity : ComponentActivity() {
     private lateinit var blocker: AdBlocker
     private lateinit var assetLoader: WebViewAssetLoader
     private lateinit var updates: UpdateCheck
+    private lateinit var watches: Watches
+    private lateinit var timeTravel: TimeTravel
+    private lateinit var tempMail: TempMail
+    private val bg = java.util.concurrent.Executors.newSingleThreadExecutor()
 
     private val tabs = mutableListOf<Tab>()
     private val groups = LinkedHashMap<String, TabGroup>()
@@ -143,6 +148,9 @@ class MainActivity : ComponentActivity() {
         }
 
         updates = UpdateCheck(this)
+        watches = Watches(store)
+        timeTravel = TimeTravel(java.io.File(filesDir, "zeitreise"))
+        tempMail = TempMail(store)
         bindViews()
         applyInsets()
 
@@ -178,6 +186,7 @@ class MainActivity : ComponentActivity() {
         active?.web?.onResume()
         if (sync.configured) sync.syncNow()
         updates.checkDaily { offerUpdate(it) }
+        checkWatches()
     }
 
     override fun onPause() {
@@ -369,7 +378,8 @@ class MainActivity : ComponentActivity() {
     private fun activate(tab: Tab) {
         if (findBar.visibility == View.VISIBLE) closeFind()
         tab.group?.let { groups[it]?.collapsed = false }
-        active?.let { if (it !== tab) it.web.onPause() }
+        active?.let { if (it !== tab) { it.web.onPause(); it.lastActive = System.currentTimeMillis() } }
+        tab.lastActive = System.currentTimeMillis()
         active = tab
         content.removeAllViews()
         (tab.web.parent as? ViewGroup)?.removeView(tab.web)
@@ -421,12 +431,14 @@ class MainActivity : ComponentActivity() {
         val list = tabs.filter { !it.isPrivate }
         val arr = JSONArray()
         val tabGroups = JSONArray()
-        list.forEach { arr.put(it.web.url ?: it.pendingUrl ?: it.url); tabGroups.put(it.group ?: "") }
+        val times = JSONArray()
+        list.forEach { arr.put(it.web.url ?: it.pendingUrl ?: it.url); tabGroups.put(it.group ?: ""); times.put(it.lastActive) }
         val gs = JSONArray()
         for (g in groups.values) gs.put(JSONObject().put("id", g.id).put("name", g.name).put("color", g.color).put("collapsed", g.collapsed))
         getSharedPreferences("tabs", MODE_PRIVATE).edit()
             .putString("urls", arr.toString())
             .putString("tabGroups", tabGroups.toString())
+            .putString("lastActive", times.toString())
             .putString("groups", gs.toString())
             .putInt("active", list.indexOf(active).coerceAtLeast(0))
             .apply()
@@ -445,13 +457,16 @@ class MainActivity : ComponentActivity() {
             id.removePrefix("g").toIntOrNull()?.let { groupCounter = maxOf(groupCounter, it) }
         }
         val tg = try { JSONArray(sp.getString("tabGroups", "[]")) } catch (_: Exception) { JSONArray() }
+        val times = try { JSONArray(sp.getString("lastActive", "[]")) } catch (_: Exception) { JSONArray() }
         val created = (0 until arr.length()).map { i ->
             newTab(arr.optString(i), background = true, lazy = true).also { t ->
                 t.group = tg.optString(i).takeIf { it.isNotEmpty() && groups.containsKey(it) }
+                times.optLong(i, 0L).takeIf { it > 0 }?.let { t.lastActive = it }
             }
         }
         normalizeGroups()
         activate(created[act.coerceIn(0, created.size - 1)])
+        created.forEachIndexed { i, t -> if (t !== active) times.optLong(i, 0L).takeIf { it > 0 }?.let { t.lastActive = it } }
         return true
     }
 
@@ -727,6 +742,13 @@ class MainActivity : ComponentActivity() {
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
             // Eigene Sakura-Seiten dunkel, alle anderen Webseiten mit weißem Grund (viele setzen keinen eigenen)
             view.setBackgroundColor(if (url.startsWith(ASSETS)) yoru else Color.WHITE)
+            if (url.startsWith("http") && Focus.blocks(Uri.parse(url).host, store.data.optJSONObject("focus"))) {
+                // Fokus-Modus: gesperrte Seite → Hinweisseite (gleiche wie am PC)
+                val until = java.text.SimpleDateFormat("HH:mm", java.util.Locale.GERMANY).format(java.util.Date(Focus.activeUntil(store.data.optJSONObject("focus"))))
+                view.stopLoading()
+                view.loadUrl("${ASSETS}error.html?u=${Uri.encode(url)}&c=focus&t=${Uri.encode(until)}")
+                return
+            }
             val host = hostOf(url)
             if (host != tab.pageHost) tab.blocked = 0
             tab.pageHost = host
@@ -741,6 +763,7 @@ class MainActivity : ComponentActivity() {
             runVideoHelper(view, url)
             runUserScripts(view, url)
             remindNote(tab, url)
+            timeTravelSnap(tab, url)
             tab.progress = 100
             view.title?.let { if (it.isNotBlank()) tab.title = it }
             if (tab === active) updateUi()
@@ -1016,6 +1039,59 @@ class MainActivity : ComponentActivity() {
             "syncCreateCode" -> sync.createCode { err -> send(if (err == null) sync.info() else sync.info().put("message", err).put("failed", true)) }
             "syncConnectCode" -> sync.connectCode(str) { err -> send(if (err == null) sync.info() else sync.info().put("message", err).put("failed", true)) }
             "syncNow" -> { sync.syncNow(); send(sync.info()) }
+            // Preiswecker
+            "watches" -> send(watches.list())
+            "watchRemove" -> { watches.remove(str); send(watches.list()) }
+            "watchTarget" -> { watches.setTarget(obj.optString("id"), obj.optString("price")); send(watches.list()) }
+            "watchCheckNow" -> { checkWatches(force = true) { send(watches.list()) } }
+            // Zeitreise
+            "ttList" -> {
+                val url = lastPageUrl ?: ""
+                send(JSONObject().put("enabled", store.data.optBoolean("timeTravel")).put("count", timeTravel.items.size).put("bytes", timeTravel.bytes)
+                    .put("url", url).put("page", if (url.startsWith("http")) timeTravel.list(url) else JSONArray()).put("recent", timeTravel.list(null, 60)))
+            }
+            "ttSet" -> { store.data.put("timeTravel", arg == true); store.save(); send(true) }
+            "ttRemove" -> { timeTravel.remove(str); send(true) }
+            "ttClear" -> { timeTravel.clear(); send(true) }
+            "ttOpen" -> {
+                val x = timeTravel.find(str)
+                if (x != null) {
+                    val nt = newTab(null, load = false)
+                    nt.web.settings.allowFileAccess = true // nur für diesen Tab: gespeicherte Seite aus dem App-Ordner öffnen
+                    nt.web.loadUrl(Uri.fromFile(timeTravel.fileOf(x)).toString())
+                }
+                send(x != null)
+            }
+            // Fokus-Modus
+            "focusGet" -> send(JSONObject().put("cfg", Focus.normalize(store.data.optJSONObject("focus"))).put("until", Focus.activeUntil(store.data.optJSONObject("focus"))))
+            "focusSet" -> {
+                val cur = Focus.normalize(store.data.optJSONObject("focus"))
+                for (k in listOf("sites", "scheduled", "days", "from", "to")) if (obj.has(k)) cur.put(k, obj.get(k))
+                store.data.put("focus", Focus.normalize(cur)); store.save(); send(true)
+            }
+            "focusStart" -> {
+                val min = (arg as? Number)?.toInt()?.coerceIn(5, 480) ?: 25
+                store.data.put("focus", Focus.normalize(store.data.optJSONObject("focus")).put("until", System.currentTimeMillis() + min * 60_000L))
+                store.save(); send(true)
+            }
+            "focusStop" -> { store.data.put("focus", Focus.normalize(store.data.optJSONObject("focus")).put("until", 0)); store.save(); send(true) }
+            // Wegwerf-E-Mail (Netzwerk im Hintergrund)
+            "tempMail" -> send(if (tempMail.acc != null) tempMail.info() else null)
+            "tempMailForget" -> { tempMail.forget(); send(true) }
+            "tempMailCopy" -> {
+                tempMail.acc?.let { (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                    .setPrimaryClip(android.content.ClipData.newPlainText("E-Mail", it.optString("address"))) }
+                send(tempMail.acc != null)
+            }
+            "tempMailCreate", "tempMailInbox", "tempMailMessage" -> {
+                val cmd = msg.optString("cmd")
+                bg.execute {
+                    val r: Any? = try {
+                        when (cmd) { "tempMailCreate" -> tempMail.create(); "tempMailInbox" -> tempMail.inbox(); else -> tempMail.message(str) }
+                    } catch (e: Exception) { JSONObject().put("error", e.message ?: "Fehler") }
+                    content.post { send(r) }
+                }
+            }
             "syncRenewCode" -> sync.renewCode { err -> send(if (err == null) sync.info() else sync.info().put("message", err).put("failed", true)) }
             "syncDeleteCode" -> sync.deleteCode(obj.optBoolean("wipe")) { err -> send(if (err == null) sync.info() else sync.info().put("message", err).put("failed", true)) }
             else -> send(null)
@@ -1023,6 +1099,96 @@ class MainActivity : ComponentActivity() {
     }
 
     // ================================================================ Dialoge
+    // ---------- Preiswecker: Preis und Verfügbarkeit (assets/watch.js, gleich wie am PC)
+    private val watchScript by lazy { try { assets.open("watch.js").bufferedReader().use { it.readText() } } catch (_: Exception) { "" } }
+    private fun parseJs(res: String?): JSONObject? = try { JSONObject(res ?: "") } catch (_: Exception) { null }
+
+    private fun watchPage(t: Tab) {
+        val url = realUrl(t)
+        if (!url.startsWith("http")) { toast("Öffne zuerst eine Produktseite"); return }
+        t.web.evaluateJavascript(watchScript) { res ->
+            val r = parseJs(res) ?: JSONObject()
+            val err = watches.add(url, r)
+            if (err != null) { toast(err); return@evaluateJavascript }
+            val w = watches.find(url)
+            val p = w?.let { Watches.fmt(it.opt("price"), it.optString("currency")) } ?: ""
+            Toast.makeText(this, "Preis wird beobachtet" + (if (p.isNotEmpty()) " – gerade $p" else "") + ". Sakura meldet sich, wenn er sinkt oder das Produkt wieder da ist.", Toast.LENGTH_LONG).show()
+            askNotifyPermission()
+        }
+    }
+
+    private fun askNotifyPermission() {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7)
+    }
+
+    /** Fällige Produktseiten nacheinander in einer unsichtbaren Seite prüfen (beim Öffnen der App, höchstens alle 3 Std.) */
+    private var watchRunning = false
+    private fun checkWatches(force: Boolean = false, done: (() -> Unit)? = null) {
+        if (watchRunning) { done?.invoke(); return }
+        val queue = ArrayDeque(if (force) watches.due(0) else watches.due(3))
+        if (queue.isEmpty()) { done?.invoke(); return }
+        watchRunning = true
+        val probe = WebView(this)
+        probe.settings.javaScriptEnabled = true
+        probe.settings.domStorageEnabled = true
+        probe.settings.userAgentString = probe.settings.userAgentString.replace("; wv)", ")").replace(Regex("Version/\\d+\\.\\d+ "), "")
+        var current: JSONObject? = null
+        lateinit var next: () -> Unit
+        val timeout = Runnable { current?.let { watches.update(it, null) }; next() }
+        next = {
+            content.removeCallbacks(timeout)
+            val w = queue.removeFirstOrNull()
+            current = w
+            if (w == null) { probe.destroy(); watchRunning = false; done?.invoke() }
+            else { probe.loadUrl(w.optString("url")); content.postDelayed(timeout, 30_000) }
+        }
+        probe.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView, url: String) {
+                val w = current ?: return
+                content.removeCallbacks(timeout)
+                content.postDelayed({
+                    if (current !== w) return@postDelayed
+                    view.evaluateJavascript(watchScript) { res ->
+                        if (current !== w) return@evaluateJavascript
+                        val note = watches.update(w, parseJs(res))
+                        if (note != null) notifyWatch(w, note)
+                        current = null
+                        next()
+                    }
+                }, 3000)
+            }
+        }
+        next()
+    }
+
+    private fun notifyWatch(w: JSONObject, text: String) {
+        val title = w.optString("title")
+        try {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+            if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(android.app.NotificationChannel("preiswecker", "Preiswecker", android.app.NotificationManager.IMPORTANCE_DEFAULT))
+            val open = Intent(Intent.ACTION_VIEW, Uri.parse(w.optString("url")), this, MainActivity::class.java)
+            val pi = android.app.PendingIntent.getActivity(this, w.optString("id").hashCode(), open, android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
+            val n = android.app.Notification.Builder(this, "preiswecker").setSmallIcon(R.drawable.ic_search).setContentTitle(text)
+                .setContentText(title).setContentIntent(pi).setAutoCancel(true).build()
+            nm.notify(w.optString("id").hashCode(), n)
+        } catch (_: Exception) { }
+        toast("$text – ${title.take(40)}")
+    }
+
+    // ---------- Zeitreise: nach dem Laden einen Stand der Seite aufheben (nur wenn eingeschaltet)
+    private fun timeTravelSnap(tab: Tab, url: String) {
+        if (tab.isPrivate || !store.data.optBoolean("timeTravel") || !timeTravel.wants(url)) return
+        content.postDelayed({
+            if (tab.web.url != url || !timeTravel.wants(url)) return@postDelayed
+            tab.web.evaluateJavascript("!!document.querySelector('input[type=password]')") { hasPw ->
+                if (hasPw == "true") return@evaluateJavascript
+                val f = timeTravel.newFile()
+                tab.web.saveWebArchive(f.path, false) { path -> if (path != null) timeTravel.add(url, tab.title, java.io.File(path)) }
+            }
+        }, 4000)
+    }
+
     private fun showShield() {
         val t = active ?: return
         val host = hostOf(displayUrl(t.url))
@@ -1077,8 +1243,12 @@ class MainActivity : ComponentActivity() {
             if (!t.isPrivate) m.menu.add(0, 12, 7, "An Gerät senden …")
             if (!t.isPrivate) m.menu.add(0, 14, 7, "Zur Leseliste")
             if (!t.isPrivate) m.menu.add(0, 15, 7, "Notiz zur Seite …")
+            if (!t.isPrivate) m.menu.add(0, 17, 7, if (watches.has(realUrl(t))) "Preiswecker öffnen" else "Preis beobachten")
+            if (!t.isPrivate) m.menu.add(0, 18, 7, "Zeitreise – frühere Stände")
             m.menu.add(0, 7, 8, "Desktop-Version").apply { isCheckable = true; isChecked = t.desktop }
         }
+        m.menu.add(0, 19, 9, "Wegwerf-E-Mail")
+        m.menu.add(0, 20, 9, "Fokus-Modus")
         m.menu.add(0, 11, 9, "Eigene Skripte")
         m.menu.add(0, 8, 10, "Einstellungen und Synchronisation")
         m.setOnMenuItemClickListener { item ->
@@ -1105,6 +1275,10 @@ class MainActivity : ComponentActivity() {
                 14 -> t?.let { addToReadlist(it) }
                 15 -> t?.let { editNote(it) }
                 16 -> openManage("readlist")
+                17 -> t?.let { if (watches.has(realUrl(it))) openManage("watches") else watchPage(it) }
+                18 -> openManage("timetravel")
+                19 -> openManage("tempmail")
+                20 -> openManage("focus")
                 8 -> openManage("settings")
             }
             true
@@ -1114,9 +1288,11 @@ class MainActivity : ComponentActivity() {
 
     /** Merkt sich die aktuelle Seite (für „Skript für diese Seite“) und öffnet die Verwaltung */
     private var lastHost: String? = null
+    private var lastPageUrl: String? = null
     private fun openManage(section: String) {
         val t = active ?: return
         lastHost = hostOf(realUrl(t))
+        lastPageUrl = realUrl(t)
         t.web.loadUrl("$MANAGE#$section")
     }
 
@@ -1263,6 +1439,13 @@ class MainActivity : ComponentActivity() {
         val scroll = ScrollView(this).apply { addView(list) }
         wrap.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
+        // Tab-Garten: lange nicht genutzte Tabs verblassen (12 Std. / 2 Tage / 5 Tage)
+        val garden = store.prefs().optBoolean("tabGarden", true)
+        fun wilt(t: Tab): Int {
+            if (!garden || t === active || t.isPrivate) return 0
+            val h = (System.currentTimeMillis() - t.lastActive) / 3_600_000.0
+            return if (h >= 120) 3 else if (h >= 48) 2 else if (h >= 12) 1 else 0
+        }
         lateinit var fill: () -> Unit
         fill = {
             list.removeAllViews()
@@ -1299,6 +1482,7 @@ class MainActivity : ComponentActivity() {
                     gravity = Gravity.CENTER_VERTICAL
                     setPadding(dp(10), dp(6), dp(4), dp(6))
                     if (t === active) setBackgroundColor(0x22F2B3C5)
+                    alpha = when (wilt(t)) { 1 -> 0.85f; 2 -> 0.6f; 3 -> 0.42f; else -> 1f }
                 }
                 val seal = TextView(this).apply {
                     val shownUrl = displayUrl(t.url)
@@ -1320,7 +1504,8 @@ class MainActivity : ComponentActivity() {
                     ellipsize = android.text.TextUtils.TruncateAt.END
                 })
                 texts.addView(TextView(this).apply {
-                    text = (if (t.isPrivate) "Privat – " else "") + (hostOf(displayUrl(t.url)) ?: "Startseite")
+                    text = (if (t.isPrivate) "Privat – " else "") + (hostOf(displayUrl(t.url)) ?: "Startseite") +
+                        when (wilt(t)) { 1 -> " · welkt"; 2 -> " · verblüht"; 3 -> " · vertrocknet"; else -> "" }
                     setTextColor(getColor(R.color.usuzumi)); textSize = 12.5f; maxLines = 1
                 })
                 row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
@@ -1350,6 +1535,15 @@ class MainActivity : ComponentActivity() {
             setTextColor(if (primary) getColor(R.color.fukai) else getColor(R.color.washi))
             setBackgroundColor(if (primary) getColor(R.color.sakura) else 0x22EEE7E2)
             setOnClickListener { onClick(); dlg.dismiss() }
+        }
+        val faded = tabs.filter { wilt(it) >= 2 }
+        if (faded.isNotEmpty()) {
+            wrap.addView(Button(this).apply {
+                text = "${faded.size} verblühte ${if (faded.size == 1) "Tab" else "Tabs"} aufräumen"
+                isAllCaps = false
+                setTextColor(getColor(R.color.sakura)); setBackgroundColor(0x1FF2B3C5)
+                setOnClickListener { faded.forEach { closeTab(it) }; toast("${faded.size} ${if (faded.size == 1) "Tab" else "Tabs"} aufgeräumt"); dlg.dismiss() }
+            }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
         }
         buttons.addView(button("Privater Tab", false) { newTab(NEWTAB, isPrivate = true) }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(8) })
         buttons.addView(button("Neuer Tab", true) { newTab(NEWTAB) }, LinearLayout.LayoutParams(0, dp(46), 1f))

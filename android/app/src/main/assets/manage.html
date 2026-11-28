@@ -100,6 +100,10 @@
   <a href="#downloads" id="t-downloads">Downloads</a>
   <a href="#readlist" id="t-readlist">Leseliste</a>
   <a href="#notes" id="t-notes">Notizen</a>
+  <a href="#watches" id="t-watches">Preiswecker</a>
+  <a href="#timetravel" id="t-timetravel">Zeitreise</a>
+  <a href="#tempmail" id="t-tempmail">Wegwerf-Mail</a>
+  <a href="#focus" id="t-focus">Fokus</a>
   <a href="#scripts" id="t-scripts">Skripte</a>
   <a href="#settings" id="t-settings">Einstellungen</a>
 </nav>
@@ -130,9 +134,10 @@ function route() {
   const k = (location.hash || '#bookmarks').slice(1);
   for (const a of document.querySelectorAll('nav a')) a.classList.toggle('on', a.id === 't-' + k);
   if (k.startsWith('read-')) { for (const a of document.querySelectorAll('nav a')) a.classList.toggle('on', a.id === 't-readlist'); clearTimeout(dlTimer); readItem(k.slice(5)); return; }
-  document.title = { bookmarks: 'Lesezeichen', history: 'Verlauf', downloads: 'Downloads', readlist: 'Leseliste', notes: 'Notizen', settings: 'Einstellungen', scripts: 'Eigene Skripte' }[k] || 'Sakura';
+  document.title = { bookmarks: 'Lesezeichen', history: 'Verlauf', downloads: 'Downloads', readlist: 'Leseliste', notes: 'Notizen', settings: 'Einstellungen', scripts: 'Eigene Skripte', watches: 'Preiswecker', timetravel: 'Zeitreise', tempmail: 'Wegwerf-E-Mail', focus: 'Fokus-Modus' }[k] || 'Sakura';
   clearTimeout(dlTimer);
-  ({ bookmarks, history, downloads, readlist, notes, settings, scripts }[k] || bookmarks)();
+  clearTimeout(tmTimer);
+  ({ bookmarks, history, downloads, readlist, notes, settings, scripts, watches, timetravel, tempmail, focus }[k] || bookmarks)();
 }
 addEventListener('hashchange', route);
 
@@ -266,6 +271,133 @@ async function notes() {
     if (e.target.closest('[data-act=del]')) { await api.call('noteRemove', row.dataset.key); notes(); return; }
     const t = e.target.closest('.txt');
     if (t) api.call('openUrl', t.dataset.url);
+  };
+}
+
+// ---------------- Preiswecker (wie am PC)
+function spark(hist) {
+  const pts = (hist || []).filter(h => h.price != null);
+  if (pts.length < 2) return '';
+  const W = 220, H = 36, min = Math.min(...pts.map(p => p.price)), max = Math.max(...pts.map(p => p.price)), t0 = pts[0].at, t1 = pts[pts.length - 1].at;
+  const x = at => ((at - t0) / Math.max(1, t1 - t0)) * (W - 4) + 2, y = p => max === min ? H / 2 : H - 3 - ((p - min) / (max - min)) * (H - 6);
+  const d = pts.map((p, i) => (i ? `L${x(p.at).toFixed(1)} ${y(pts[i - 1].price).toFixed(1)} ` : 'M') + `${x(p.at).toFixed(1)} ${y(p.price).toFixed(1)}`).join(' ');
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="display:block;width:100%;max-width:220px;height:36px;margin-top:6px"><path d="${d}" fill="none" stroke="var(--sakura)" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>`;
+}
+async function watches() {
+  const list = (await api.call('watches')) || [];
+  if (location.hash !== '#watches') return;
+  main.innerHTML = `<p class="empty" style="padding:14px 8px 4px">Öffne eine Produktseite und wähle im Menü „Preis beobachten“. Sakura prüft beim Öffnen der App (alle 3 Stunden) und meldet sich, wenn der Preis sinkt oder ein ausverkauftes Produkt wieder lieferbar ist.</p>
+    <div class="row" style="justify-content:flex-start;margin:0 6px 8px"><button class="btn" id="w-now"${list.length ? '' : ' disabled'}>Jetzt alle prüfen</button></div>` +
+    (list.length ? list.map(w => `<div class="item" data-id="${esc(w.id)}"><span class="fav">${esc(letter(w.title))}</span>
+      <div class="txt" data-url="${esc(w.url)}"><div>${esc(w.title)}</div>
+        <small><b style="color:var(--washi)">${esc(w.priceText || '')}</b>${w.available === false ? ' · <span style="color:var(--sakura)">ausverkauft – Meldung, sobald wieder da</span>' : w.available ? ' · lieferbar' : ''}${w.lowText && w.lowText !== w.priceText ? ' · Tiefstpreis ' + esc(w.lowText) : ''} · geprüft ${esc(ago(w.lastCheck))}</small>
+        ${w.last ? `<small>${esc(w.last.text)} · ${esc(ago(w.lastChange))}</small>` : ''}${spark(w.history)}</div>
+      <label style="display:grid;gap:2px;font-size:11px;color:var(--usuzumi);text-align:right">Wunschpreis<input data-target inputmode="decimal" value="${w.target != null ? esc(String(w.target).replace('.', ',')) : ''}" placeholder="—" style="width:70px;height:30px;border:0;border-radius:8px;background:rgba(var(--washi-rgb),.08);color:var(--washi);text-align:right;padding:0 8px"></label>
+      <button class="ib" data-act="del" aria-label="Nicht mehr beobachten">✕</button></div>`).join('')
+    : '<p class="empty">Noch nichts beobachtet.</p>');
+  const now = $('#w-now');
+  now.onclick = async () => { now.disabled = true; now.textContent = 'Prüfe …'; await api.call('watchCheckNow'); watches(); };
+  main.querySelectorAll('[data-target]').forEach(i => i.onchange = async () => { await api.call('watchTarget', { id: i.closest('.item').dataset.id, price: i.value.trim() }); watches(); });
+  main.onclick = async e => {
+    if (e.target.closest('[data-target]')) return;
+    const row = e.target.closest('.item');
+    if (!row) return;
+    if (e.target.closest('[data-act=del]')) { await api.call('watchRemove', row.dataset.id); watches(); return; }
+    const t = e.target.closest('.txt'); if (t) api.call('openUrl', t.dataset.url);
+  };
+}
+
+// ---------------- Zeitreise: frühere Stände von Seiten (nur auf diesem Handy)
+async function timetravel() {
+  const d = await api.call('ttList');
+  if (location.hash !== '#timetravel' || !d) return;
+  if (!d.enabled) {
+    main.innerHTML = `<p class="empty">Mit der Zeitreise hebt Sakura frühere Stände der Seiten auf, die du besuchst – so siehst du später, was dort letzte Woche stand, auch wenn es inzwischen geändert wurde.<br><br>Gespeichert wird nur auf diesem Handy, höchstens ein Stand pro Seite alle 12 Stunden, insgesamt höchstens 300 MB. Anmelde-, Bank- und Mailseiten, Seiten mit Passwortfeld und private Tabs werden nie gespeichert.</p>
+      <div class="row" style="justify-content:flex-start;margin:0 8px"><button class="btn primary" id="tt-on">Zeitreise einschalten</button></div>`;
+    $('#tt-on').onclick = async () => { await api.call('ttSet', true); timetravel(); };
+    return;
+  }
+  const when = at => new Date(at).toLocaleString('de-DE', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const row = x => `<div class="item" data-id="${esc(x.id)}"><span class="fav">${esc(letter(x.title))}</span>
+    <div class="txt tt"><div>${esc(when(x.at))}</div><small>${esc(x.title)} · ${esc(host(x.url))}</small></div>
+    <button class="ib" data-act="del" aria-label="Stand löschen">✕</button></div>`;
+  main.innerHTML = (/^https?:/.test(d.url) ? `<div class="day">Diese Seite</div>` + (d.page.length ? d.page.map(row).join('') : '<p class="empty" style="padding:8px">Von dieser Seite gibt es noch keinen früheren Stand.</p>') : '')
+    + `<div class="day">Zuletzt gespeichert</div>` + (d.recent.length ? d.recent.map(row).join('') : '<p class="empty" style="padding:8px">Noch nichts gespeichert.</p>')
+    + `<p class="empty" style="padding:16px 8px">${d.count} Stände · ${Math.round(d.bytes / 1048576)} MB</p>
+      <div class="row" style="justify-content:flex-start;margin:0 8px 24px"><button class="btn" id="tt-off">Ausschalten</button><button class="btn danger" id="tt-clear">Alle löschen</button></div>`;
+  $('#tt-off').onclick = async () => { await api.call('ttSet', false); timetravel(); };
+  $('#tt-clear').onclick = async () => { if (confirm('Alle gespeicherten Stände löschen?')) { await api.call('ttClear'); timetravel(); } };
+  main.onclick = async e => {
+    const it = e.target.closest('.item'); if (!it) return;
+    if (e.target.closest('[data-act=del]')) { await api.call('ttRemove', it.dataset.id); timetravel(); return; }
+    if (e.target.closest('.tt')) api.call('ttOpen', it.dataset.id);
+  };
+}
+
+// ---------------- Wegwerf-E-Mail (mail.tm)
+let tmTimer = null;
+async function tempmail(note = '') {
+  clearTimeout(tmTimer);
+  const info = await api.call('tempMail');
+  if (location.hash !== '#tempmail') return;
+  if (!info) {
+    main.innerHTML = `<p class="empty">Eine Wegwerf-Adresse schützt deine echte E-Mail vor Spam – ideal für Anmeldungen, Gewinnspiele oder Testkonten. Die Post kommt hier an. Dienst: mail.tm (kostenlos, ohne Anmeldung).</p>
+      ${note ? `<p class="err">${esc(note)}</p>` : ''}<div class="row" style="justify-content:flex-start;margin:0 8px"><button class="btn primary" id="tm-new">Adresse erzeugen</button></div>`;
+    $('#tm-new').onclick = async () => { $('#tm-new').disabled = true; const r = await api.call('tempMailCreate'); tempmail(r && r.error ? r.error : ''); };
+    return;
+  }
+  main.innerHTML = `<div style="padding:16px 8px"><small style="color:var(--usuzumi)">Deine Wegwerf-Adresse</small><div style="font-size:17px;font-weight:600;margin:4px 0 12px;word-break:break-all">${esc(info.address)}</div>
+      <div class="row" style="justify-content:flex-start"><button class="btn primary" id="tm-copy">Kopieren</button><button class="btn" id="tm-renew">Neue Adresse</button></div></div>
+    ${note ? `<p class="err" style="margin:0 8px">${esc(note)}</p>` : ''}<div class="day">Posteingang</div><div id="tm-list"><p class="empty">Lade …</p></div>`;
+  $('#tm-copy').onclick = async () => { await api.call('tempMailCopy'); $('#tm-copy').textContent = 'Kopiert'; };
+  $('#tm-renew').onclick = async () => { await api.call('tempMailForget'); const r = await api.call('tempMailCreate'); tempmail(r && r.error ? r.error : ''); };
+  const load = async () => {
+    const r = await api.call('tempMailInbox');
+    const box = $('#tm-list');
+    if (location.hash !== '#tempmail' || !box) return;
+    if (r && r.renewed) { tempmail('Die alte Adresse war beim E-Mail-Dienst abgelaufen – hier ist eine neue.'); return; }
+    if (r && r.error) box.innerHTML = `<p class="empty">${esc(r.error)}</p>`;
+    else { const l = (r && r.list) || []; box.innerHTML = l.length ? l.map(m => `<div class="item tm" data-id="${esc(m.id)}"><span class="fav">${esc(letter(m.from))}</span><div class="txt"><div>${esc(m.subject)}</div><small>${esc(m.from)}</small></div></div>`).join('') : '<p class="empty">Noch keine Post. Sakura schaut alle paar Sekunden nach.</p>'; }
+    tmTimer = setTimeout(load, 8000);
+  };
+  main.onclick = async e => {
+    const row = e.target.closest('.item.tm'); if (!row) return;
+    clearTimeout(tmTimer);
+    const m = await api.call('tempMailMessage', row.dataset.id);
+    if (!m || m.error) return;
+    main.innerHTML = `<div class="reading" style="padding:12px 8px"><button class="btn" id="tm-back">Zurück</button><h2 style="font:20px var(--mincho);margin:16px 0 4px">${esc(m.subject)}</h2><small style="color:var(--usuzumi)">${esc(m.from)}</small>
+      ${(m.links || []).length ? `<div class="day">Links</div>${m.links.map(l => `<div class="item"><div class="txt" data-url="${esc(l)}"><div style="word-break:break-all">${esc(l)}</div></div></div>`).join('')}` : ''}
+      <p style="white-space:pre-wrap;line-height:1.6">${esc(m.text)}</p></div>`;
+    $('#tm-back').onclick = () => tempmail();
+    main.onclick = e2 => { const t = e2.target.closest('.txt'); if (t) api.call('openUrl', t.dataset.url); };
+  };
+  load();
+}
+
+// ---------------- Fokus-Modus (wie am PC)
+const DAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+async function focus(note = '') {
+  const d = await api.call('focusGet');
+  if (location.hash !== '#focus' || !d) return;
+  const { cfg, until } = d;
+  const left = until ? Math.max(1, Math.ceil((until - Date.now()) / 60000)) : 0;
+  const t = ts => new Date(ts).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  main.innerHTML = `<div style="padding:14px 8px"><p style="color:var(--usuzumi);margin-top:0">Sperrt ablenkende Seiten, damit du dich konzentrieren kannst – etwa beim Lernen.</p>
+    <div class="status${until ? ' ok' : ''}"><i></i><span>${until ? `Fokus läuft noch ${left} Min. – bis ${esc(t(until))} Uhr.` : 'Gerade kein Fokus.'}</span></div>
+    <div class="row" style="justify-content:flex-start;margin:12px 0">${until && cfg.until > Date.now() ? '<button class="btn" id="f-stop">Fokus beenden</button>' : '<button class="btn primary" data-min="25">25 Min.</button><button class="btn" data-min="60">1 Stunde</button><button class="btn" data-min="120">2 Stunden</button>'}</div>
+    <label style="display:flex;gap:10px;align-items:center;margin:14px 0"><input type="checkbox" id="f-sched"${cfg.scheduled ? ' checked' : ''}><span>Zu festen Zeiten automatisch</span></label>
+    <div class="row" style="justify-content:flex-start">${[1, 2, 3, 4, 5, 6, 0].map(x => `<label style="display:flex;gap:4px;align-items:center"><input type="checkbox" data-day="${x}"${cfg.days.includes(x) ? ' checked' : ''}>${DAYS[x]}</label>`).join('')}</div>
+    <div class="row" style="justify-content:flex-start;margin:12px 0"><label class="f">Von<input type="time" id="f-from" value="${esc(cfg.from)}"></label><label class="f">Bis<input type="time" id="f-to" value="${esc(cfg.to)}"></label></div>
+    <label class="f">Gesperrte Seiten (eine pro Zeile)<textarea id="f-sites" rows="6" spellcheck="false">${esc(cfg.sites.join('\n'))}</textarea></label>
+    <div class="row" style="justify-content:flex-start"><button class="btn primary" id="f-save">Speichern</button></div>
+    ${note ? `<p style="color:var(--sakura)">${esc(note)}</p>` : ''}</div>`;
+  main.onclick = null;
+  main.querySelectorAll('[data-min]').forEach(b => b.onclick = async () => { await api.call('focusStart', Number(b.dataset.min)); focus(); });
+  if ($('#f-stop')) $('#f-stop').onclick = async () => { await api.call('focusStop'); focus(); };
+  $('#f-save').onclick = async () => {
+    const days = [...main.querySelectorAll('[data-day]')].filter(x => x.checked).map(x => Number(x.dataset.day));
+    await api.call('focusSet', { scheduled: $('#f-sched').checked, days, from: $('#f-from').value, to: $('#f-to').value, sites: $('#f-sites').value.split(/\n/) });
+    focus('Gespeichert.');
   };
 }
 
