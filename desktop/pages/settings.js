@@ -398,7 +398,7 @@ async function bindFocus(note = '') {
   const t = ts => new Date(ts).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
   sec.innerHTML = `<h3>Fokus-Modus</h3>
     <p>Sperrt ablenkende Seiten, damit du dich konzentrieren kannst – etwa beim Lernen oder Arbeiten.</p>
-    <div class="status${until ? ' ok' : ''}"><i></i><span>${until ? `Fokus läuft bis ${esc(t(until))} Uhr.` : 'Gerade kein Fokus.'}</span></div>
+    <div class="status${until ? ' ok' : ''}"><i></i><span>${until ? `Fokus läuft noch ${Math.max(1, Math.ceil((until - Date.now()) / 60000))} Min. – bis ${esc(t(until))} Uhr.` : 'Gerade kein Fokus.'}</span></div>
     <div class="row">${until && cfg.until > Date.now() ? '<button class="btn" id="f-stop">Fokus beenden</button>' : '<button class="btn primary" data-min="25">25 Min. fokussieren</button><button class="btn" data-min="60">1 Stunde</button><button class="btn" data-min="120">2 Stunden</button>'}</div>
     <label class="switch"><input type="checkbox" id="f-sched"${cfg.scheduled ? ' checked' : ''}><span>Zu festen Zeiten automatisch</span></label>
     <div class="f-days">${[1, 2, 3, 4, 5, 6, 0].map(d => `<label><input type="checkbox" data-day="${d}"${cfg.days.includes(d) ? ' checked' : ''}><span>${DAY_NAMES[d]}</span></label>`).join('')}</div>

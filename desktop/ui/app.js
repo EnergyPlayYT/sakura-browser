@@ -123,7 +123,7 @@ function render() {
   $('#remote-tag').hidden = !S.remote;
   $('#focus-tag').hidden = !S.focusUntil;
   $('#saver-tag').hidden = !S.saver;
-  if (S.focusUntil) $('#focus-tag').textContent = 'Fokus bis ' + new Date(S.focusUntil).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  paintFocusTag();
   $('#reader-btn').classList.toggle('on', !!S.reader);
   $('#reader-btn').title = S.reader ? 'Lesemodus beenden (F9)' : 'Lesemodus (F9)';
   $('#gaming-ind').hidden = !S.gaming;
@@ -1165,6 +1165,15 @@ $('#garden').onclick = async () => {
   const n = await api.call('gardenTidy');
   if (n) showToast(`${n} ${n === 1 ? 'Tab' : 'Tabs'} aufgeräumt – im Tab-Archiv wiederzufinden`);
 };
+// Fokus-Anzeige oben: verbleibende Minuten, läuft jede halbe Minute mit
+function paintFocusTag() {
+  if (!S || !S.focusUntil) return;
+  const left = Math.max(0, Math.ceil((S.focusUntil - Date.now()) / 60000));
+  const end = new Date(S.focusUntil).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  $('#focus-tag').textContent = left > 90 ? `Fokus bis ${end}` : `Fokus: noch ${left} Min.`;
+  $('#focus-tag').title = `Fokus-Modus bis ${end} Uhr – Klick öffnet die Einstellung`;
+}
+setInterval(paintFocusTag, 30000);
 function showToast(text) {
   const t = $('#toast');
   t.textContent = text; t.hidden = false;
