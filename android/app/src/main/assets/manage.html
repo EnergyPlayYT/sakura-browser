@@ -633,6 +633,8 @@ async function settings() {
   <section>
     <h2>Cookie-Banner</h2>
     <label class="sw"><input type="checkbox" id="ck-on"${p.cookieReject !== false ? ' checked' : ''}><span>Cookie-Banner automatisch ablehnen</span></label>
+    <label class="f" style="margin-top:12px">Datensparmodus – Bilder erst auf Wunsch laden (Menü → „Bilder auf dieser Seite laden“)
+      <select id="saver"><option value="off">Aus</option><option value="mobile">Nur mit mobilen Daten</option><option value="on">Immer</option></select></label>
     <label class="sw"><input type="checkbox" id="todo-on"${p.ntTodo !== false ? ' checked' : ''}><span>Aufgabenliste auf der Startseite</span></label>
     <label class="sw"><input type="checkbox" id="deals-on"${p.gameDeals ? ' checked' : ''}><span>Gaming-Deals: Gratis-Spiele auf der Startseite</span></label>
     <p>Sakura klickt bei Zustimmungsfenstern auf „Alle ablehnen“ oder „Nur notwendige“. Eine Ausnahme setzt du über das Schild.</p>
@@ -691,6 +693,8 @@ async function settings() {
   $('#vd-intro').onchange = e => api.call('setPrefs', { skipIntro: e.target.checked });
   $('#vd-next').onchange = e => api.call('setPrefs', { autoNext: e.target.checked });
   $('#ck-on').onchange = e => api.call('setPrefs', { cookieReject: e.target.checked });
+  api.call('dataSaverGet').then(v => { if ($('#saver')) $('#saver').value = v || 'off'; });
+  $('#saver').onchange = e => api.call('dataSaverSet', e.target.value);
   $('#todo-on').onchange = e => api.call('setPrefs', { ntTodo: e.target.checked });
   $('#deals-on').onchange = e => api.call('setPrefs', { gameDeals: e.target.checked });
   $('#ck-allow').onchange = e => api.call('setPrefs', { cookieAllow: lines(e.target.value).map(u => host(/^https?:/.test(u) ? u : 'https://' + u)) });

@@ -120,7 +120,7 @@ Vorbild ist der „Beta Browser“ (https://beta-browser.de/). Jede Etappe wird 
 - [x] Sync per QR-Code: PC zeigt den Code als QR, Handy scannt ihn.
 - [x] To-do-Liste auf der Startseite, abgeglichen zwischen PC und Handy.
 - [x] Lesezeichen aufräumen: doppelte und tote Links finden.
-- [ ] Datensparmodus am Handy: Bilder erst auf Wunsch laden.
+- [x] Datensparmodus am Handy: Bilder erst auf Wunsch laden.
 - [ ] Profile: mehrere Nutzer auf einem PC, getrennte Daten.
 - [ ] Benachrichtigungs-Zentrale: alle Webseiten-Benachrichtigungen an einem Ort, Seiten stummschalten.
 - [ ] Ruhemodus: zu festen Zeiten Benachrichtigungen aus, ruhigere Farben, Pausen-Erinnerung.

@@ -56,6 +56,8 @@ class Tab(val id: Int, val web: WebView, val isPrivate: Boolean, val openerId: I
     var noteShownFor: String? = null
     var group: String? = null
     var lastActive = System.currentTimeMillis()
+    /** Datensparmodus: auf dieser Seite (Host) trotzdem Bilder laden */
+    var imagesHost: String? = null
 }
 
 class TabGroup(val id: String, var name: String, var color: String, var collapsed: Boolean = false)
@@ -816,6 +818,7 @@ class MainActivity : ComponentActivity() {
                 return
             }
             val host = hostOf(url)
+            applyDataSaver(tab, host)
             if (host != tab.pageHost) tab.blocked = 0
             tab.pageHost = host
             tab.url = url
@@ -1183,6 +1186,12 @@ class MainActivity : ComponentActivity() {
                     .setPrimaryClip(android.content.ClipData.newPlainText("E-Mail", it.optString("address"))) }
                 send(tempMail.acc != null)
             }
+            "dataSaverGet" -> send(store.data.optString("dataSaver", "off"))
+            "dataSaverSet" -> {
+                store.data.put("dataSaver", if (str in listOf("off", "mobile", "on")) str else "off"); store.save()
+                active?.let { applyDataSaver(it, hostOf(realUrl(it))) }
+                send(true)
+            }
             "todo" -> {
                 if (tab.isPrivate) { send(null); return }
                 send(when (obj.optString("cmd")) {
@@ -1213,6 +1222,24 @@ class MainActivity : ComponentActivity() {
     }
 
     // ================================================================ Dialoge
+    // ---------- Datensparmodus: Bilder erst auf Wunsch laden ("off" | "mobile" = nur mit mobilen Daten | "on")
+    private fun dataSaverActive(): Boolean {
+        val mode = store.data.optString("dataSaver", "off")
+        if (mode == "on") return true
+        if (mode != "mobile") return false
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        return cm.isActiveNetworkMetered
+    }
+    private fun applyDataSaver(tab: Tab, host: String?) {
+        val block = dataSaverActive() && host != null && host != tab.imagesHost && !tab.url.startsWith(ASSETS)
+        if (tab.web.settings.blockNetworkImage != block) tab.web.settings.blockNetworkImage = block
+    }
+    private fun loadImagesHere(t: Tab) {
+        t.imagesHost = hostOf(realUrl(t))
+        t.web.settings.blockNetworkImage = false
+        t.web.reload()
+    }
+
     // ---------- Vorlesen: Text holt assets/readaloud.js (wie am PC), sprechen übernimmt Android
     private var tts: android.speech.tts.TextToSpeech? = null
     private var ttsReady = false
@@ -1521,6 +1548,7 @@ class MainActivity : ComponentActivity() {
                 toast("Zur Startseite hinzugefügt")
             })
             items.add((if (t.desktop) "Desktop-Version aus" else "Desktop-Version") to { toggleDesktop(t) })
+            if (t.web.settings.blockNetworkImage) items.add(0, "Bilder auf dieser Seite laden" to { loadImagesHere(t) })
             sections.add("Diese Seite" to items)
         }
         sections.add("Bibliothek" to listOf(
