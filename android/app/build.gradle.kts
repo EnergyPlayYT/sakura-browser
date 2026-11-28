@@ -70,4 +70,6 @@ dependencies {
     implementation("androidx.webkit:webkit:1.12.1")
     // QR-Code scannen (Sync-Code vom PC) – Googles Scanner, braucht keine Kamera-Berechtigung für Sakura
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    // Der Scanner bringt eine alte Fragment-Version mit – aktuelle erzwingen (sonst bricht die Prüfung beim Bauen ab)
+    implementation("androidx.fragment:fragment-ktx:1.8.5")
 }
