@@ -153,13 +153,16 @@ if (/^https?:$/.test(location.protocol)) {
     const r = field.getBoundingClientRect();
     host.style.cssText = `position:fixed;left:${Math.round(r.left)}px;top:${Math.round(r.bottom + 4)}px;z-index:2147483647;`;
     const sr = host.attachShadow({ mode: 'closed' });
-    sr.innerHTML = `<style>
-      .b{min-width:${Math.max(220, Math.round(r.width))}px;max-width:360px;background:#2C2950;color:#EEE7E2;border-radius:10px;padding:6px;
+    // Ohne innerHTML gebaut: Seiten mit „Trusted Types“ (Google, YouTube …) verbieten das
+    const st = document.createElement('style');
+    st.textContent = `.b{min-width:${Math.max(220, Math.round(r.width))}px;max-width:360px;background:#2C2950;color:#EEE7E2;border-radius:10px;padding:6px;
         box-shadow:0 0 0 1px rgba(238,231,226,.1),0 12px 30px rgba(4,2,12,.5);font:13px "Segoe UI",Roboto,sans-serif}
       .h{padding:4px 8px 6px;color:#A59EB8;font-size:11.5px} button{all:unset;display:block;box-sizing:border-box;width:100%;padding:8px 10px;border-radius:7px;cursor:pointer;
-        white-space:nowrap;overflow:hidden;text-overflow:ellipsis} button:hover,button:focus{background:rgba(242,179,197,.16)}</style>
-      <div class="b"><div class="h">${gen ? 'Starkes Passwort von Sakura' : 'Gespeichert in Sakura'}</div></div>`;
-    const b = sr.querySelector('.b');
+        white-space:nowrap;overflow:hidden;text-overflow:ellipsis} button:hover,button:focus{background:rgba(242,179,197,.16)}`;
+    const b = document.createElement('div'); b.className = 'b';
+    const head = document.createElement('div'); head.className = 'h'; head.textContent = gen ? 'Starkes Passwort von Sakura' : 'Gespeichert in Sakura';
+    b.appendChild(head);
+    sr.append(st, b);
     if (gen) {
       const btn = document.createElement('button');
       btn.textContent = 'Vorschlag verwenden: ';
@@ -357,7 +360,12 @@ if (location.hostname === 'chromewebstore.google.com') {
     b.type = 'button';
     b.dataset.sakura = '1';
     style(b, floating);
-    b.innerHTML = '<span style="all:unset;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:3px;background:#fff;color:#D9566F;font:600 14px/1 \'Yu Mincho\',\'Noto Serif JP\',serif;transform:rotate(-4deg)">桜</span><span data-t></span>';
+    // Ohne innerHTML: der Store verlangt „Trusted Types“ und würde das blockieren
+    const seal = document.createElement('span');
+    seal.setAttribute('style', "all:unset;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:3px;background:#fff;color:#D9566F;font:600 14px/1 'Yu Mincho','Noto Serif JP',serif;transform:rotate(-4deg)");
+    seal.textContent = '桜';
+    const txt = document.createElement('span'); txt.dataset.t = '';
+    b.append(seal, txt);
     b.addEventListener('click', async e => {
       e.preventDefault(); e.stopPropagation();
       const id = currentId();

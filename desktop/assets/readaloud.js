@@ -71,14 +71,21 @@
     const host = document.createElement('div');
     host.setAttribute('data-sakura-read', '');
     const root = host.attachShadow({ mode: 'closed' });
-    root.innerHTML = `<style>
+    // Ohne innerHTML gebaut: Seiten mit „Trusted Types“ (Google, YouTube …) verbieten das
+    const st = document.createElement('style'); st.textContent = `
       .b{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:2147483647;display:flex;align-items:center;gap:6px;padding:6px 8px 6px 14px;border-radius:24px;
         background:rgba(28,26,51,.92);color:#EEE7E2;font:13px/1 "Segoe UI",system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.12);backdrop-filter:blur(14px)}
       .s{width:22px;height:22px;display:grid;place-items:center;border-radius:6px;background:#D9566F;color:#fff;font:600 13px/1 serif;margin-right:4px}
       span.l{color:#A59EB8;min-width:118px}
       button{all:unset;cursor:pointer;padding:7px 11px;border-radius:16px;background:rgba(238,231,226,.1)} button:hover{background:rgba(238,231,226,.18)}
-      button.p{background:#F2B3C5;color:#16142A;font-weight:600}</style>
-      <div class="b"><span class="s">桜</span><span class="l"></span><button data-a="back" title="Satz zurück">‹</button><button class="p" data-a="play"></button><button data-a="fwd" title="Satz weiter">›</button><button data-a="rate" title="Tempo"></button><button data-a="stop">Beenden</button></div>`;
+      button.p{background:#F2B3C5;color:#16142A;font-weight:600}`;
+    const box = document.createElement('div'); box.className = 'b';
+    const el = (tag, cls, text, a) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; if (a) { e.dataset.a = a; } return e; };
+    const back = el('button', '', '‹', 'back'); back.title = 'Satz zurück';
+    const fwd = el('button', '', '›', 'fwd'); fwd.title = 'Satz weiter';
+    const rb = el('button', '', '', 'rate'); rb.title = 'Tempo';
+    box.append(el('span', 's', '桜'), el('span', 'l'), back, el('button', 'p', '', 'play'), fwd, rb, el('button', '', 'Beenden', 'stop'));
+    root.append(st, box);
     label = root.querySelector('.l'); playBtn = root.querySelector('[data-a=play]');
     const rateBtn = root.querySelector('[data-a=rate]'); rateBtn.textContent = rate + '×';
     root.addEventListener('click', e => {
