@@ -722,7 +722,8 @@ function syncHtml(si) {
       <p>Gib den Sync-Code ein, den dir Sakura auf dem PC zeigt (Einstellungen → Synchronisation). Danach gleichen sich deine Geräte automatisch ab.</p>
       <label class="f">Sync-Code<input id="codein" spellcheck="false" autocapitalize="characters" autocomplete="off" placeholder="XXXXX-XXXXX-XXXXX-XXXXX"></label>
       <p class="err" id="err" hidden>${esc(si.message || '')}</p>
-      <div class="row" style="justify-content:flex-start"><button class="btn primary" id="connect">Verbinden</button><button class="btn" id="newcode">Neuen Code erstellen</button></div>`;
+      <div class="row" style="justify-content:flex-start"><button class="btn primary" id="connect">Verbinden</button><button class="btn" id="scan">Code scannen</button><button class="btn" id="newcode">Neuen Code erstellen</button></div>
+      <p style="color:var(--usuzumi);font-size:14px">Am PC: Einstellungen → Synchronisation → „Als QR-Code zeigen“, dann hier „Code scannen“.</p>`;
   }
   if (si.email && si.state === 'needkey') {
     return `<h2>Synchronisation</h2>
@@ -790,6 +791,13 @@ function bindSync() {
     redraw(r); setTimeout(refreshSync, 3000); setTimeout(refreshSync, 8000);
   };
   if ($('#connect')) { $('#connect').onclick = codeGo('syncConnectCode', () => $('#codein').value); $('#newcode').onclick = codeGo('syncCreateCode'); }
+  if ($('#scan')) $('#scan').onclick = async () => {
+    const r = await api.call('syncScan');
+    if (r && r.error) return showErr(r.error);
+    if (typeof r !== 'string' || !r.trim()) return;
+    $('#codein').value = r.trim().replace(/^sakura-sync:/i, '');
+    codeGo('syncConnectCode', () => $('#codein').value)();
+  };
   if ($('#renew')) $('#renew').onclick = async () => {
     if (!confirm('Neuen Sync-Code erstellen? Der alte funktioniert danach nicht mehr – gib auf deinen anderen Geräten den neuen ein.')) return;
     await codeGo('syncRenewCode')();

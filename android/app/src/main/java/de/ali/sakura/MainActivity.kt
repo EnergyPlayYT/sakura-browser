@@ -1107,6 +1107,15 @@ class MainActivity : ComponentActivity() {
             "syncCreateCode" -> sync.createCode { err -> send(if (err == null) sync.info() else sync.info().put("message", err).put("failed", true)) }
             "syncConnectCode" -> sync.connectCode(str) { err -> send(if (err == null) sync.info() else sync.info().put("message", err).put("failed", true)) }
             "syncNow" -> { sync.syncNow(); send(sync.info()) }
+            "syncScan" -> try {
+                val opts = com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions.Builder()
+                    .setBarcodeFormats(com.google.mlkit.vision.barcode.common.Barcode.FORMAT_QR_CODE).build()
+                com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(this, opts).startScan()
+                    .addOnSuccessListener { b -> send(b.rawValue ?: "") }
+                    .addOnCanceledListener { send(null) }
+                    .addOnFailureListener { send(JSONObject().put("error", "Der QR-Scanner ist auf diesem Handy gerade nicht verfügbar. Tipp den Code einfach ein.")) }
+                Unit
+            } catch (e: Exception) { send(JSONObject().put("error", "Der QR-Scanner ist auf diesem Handy nicht verfügbar. Tipp den Code einfach ein.")) }
             // Passwörter (Sync 2.0)
             "pwState" -> send(JSONObject().put("count", vault.count()).put("broken", vault.broken).put("unlocked", System.currentTimeMillis() < pwUnlockedUntil)
                 .put("manager", store.prefs().optBoolean("passwordManager", true)).put("sync", store.prefs().optBoolean("passwordSync", true)).put("syncOn", sync.configured))

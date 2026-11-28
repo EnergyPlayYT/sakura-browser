@@ -519,7 +519,8 @@ function syncHtml(si) {
       <div class="status ${esc(si.state)}"><i></i><span>${esc(label)}</span></div>
       <p>Alle Geräte mit diesem Sync-Code gleichen sich automatisch ab: Lesezeichen, Kacheln, Verlauf, offene Tabs, Skripte und Einstellungen – Ende-zu-Ende-verschlüsselt.</p>
       <div class="sync-code"><small>Dein Sync-Code</small><code id="s-code" class="blur" title="Klicken zum Anzeigen">${esc(si.code)}</code>
-        <button class="btn" id="s-copy">Kopieren</button></div>
+        <button class="btn" id="s-copy">Kopieren</button><button class="btn" id="s-qr-btn">Als QR-Code zeigen</button></div>
+      <div id="s-qr" hidden><img alt="Sync-Code als QR-Code"><p class="hint">Am Handy: Sakura → Menü → Einstellungen und Synchronisation → „Code scannen“.</p></div>
       <p>Gib diesen Code auf dem Handy in der Sakura-App unter Einstellungen → Synchronisation ein. Behandle ihn wie ein Passwort.</p>
       <div id="s-devices"></div>
       <p class="msg-error" id="s-err" hidden></p>
@@ -621,6 +622,13 @@ function bindSync() {
     $('#s-codein').onkeydown = e => { if (e.key === 'Enter') connect(); };
   }
   if ($('#s-code')) $('#s-code').onclick = e => e.target.classList.toggle('blur');
+  if ($('#s-qr-btn')) $('#s-qr-btn').onclick = async () => {
+    const box = $('#s-qr');
+    if (!box.hidden) { box.hidden = true; $('#s-qr-btn').textContent = 'Als QR-Code zeigen'; return; }
+    const r = await api.call('syncQr');
+    if (!r || !/^data:image\/gif;base64,/.test(r.img)) return;
+    box.querySelector('img').src = r.img; box.hidden = false; $('#s-qr-btn').textContent = 'QR-Code verbergen';
+  };
   if ($('#s-copy')) $('#s-copy').onclick = async () => { await api.call('copyText', $('#s-code').textContent); $('#s-copy').textContent = 'Kopiert'; };
   if ($('#s-renew')) $('#s-renew').onclick = async () => {
     if (!confirm('Neuen Sync-Code erstellen? Der alte Code funktioniert danach nicht mehr – gib auf deinen anderen Geräten den neuen ein.')) return;
@@ -741,7 +749,7 @@ render();
 // Synchronisationsstatus aktuell halten (nicht während einer Eingabe)
 setInterval(async () => {
   const sec = $('#sync-section');
-  if (!sec || sec.hidden || document.querySelector('#s-pw, #s-sync, #s-new, #s-codein, .s-manage[open]')) return;
+  if (!sec || sec.hidden || document.querySelector('#s-pw, #s-sync, #s-new, #s-codein, .s-manage[open], #s-qr:not([hidden])')) return;
   const si = await api.call('syncInfo');
   const html = syncHtml(si);
   if (sec.dataset.last !== html) { sec.dataset.last = html; sec.innerHTML = html; bindSync(); }

@@ -3203,6 +3203,13 @@ const uiCommands = {
   syncLogin: (w, cfg) => sync.login(cfg).catch(e => ({ ...sync.info(), state: 'error', message: e.message })),
   syncLogout: () => { sync.logout(); return sync.info(); },
   syncCreateCode: () => sync.createCode().catch(e => ({ ...sync.info(), state: 'error', message: e.message, failed: true })),
+  // Sync-Code als QR-Code (zum Scannen mit dem Handy)
+  syncQr: () => {
+    const i = sync.info();
+    if (i.mode !== 'code' || !i.code) return null;
+    const q = qrcode(0, 'M'); q.addData(i.code); q.make();
+    return { img: q.createDataURL(7, 4) };
+  },
   syncRenewCode: () => sync.renewCode().catch(e => ({ ...sync.info(), state: 'error', message: e.message, failed: true })),
   syncDeleteCode: (w, o) => sync.deleteCode({ wipe: !!(o && o.wipe) }).catch(e => ({ ...sync.info(), state: 'error', message: e.message, failed: true })),
   syncConnectCode: (w, code) => sync.connectCode({ code }).catch(e => ({ ...sync.info(), state: 'error', message: e.message, failed: true })),
@@ -3340,7 +3347,7 @@ const pageCommands = {
 };
 const SETTINGS_COMMANDS = new Set([
   'prefs', 'setPrefs', 'relaunch', 'clearHistory', 'openDataFolder', 'devices', 'copyText', 'openPanel', 'updateInfo',
-  'syncInfo', 'syncLogin', 'syncLogout', 'syncUnlock', 'syncChangePassword', 'syncNow', 'syncCreateCode', 'syncConnectCode', 'syncRenewCode', 'syncDeleteCode',
+  'syncInfo', 'syncLogin', 'syncLogout', 'syncUnlock', 'syncChangePassword', 'syncNow', 'syncCreateCode', 'syncConnectCode', 'syncRenewCode', 'syncDeleteCode', 'syncQr',
   'importSources', 'importRun', 'importHtml', 'containers', 'clearContainer', 'itadKey', 'setItadKey',
   'pinStatus', 'pinSet', 'pinRemove', 'remoteStatus', 'remoteSet', 'updateCheck', 'updateInstall', 'focusGet', 'focusSet', 'focusStart', 'focusStop', 'welcomeOpen', 'webApps', 'webAppOpen', 'webAppRemove', 'discordGet', 'discordSet', 'permList', 'permRemove', 'ttInfo', 'ttSet', 'ttClear'
 ]);
