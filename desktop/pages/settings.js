@@ -121,12 +121,7 @@ async function renderSettings() {
     <label class="switch"><input type="checkbox" id="vd-next"${p.autoNext !== false ? ' checked' : ''}><span>Nächste Folge automatisch starten</span></label>
     <p>Funktioniert auf jeder Seite mit Videos, z. B. Netflix, Prime Video, Disney+. In privaten Fenstern merkt sich Sakura nichts.</p>
   </section>
-  <section class="set">
-    <h3>Streamer-Modus</h3>
-    <label class="field">Private Daten unscharf machen (Adressleiste, Verlauf, Lesezeichen, Passwörter, Downloads)
-      <select id="st-mode">${[['auto', 'Automatisch, wenn OBS oder Streamlabs läuft'], ['on', 'Immer'], ['off', 'Nie']].map(([v, l]) => `<option value="${v}"${(p.streamerMode || 'auto') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
-    </label>
-  </section>
+  <section class="set" id="streamer-sec"><h3>Streamer-Modus</h3></section>
   <section class="set">
     <h3>Seitenüberwachung</h3>
     <label class="field">Überwachte Seiten prüfen alle
@@ -261,7 +256,7 @@ async function renderSettings() {
   bindApps();
   bindDiscord();
   bindAniList();
-  $('#st-mode').onchange = e => api.call('setPrefs', { streamerMode: e.target.value });
+  bindStreamer();
   $('#w-hours').onchange = e => api.call('setPrefs', { watchHours: Number(e.target.value) });
   $('#pw-on').onchange = e => {
     api.call('setPrefs', { passwordManager: e.target.checked });
@@ -377,6 +372,28 @@ async function bindDiscord() {
     <p>${c.available ? 'Läuft nur, wenn die Discord-App auf diesem PC geöffnet ist. Private Fenster werden nie angezeigt.' : 'Diese Funktion ist noch nicht eingerichtet.'}</p>`;
   $('#dc-on').onchange = async e => { await api.call('discordSet', { on: e.target.checked }); bindDiscord(); };
   $('#dc-site').onchange = e => api.call('discordSet', { showSite: e.target.checked });
+}
+
+// Streamer-Modus: was im Stream geschützt wird
+async function bindStreamer() {
+  const sec = $('#streamer-sec');
+  if (!sec) return;
+  const c = await api.call('streamerGet');
+  sec.innerHTML = `<h3>Streamer-Modus</h3>
+    <div class="status${c.active ? ' ok' : ''}"><i></i><span>${c.active ? (c.app ? `Aktiv – ${esc(c.app)} läuft` : 'Aktiv') : 'Gerade aus'} · an/aus mit Strg+Alt+S</span></div>
+    <label class="field">Einschalten
+      <select id="st-mode">${[['auto', 'Automatisch, wenn OBS, Streamlabs, Twitch Studio & Co. laufen'], ['on', 'Immer'], ['off', 'Nie']].map(([v, l]) => `<option value="${v}"${c.mode === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+    <p>Immer geschützt: Adressleiste, Vorschläge, Verlauf, Lesezeichen, Passwörter, Downloads und Sync-Code sind unscharf, Konten werden nicht angeboten.</p>
+    <label class="switch"><input type="checkbox" id="st-page"${c.blurPage ? ' checked' : ''}><span>Auf Webseiten E-Mail-Adressen, Telefonnummern, IBANs und Anmeldefelder unscharf machen</span></label>
+    <label class="switch"><input type="checkbox" id="st-mute"${c.mute ? ' checked' : ''}><span>Benachrichtigungen stumm (Webseiten, Preiswecker, Live-Meldungen)</span></label>
+    <label class="switch"><input type="checkbox" id="st-tabs"${c.blurTabs ? ' checked' : ''}><span>Tab-Titel unscharf</span></label>
+    <label class="field">Diese Seiten im Stream ganz abdecken (eine pro Zeile) – über „Seite zeigen“ kurz einblenden
+      <textarea id="st-sites" spellcheck="false">${esc(c.sites.join('\n'))}</textarea></label>`;
+  $('#st-mode').onchange = async e => { await api.call('setPrefs', { streamerMode: e.target.value }); bindStreamer(); };
+  $('#st-page').onchange = e => api.call('streamerSet', { blurPage: e.target.checked });
+  $('#st-mute').onchange = e => api.call('streamerSet', { mute: e.target.checked });
+  $('#st-tabs').onchange = e => api.call('streamerSet', { blurTabs: e.target.checked });
+  $('#st-sites').onchange = e => api.call('streamerSet', { sites: e.target.value.split(/\n/) });
 }
 
 // AniList: gesehene Anime-Folgen automatisch eintragen

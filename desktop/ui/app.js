@@ -133,8 +133,10 @@ function render() {
   $('#reader-btn').title = S.reader ? 'Lesemodus beenden (F9)' : 'Lesemodus (F9)';
   $('#gaming-ind').hidden = !S.gaming;
   document.body.classList.toggle('streamer', !!S.streamer);
+  document.body.classList.toggle('streamer-tabs', !!(S.streamer && S.streamer.blurTabs));
   $('#streamer-ind').hidden = !S.streamer;
-  $('#streamer-ind').title = S.streamer ? (S.streamer.app ? `${S.streamer.app} läuft – private Daten sind unscharf. Klicken zum Ausschalten.` : 'Private Daten sind unscharf. Klicken zum Ausschalten.') : '';
+  $('#streamer-ind').title = S.streamer ? (S.streamer.app ? `${S.streamer.app} läuft – private Daten sind unscharf. Klicken zum Ausschalten (Strg+Alt+S).` : 'Private Daten sind unscharf. Klicken zum Ausschalten (Strg+Alt+S).') : '';
+  $('#streamer-reveal').hidden = !(S.streamer && S.streamer.covered);
   $('#menu-live').textContent = S.liveOn ? 'Keine Live-Meldungen mehr' : 'Bei Livegang benachrichtigen';
   $('#menu-split').textContent = S.splitOn ? 'Geteilte Ansicht beenden' : 'Geteilter Bildschirm';
   $('#menu-streamer').firstChild.textContent = S.streamer ? 'Streamer-Modus ausschalten' : 'Streamer-Modus einschalten';
@@ -1843,6 +1845,7 @@ $('#note-text').oninput = () => { clearTimeout(noteT); noteT = setTimeout(saveNo
 $('#note-ok').onclick = () => closeOverlay();
 $('#note-del').onclick = () => { $('#note-text').value = ''; closeOverlay(); };
 $('#streamer-ind').onclick = () => api.call('streamerToggle');
+$('#streamer-reveal').onclick = () => api.call('streamerReveal');
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && e.shiftKey) { e.preventDefault(); openPanel('performance'); } });
 
 function timeAgo(ts) {

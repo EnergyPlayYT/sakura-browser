@@ -844,7 +844,7 @@ class SakuraWindow {
       w.sendState();
     });
     wc.on('did-start-loading', () => { tab.loading = true; upd(); });
-    wc.on('did-stop-loading', () => { tab.loading = false; upd(); checkReadable(tab); checkProduct(tab); timeTravelSnap(tab); offerTranslate(tab); if (!tab.w.isPrivate) hlPaint(tab); });
+    wc.on('did-stop-loading', () => { tab.loading = false; upd(); checkReadable(tab); checkProduct(tab); timeTravelSnap(tab); tab.st_blur = tab.st_cover = null; applyStreamer(tab).then(() => tab.w.sendState()).catch(() => {}); offerTranslate(tab); if (!tab.w.isPrivate) hlPaint(tab); });
     // Google-Anmeldung: auch für Skripte der Seite als Firefox erscheinen (siehe LOGIN_UA)
     wc.on('did-start-navigation', d => {
       if (!d.isMainFrame) return;
@@ -1198,7 +1198,7 @@ class SakuraWindow {
       profile: this.isPrivate ? null : profileInfo(),
       party: party && party.w === this ? { code: party.room.code, people: party.room.people } : null,
       focusUntil: Focus.activeUntil(store.data.focus), canNote: !this.isPrivate && !!noteKey(realUrl),
-      streamer: streamerActive() ? { app: streamerApp, manual: (store.prefs().streamerMode || 'auto') === 'on' } : null,
+      streamer: streamerActive() ? { app: streamerApp, manual: (store.prefs().streamerMode || 'auto') === 'on', blurTabs: streamCfg().blurTabs, covered: !!(a && a.stCovered) } : null,
       media: !!(a && (a.hadMedia || a.audible)),
       sleep: sleepTimer ? { mode: sleepTimer.mode, until: sleepTimer.until || null, minutes: sleepTimer.minutes || null } : null,
       update: updater ? { state: updater.state.state, version: updater.state.version, percent: updater.state.percent } : null,
@@ -1605,6 +1605,41 @@ function streamerActive() {
   return m === 'on' || (m === 'auto' && !!streamerApp);
 }
 
+// Streamer-Modus auf Webseiten: heikle Seiten abdecken, E-Mail/Telefon/IBAN und Anmeldefelder unscharf
+const STREAM_SITES = ['mail.google.com', 'outlook.live.com', 'outlook.office.com', 'mail.yahoo.com', 'web.de', 'gmx.net', 'gmx.de', 'web.whatsapp.com', 'web.telegram.org',
+  'paypal.com', 'klarna.com', 'myaccount.google.com', 'accounts.google.com', 'sparkasse.de', 'dkb.de', 'ing.de', 'n26.com', 'comdirect.de', 'commerzbank.de', 'postbank.de', 'deutsche-bank.de', 'volksbank.de'];
+function streamCfg() {
+  const c = store.data.streamer && typeof store.data.streamer === 'object' ? store.data.streamer : {};
+  const sites = Array.isArray(c.sites) ? c.sites : STREAM_SITES;
+  return { sites, blurTabs: c.blurTabs === true, mute: c.mute !== false, blurPage: c.blurPage !== false };
+}
+const STREAM_BLUR_CSS = `[data-sakura-blur], input[type=email], input[type=password], input[type=tel], input[autocomplete~="email"], input[autocomplete~="username"],
+  input[autocomplete~="tel"], input[name*="mail" i], input[name*="phone" i], input[name*="iban" i] { filter: blur(7px) !important; }`;
+const STREAM_COVER_CSS = `html { overflow: hidden !important; } body { visibility: hidden !important; }
+  html::after { content: "Im Stream ausgeblendet – private Seite"; visibility: visible; position: fixed; inset: 0; display: grid; place-items: center;
+    background: #1C1A33; color: #EEE7E2; font: 600 22px "Segoe UI", system-ui, sans-serif; z-index: 2147483647; }`;
+const STREAM_WORLD = 1004;
+function streamSensitive(url) {
+  let h = ''; try { h = new URL(url).hostname.replace(/^www\./, ''); } catch { return false; }
+  return streamCfg().sites.some(s => h === s || h.endsWith('.' + s));
+}
+async function applyStreamer(tab) {
+  const wc = tab.view.webContents;
+  if (wc.isDestroyed() || tab.pending) return;
+  const url = wc.getURL();
+  const on = streamerActive() && /^https?:/i.test(url);
+  if (tab.stReveal && hostOfUrl(url) !== tab.stRevealHost) tab.stReveal = false; // „Kurz zeigen“ gilt nur für diese Seite
+  const cfg = streamCfg();
+  const want = { blur: on && cfg.blurPage, cover: on && !tab.stReveal && streamSensitive(url) };
+  for (const k of ['blur', 'cover']) {
+    if (want[k] && !tab['st_' + k]) tab['st_' + k] = await wc.insertCSS(k === 'blur' ? STREAM_BLUR_CSS : STREAM_COVER_CSS).catch(() => null);
+    if (!want[k] && tab['st_' + k]) { wc.removeInsertedCSS(tab['st_' + k]).catch(() => {}); tab['st_' + k] = null; }
+  }
+  if (want.blur) wc.executeJavaScriptInIsolatedWorld(STREAM_WORLD, [{ code: readerFile('streamer.js') }]).catch(() => {});
+  tab.stCovered = want.cover;
+}
+function applyStreamerAll() { for (const w of windows) for (const t of w.tabs) applyStreamer(t).then(() => w.sendState()).catch(() => {}); }
+
 // ---------------------------------------------------------------- Seitenüberwachung
 let watchScript = null;
 const readWatchScript = () => {
@@ -1626,7 +1661,7 @@ async function extractPage(url) {
   }
 }
 function watchNotify(w, change) {
-  if (quietActive()) return; // Ruhemodus: steht trotzdem im Preiswecker
+  if (quietActive() || (streamerActive() && streamCfg().mute)) return; // Ruhemodus: steht trotzdem im Preiswecker
   try {
     if (!Notification || !Notification.isSupported()) return;
     const n = new Notification({ title: change.text, body: w.title, icon: ICON });
@@ -1850,7 +1885,7 @@ function pauseEverything() {
 // Live-Benachrichtigungen
 let liveWatch = null;
 function liveNotify(c) {
-  if (quietActive()) return;
+  if (quietActive() || (streamerActive() && streamCfg().mute)) return;
   try {
     if (!Notification || !Notification.isSupported()) return;
     const n = new Notification({ title: `${c.name} ist jetzt live`, body: c.title || (c.kind === 'twitch' ? 'Auf Twitch' : 'Auf YouTube'), icon: ICON });
@@ -2587,6 +2622,7 @@ function attachShortcuts(wc, winOrGetter) {
     else if (c && k === 'j') w.ui.webContents.send('open-panel', 'downloads');
     else if (c && k === 'f') w.openFind();
     else if (c && i.alt && k === 'p') floating ? unfloat() : floatVideo(w);
+    else if (c && i.alt && k === 's') uiCommands.streamerToggle(w);
     else if (k === 'f9') toggleReader(w);
     else if (c && i.shift && k === 'u') readAloud(w);
     else if (c && k === 'p') act && act.print();
@@ -2824,6 +2860,7 @@ const uiCommands = {
     if ('accent' in patch && patch.accent !== '' && !Themes.isHex(patch.accent)) delete patch.accent;
     store.setPrefs(patch);
     if ('siteTheme' in patch) applySiteTheme();
+    if ('streamerMode' in patch) setTimeout(applyStreamerAll, 0);
     if ('gaming' in patch && gameWatch) gameWatch.check().catch(() => {}); // sofort an- oder abschalten
     if (patch.adblockExtended) { try { await blocker.refreshExtended(true); } catch (e) { return { error: e.message }; } }
     broadcastState();
@@ -3281,8 +3318,17 @@ const uiCommands = {
   streamerToggle: () => {
     const on = streamerActive();
     store.setPrefs({ streamerMode: on ? (streamerApp ? 'off' : 'auto') : 'on' });
-    broadcastState();
+    broadcastState(); applyStreamerAll();
     return streamerActive();
+  },
+  streamerReveal: w => { const t = w.active; if (!t) return false; t.stReveal = true; t.stRevealHost = hostOfUrl(t.view.webContents.getURL()); applyStreamer(t).then(() => w.sendState()); return true; },
+  streamerGet: () => ({ ...streamCfg(), mode: store.prefs().streamerMode || 'auto', active: streamerActive(), app: streamerApp }),
+  streamerSet: (w, c = {}) => {
+    const cur = streamCfg();
+    if (Array.isArray(c.sites)) cur.sites = [...new Set(c.sites.map(x => String(x).trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0]).filter(x => /^[a-z0-9.-]+\.[a-z]{2,}$/.test(x)))].slice(0, 200);
+    for (const k of ['blurTabs', 'mute', 'blurPage']) if (k in c) cur[k] = !!c[k];
+    store.data.streamer = cur; store.save(); broadcastState(); applyStreamerAll();
+    return uiCommands.streamerGet();
   },
   // Seitenüberwachung
   watchPage: async w => {
@@ -3516,7 +3562,7 @@ const SETTINGS_COMMANDS = new Set([
   'prefs', 'setPrefs', 'relaunch', 'clearHistory', 'openDataFolder', 'devices', 'copyText', 'openPanel', 'updateInfo',
   'syncInfo', 'syncLogin', 'syncLogout', 'syncUnlock', 'syncChangePassword', 'syncNow', 'syncCreateCode', 'syncConnectCode', 'syncRenewCode', 'syncDeleteCode', 'syncQr',
   'importSources', 'importRun', 'importHtml', 'containers', 'clearContainer', 'itadKey', 'setItadKey',
-  'pinStatus', 'pinSet', 'pinRemove', 'remoteStatus', 'remoteSet', 'updateCheck', 'updateInstall', 'focusGet', 'focusSet', 'focusStart', 'focusStop', 'welcomeOpen', 'webApps', 'webAppOpen', 'webAppRemove', 'discordGet', 'discordSet', 'permList', 'permRemove', 'ttInfo', 'ttSet', 'ttClear', 'quietGet', 'quietSet', 'anilistInfo', 'anilistConnect', 'anilistLogout'
+  'pinStatus', 'pinSet', 'pinRemove', 'remoteStatus', 'remoteSet', 'updateCheck', 'updateInstall', 'focusGet', 'focusSet', 'focusStart', 'focusStop', 'welcomeOpen', 'webApps', 'webAppOpen', 'webAppRemove', 'discordGet', 'discordSet', 'permList', 'permRemove', 'ttInfo', 'ttSet', 'ttClear', 'quietGet', 'quietSet', 'streamerGet', 'streamerSet', 'anilistInfo', 'anilistConnect', 'anilistLogout'
 ]);
 
 // PIN-Sperre: diese Befehle liefern nur { locked: true }, solange gesperrt ist
@@ -3787,7 +3833,7 @@ app.whenReady().then(async () => {
     const w = [...windows].find(x => x.tabs.some(t => t.view.webContents === e.sender));
     if (!host || !n || typeof n !== 'object') return false;
     if (w && w.isPrivate) return !quietActive() && !notifyCenter.muted.includes(host.replace(/^www\./, ''));
-    const show = notifyCenter.add(host, n, quietActive());
+    const show = notifyCenter.add(host, n, quietActive() || (streamerActive() && streamCfg().mute));
     broadcast('notify-changed');
     return show;
   });
@@ -3881,7 +3927,7 @@ app.whenReady().then(async () => {
   // Streamer-Modus: läuft OBS & Co., werden private Daten unscharf
   gameWatch.onProcs = procs => {
     const name = Gaming.findStreamer(procs);
-    if (name !== streamerApp) { streamerApp = name; broadcastState(); }
+    if (name !== streamerApp) { streamerApp = name; broadcastState(); applyStreamerAll(); }
   };
   gameWatch.on('change', ({ started }) => {
     if (started && store.prefs().gamingSleep !== false) for (const w of windows) for (const t of [...w.tabs]) w.sleepTab(t.id);

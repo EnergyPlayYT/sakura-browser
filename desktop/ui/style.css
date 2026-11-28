@@ -470,7 +470,11 @@ input[type=range] { accent-color: var(--sakura); }
 .w-last.up, .w-last.gone { color: var(--err) !important; }
 
 /* ---------------- Streamer-Modus: private Daten unscharf ---------------- */
-.pill.streamer { background: var(--beni); color: #FBEFEF; margin-right: 4px; }
+.pill.streamer { background: var(--beni); color: #FBEFEF; margin-right: 4px; display: inline-flex; align-items: center; gap: 6px; }
+.pill.streamer i { width: 7px; height: 7px; border-radius: 50%; background: #FBEFEF; animation: live-dot 1.6s ease-in-out infinite; }
+@keyframes live-dot { 50% { opacity: .35; } }
+#streamer-reveal { margin-right: 4px; }
+body.streamer-tabs .tab .title, body.streamer #panel .notif .txt { filter: blur(5px); }
 body.streamer #address:not(:focus),
 body.streamer .bm span,
 body.streamer #panel .p-item .txt,

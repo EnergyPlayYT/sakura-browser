@@ -29,7 +29,7 @@ function findGame(procs, extra = []) {
 }
 
 /** Streaming-Programm in der Prozessliste? (für den Streamer-Modus) */
-const STREAMERS = /^(obs64|obs32|obs|streamlabs obs|streamlabs desktop|xsplit\.core|twitchstudio|twitch studio|prismlivestudio|meld studio)$/i;
+const STREAMERS = /^(obs64|obs32|obs|streamlabs obs|streamlabs desktop|streamlabs|xsplit\.core|xsplit\.broadcaster|twitchstudio|twitch studio|prismlivestudio|meld studio|meldstudio|vmix64|vmix|lightstream studio|tiktok live studio|livestudio|nvidia broadcast|restream studio)$/i;
 function findStreamer(procs) {
   const p = (procs || []).find(x => STREAMERS.test(base(x.name)));
   return p ? p.name.replace(/\.exe$/i, '') : null;

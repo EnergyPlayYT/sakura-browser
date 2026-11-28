@@ -109,7 +109,7 @@ setTimeout(async()=>{
   }
   // Streamer-Modus von Hand: Zustand für die Oberfläche
   { assert.equal((await call('state')).streamer, null);
-    assert.equal(await call('streamerToggle'), true); st = await call('state'); assert.deepEqual(st.streamer, {app:null, manual:true});
+    assert.equal(await call('streamerToggle'), true); st = await call('state'); assert.deepEqual(st.streamer, {app:null, manual:true, blurTabs:false, covered:false});
     assert.equal(await call('streamerToggle'), false); assert.equal((await call('prefs')).streamerMode, 'auto'); }
   // Lesezeichen-Ordner: Leiste zeigt Ordner als einen Knopf
   { const bms = await call('bookmarks'); const bid = bms[0].id;
