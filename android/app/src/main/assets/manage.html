@@ -164,7 +164,12 @@ async function bookmarks(filter = '') {
   const q = filter.toLowerCase();
   const list = all.filter(b => !q || (b.title || '').toLowerCase().includes(q) || b.url.toLowerCase().includes(q));
   const keep = document.activeElement && document.activeElement.classList.contains('search');
+  // Doppelte Lesezeichen (gleiche Seite mit/ohne www, Schrägstrich, Tracking-Anhängsel) – wie am PC
+  const norm = u => { try { const x = new URL(u); x.hash = ''; for (const k of [...x.searchParams.keys()]) if (/^(utm_|fbclid$|gclid$|ref$|si$)/i.test(k)) x.searchParams.delete(k); return x.hostname.replace(/^www\./, '') + x.pathname.replace(/\/+$/, '') + x.search; } catch { return u; } };
+  const seen = new Map(), dups = [];
+  for (const b of [...all].sort((a, c) => (c.folder ? 1 : 0) - (a.folder ? 1 : 0) || (a.createdAt || 0) - (c.createdAt || 0))) { const k = norm(b.url); if (seen.has(k)) dups.push(b.id); else seen.set(k, b.id); }
   main.innerHTML = `<input class="search" placeholder="Lesezeichen durchsuchen" value="${esc(filter)}">` +
+    (dups.length && !filter ? `<div class="row" style="justify-content:flex-start;margin:6px 2px"><button class="btn" id="bm-dups">${dups.length} doppelte entfernen</button></div>` : '') +
     (list.length ? (() => {
       // Ohne Ordner zuerst, dann jeder Ordner als Gruppe (Ordner legst du am PC an)
       const acts = `<button class="ib" data-act="edit" aria-label="Bearbeiten">✎</button><button class="ib" data-act="del" aria-label="Löschen">✕</button>`;
@@ -178,6 +183,11 @@ async function bookmarks(filter = '') {
   const s = main.querySelector('.search');
   if (keep) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); }
   s.oninput = () => bookmarks(s.value);
+  if ($('#bm-dups')) $('#bm-dups').onclick = async () => {
+    if (!confirm(`${dups.length} doppelte Lesezeichen löschen? Das älteste bleibt jeweils erhalten – auch auf deinen anderen Geräten.`)) return;
+    for (const id of dups) await api.call('removeBookmark', id);
+    bookmarks();
+  };
   main.onclick = e => {
     const t = e.target.closest('.txt');
     if (t) return api.call('openUrl', t.dataset.url);

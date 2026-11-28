@@ -685,6 +685,31 @@ function openFromPanel(e) {
   return true;
 }
 
+// Lesezeichen aufräumen: Vorschläge mit Häkchen, nichts wird ohne Klick gelöscht
+async function renderBmClean() {
+  const body = $('#panel-body');
+  body.onclick = null; // Zeilen hier sind Häkchen, keine Links
+  body.innerHTML = `<p class="p-empty">Sakura prüft deine Lesezeichen – doppelte Einträge und Seiten, die es nicht mehr gibt. Das kann bis zu einer Minute dauern …</p>`;
+  const r = await api.call('bmCleanScan');
+  if (panelKind !== 'bookmarks' || !r) return;
+  const row = (b, why) => `<label class="p-item bm-c"><input type="checkbox" data-id="${esc(b.id)}" checked><span class="fav">${iconImg(b.url, b.title)}</span>
+    <div class="txt"><div>${esc(b.title || b.url)}</div><small>${esc(why)}</small></div></label>`;
+  const dupRows = r.dups.flatMap(g => g.remove.map(b => row(b, `doppelt – bleibt: „${g.keep.title || g.keep.url}“${g.keep.folder ? ' in ' + g.keep.folder : ''}`)));
+  const deadRows = r.dead.map(b => row(b, b.reason + ' · ' + hostOf(b.url)));
+  body.innerHTML = `<div class="row pw-actions"><button class="btn" id="bmc-back">Zurück</button></div>` +
+    (!dupRows.length && !deadRows.length ? `<p class="p-empty">Alles ordentlich: keine doppelten und keine toten Links unter deinen ${r.total} Lesezeichen.</p>` :
+      (dupRows.length ? `<div class="p-day">Doppelt (${dupRows.length})</div>${dupRows.join('')}` : '') +
+      (deadRows.length ? `<div class="p-day">Tote Links (${deadRows.length})</div>${deadRows.join('')}` : '') +
+      `<div class="row pw-actions"><button class="btn primary" id="bmc-go">Ausgewählte löschen</button></div>
+       <p class="p-note">Gelöschte Lesezeichen verschwinden auch auf deinen anderen Geräten.</p>`);
+  $('#bmc-back').onclick = () => renderBookmarks();
+  const go = $('#bmc-go');
+  const count = () => { const n = body.querySelectorAll('input[data-id]:checked').length; go.textContent = n ? `${n} ${n === 1 ? 'Lesezeichen' : 'Lesezeichen'} löschen` : 'Nichts ausgewählt'; go.disabled = !n; };
+  if (go) {
+    body.querySelectorAll('input[data-id]').forEach(c => c.onchange = count); count();
+    go.onclick = async () => { const ids = [...body.querySelectorAll('input[data-id]:checked')].map(c => c.dataset.id); await api.call('bmRemoveMany', ids); showToast(`${ids.length} Lesezeichen gelöscht`); renderBookmarks(); };
+  }
+}
 async function renderBookmarks(filter = '') {
   const body = $('#panel-body');
   const all = await api.call('bookmarks');
@@ -699,8 +724,10 @@ async function renderBookmarks(filter = '') {
   const html = groups.get('').map(b => itemHtml(b, acts)).join('') +
     folders.map(f => `<details class="bm-folder" open><summary><svg><use href="#i-folder"/></svg>${esc(f)} <small>${groups.get(f).length}</small></summary>${groups.get(f).map(b => itemHtml(b, acts)).join('')}</details>`).join('');
   body.innerHTML = `<input class="p-search" placeholder="Lesezeichen durchsuchen" value="${esc(filter)}">` +
+    (all.length > 1 && !filter ? `<div class="row pw-actions"><button class="btn" id="bm-clean">Aufräumen – doppelte und tote Links finden</button></div>` : '') +
     (list.length ? html
       : `<p class="p-empty">${all.length ? 'Keine Treffer.' : 'Noch keine Lesezeichen. Klick in der Adressleiste auf den Stern oder drück Strg+D, um die aktuelle Seite zu speichern.'}</p>`);
+  if ($('#bm-clean')) $('#bm-clean').onclick = () => renderBmClean();
   const s = body.querySelector('.p-search');
   s.oninput = () => { const pos = s.selectionStart; renderBookmarks(s.value).then(() => { const n = $('#panel-body .p-search'); n.focus(); n.setSelectionRange(pos, pos); }); };
   if (!filter) s.focus();

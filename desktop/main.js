@@ -2690,6 +2690,14 @@ const uiCommands = {
   devtools: w => w.active && w.active.view.webContents.toggleDevTools(),
   suggest: (w, q) => store.suggest(q),
   bookmarks: () => store.bookmarks(),
+  // Lesezeichen aufräumen: doppelte und tote Links
+  bmCleanScan: async () => {
+    const C = require('./lib/bmclean');
+    const list = store.bookmarks();
+    const dead = await C.deadLinks(list, (u, o) => net.fetch(u, o));
+    return { dups: C.duplicates(list), dead, total: list.length };
+  },
+  bmRemoveMany: (w, ids) => { for (const id of (Array.isArray(ids) ? ids : []).slice(0, 5000)) store.removeBookmark(String(id)); broadcastState(); return store.bookmarks().length; },
   bmOpen: (w, { url, newTab, background }) => {
     if (!/^(https?|sakura|chrome-extension):/i.test(String(url))) return;
     if (newTab) w.newTab(url, { background: !!background, index: w.tabs.indexOf(w.active) + 1 });
