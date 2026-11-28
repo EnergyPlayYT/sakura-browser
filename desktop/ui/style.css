@@ -912,3 +912,16 @@ body.side #garden b { position: static; }
 .p-item.notif .n-body { color: var(--washi); white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .p-day .btn { font-size: 12px; padding: 0 10px; }
 .p-day:has(.btn) { display: flex; align-items: center; }
+
+/* Profile */
+#profile-tag { align-self: center; display: inline-flex; align-items: center; gap: 6px; margin-right: 8px; padding: 3px 11px 3px 4px; border-radius: 99px; font: 600 12px var(--gothic); color: var(--washi); background: rgba(var(--washi-rgb), .08); -webkit-app-region: no-drag; }
+#profile-tag i { width: 16px; height: 16px; border-radius: 50%; background: var(--pc, var(--sakura)); }
+.prof-dot { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; background: var(--pc, var(--sakura)); color: var(--fukai); font: 600 14px var(--gothic); flex: none; }
+.p-item.prof.cur { box-shadow: inset 0 0 0 1px rgba(var(--sakura-rgb), .5); }
+.prof-new { display: grid; gap: 10px; padding: 4px 8px 12px; }
+.prof-new input#prof-name { height: 36px; padding: 0 12px; border: 0; border-radius: 10px; background: rgba(var(--washi-rgb), .07); color: var(--washi); font: inherit; }
+.prof-colors { display: flex; gap: 8px; }
+.prof-colors input { display: none; }
+.prof-colors i { display: block; width: 24px; height: 24px; border-radius: 50%; background: var(--pc); cursor: pointer; box-shadow: 0 0 0 2px transparent; }
+.prof-colors input:checked + i { box-shadow: 0 0 0 2px var(--yoru), 0 0 0 4px var(--washi); }
+.prof-rename { width: 100%; height: 28px; padding: 0 8px; border: 0; border-radius: 8px; background: rgba(var(--washi-rgb), .1); color: var(--washi); font: inherit; }

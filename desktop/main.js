@@ -90,6 +90,27 @@ const GROUP_COLORS = ['sakura', 'sora', 'matcha', 'yamabuki', 'fuji', 'momiji', 
 let groupCounter = 0;
 const PANEL_URLS = /^(?:chrome|sakura|about):\/?\/?(extensions|downloads|history|bookmarks|settings|scripts)\b/i;
 
+// Profile: --sakura-profile=<id> startet Sakura mit eigenem Datenordner (muss vor allem anderen passieren)
+const ProfilesLib = require('./lib/profiles');
+const PROFILE_BASE = app.getPath('userData');
+const PROFILE = ProfilesLib.fromArgv(process.argv);
+const profiles = new ProfilesLib.Profiles(PROFILE_BASE);
+if (PROFILE) {
+  const dir = ProfilesLib.dirOf(PROFILE_BASE, PROFILE);
+  fs.mkdirSync(dir, { recursive: true });
+  app.setPath('userData', dir);
+  app.setPath('sessionData', dir);
+}
+let profileCache;
+const profileInfo = () => {
+  if (profileCache === undefined) profileCache = profiles.read().length || PROFILE ? profiles.find(PROFILE) : null; // nur zeigen, wenn es überhaupt Profile gibt
+  return profileCache;
+};
+function openProfile(id) {
+  const args = [...(app.isPackaged ? [] : [app.getAppPath()]), ...(id ? ['--sakura-profile=' + id] : [])];
+  require('child_process').spawn(process.execPath, args, { detached: true, stdio: 'ignore' }).unref();
+}
+
 // Die Daten werden schon vor dem Start gelesen, weil „Webseiten immer dunkel“ ein Startschalter ist
 // Erster Start (noch keine Daten)? Dann zeigt Sakura die Willkommens-Tour
 const firstRun = !process.env.SAKURA_NO_WELCOME && !fs.existsSync(path.join(app.getPath('userData'), 'sakura-data.json'));
@@ -102,7 +123,7 @@ if (store.prefs().animations !== false) app.commandLine.appendSwitch('enable-smo
 // Fernsteuerung (Einstellungen → Fernsteuerung): nur wenn ausdrücklich eingeschaltet, nur für Programme auf diesem PC.
 // Wird nicht synchronisiert – gilt nur für dieses Gerät.
 const REMOTE_PORT = 9222;
-const remoteControl = store.data.remoteControl === true;
+const remoteControl = store.data.remoteControl === true && !PROFILE; // nur im Hauptprofil (ein Anschluss pro PC)
 if (remoteControl) {
   app.commandLine.appendSwitch('remote-debugging-port', String(REMOTE_PORT));
   app.commandLine.appendSwitch('remote-debugging-address', '127.0.0.1');
@@ -1114,6 +1135,7 @@ class SakuraWindow {
       spaceId: this.spaceId,
       spaces: this.spaces.map(s => ({ id: s.id, name: s.name, color: s.color, count: s.id === this.spaceId ? this.tabs.length : (s.tabs || []).length })),
       mediaBar: mediaBarInfo(this),
+      profile: this.isPrivate ? null : profileInfo(),
       focusUntil: Focus.activeUntil(store.data.focus), canNote: !this.isPrivate && !!noteKey(realUrl),
       streamer: streamerActive() ? { app: streamerApp, manual: (store.prefs().streamerMode || 'auto') === 'on' } : null,
       media: !!(a && (a.hadMedia || a.audible)),
@@ -1133,7 +1155,8 @@ class SakuraWindow {
       if (this.side && !this.side.webContents.isDestroyed()) this.side.webContents.send('state', st);
       if (this.ki && !this.ki.head.webContents.isDestroyed()) this.ki.head.webContents.send('state', st);
       const a = this.active;
-      this.win.setTitle((a && a.title ? a.title + ' – ' : '') + (this.isPrivate ? 'Sakura Privat' : 'Sakura'));
+      const prof = profileInfo();
+      this.win.setTitle((a && a.title ? a.title + ' – ' : '') + (this.isPrivate ? 'Sakura Privat' : 'Sakura') + (prof && PROFILE ? ' (' + prof.name + ')' : ''));
       if (!this.isPrivate) saveSession();
     }, 16);
   }
@@ -2972,6 +2995,17 @@ const uiCommands = {
     return true;
   },
   gardenTidy: w => gardenTidy(w),
+  // Profile
+  profiles: () => ({ current: PROFILE, list: profiles.list() }),
+  profileOpen: (w, id) => { id = String(id || ''); if (id === PROFILE) return false; if (id && !profiles.find(id)) return false; openProfile(id); return true; },
+  profileAdd: (w, { name, color } = {}) => { profileCache = undefined; try { const p = profiles.add(name, color); openProfile(p.id); broadcastState(); return { ok: true, list: profiles.list() }; } catch (e) { return { error: e.message }; } },
+  profileUpdate: (w, { id, name, color } = {}) => { profileCache = undefined; profiles.update(String(id || ''), { name, color }); broadcastState(); return profiles.list(); },
+  profileRemove: (w, id) => {
+    id = String(id || '');
+    profileCache = undefined;
+    if (!id || id === PROFILE) return { error: 'Dieses Profil kann nicht gelöscht werden.' };
+    try { profiles.remove(id); return { ok: true, list: profiles.list() }; } catch { return { error: 'Das Profil ist gerade geöffnet. Schließ sein Fenster und versuch es noch einmal.' }; }
+  },
   // Benachrichtigungs-Zentrale und Ruhemodus
   notifyList: () => ({ ...notifyCenter.list(), quiet: Quiet.normalize(store.data.quiet), quietNow: quietActive() }),
   notifyMute: (w, { host, on } = {}) => { notifyCenter.setMuted(String(host || ''), !!on); return notifyCenter.list(); },
@@ -3555,7 +3589,7 @@ app.whenReady().then(async () => {
 
   updater = new Updater({ app, autoUpdater });
   updater.on('change', info => { broadcastState(); broadcast('update-status', info); });
-  updater.start();
+  if (!PROFILE) updater.start(); // Updates holt das Hauptprofil, die anderen Profile nutzen dieselbe Installation
 
   sync = new Sync(store);
   sync.tabsProvider = openTabsForSync;

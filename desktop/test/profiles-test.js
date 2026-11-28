@@ -1,0 +1,20 @@
+// Profile: Startargument, eigene Ordner, anlegen/umbenennen/löschen, Hauptprofil bleibt
+const assert = require('assert');
+const fs = require('fs'), os = require('os'), path = require('path');
+const P = require('../lib/profiles');
+assert.equal(P.fromArgv(['sakura.exe', '--sakura-profile=a1b2c3d4e5']), 'a1b2c3d4e5');
+assert.equal(P.fromArgv(['--sakura-profile=../../etc']), '', 'nur sichere Kennungen');
+assert.equal(P.fromArgv([]), '');
+const base = fs.mkdtempSync(path.join(os.tmpdir(), 'prof'));
+const ps = new P.Profiles(base);
+assert.deepEqual(ps.list().map(p => [p.id, p.name]), [['', 'Hauptprofil']]);
+assert.throws(() => ps.add('  '), /Namen/);
+const lea = ps.add('Lea', 'matcha');
+assert(/^[a-f0-9]{10}$/.test(lea.id)); assert.equal(lea.color, 'matcha');
+ps.update('', { name: 'Ali' }); ps.update(lea.id, { name: 'Lea S.', color: 'quatsch' });
+assert.deepEqual(ps.list().map(p => [p.name, p.color]), [['Ali', 'sakura'], ['Lea S.', 'matcha']]);
+const dir = P.dirOf(base, lea.id); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'sakura-data.json'), '{}');
+assert.equal(ps.remove(lea.id), true); assert(!fs.existsSync(dir), 'Daten gelöscht');
+assert.equal(ps.remove(''), false, 'Hauptprofil nicht löschbar');
+assert.deepEqual(ps.list().map(p => p.name), ['Ali']);
+console.log('Profile ok');

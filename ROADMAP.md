@@ -121,7 +121,7 @@ Vorbild ist der „Beta Browser“ (https://beta-browser.de/). Jede Etappe wird 
 - [x] To-do-Liste auf der Startseite, abgeglichen zwischen PC und Handy.
 - [x] Lesezeichen aufräumen: doppelte und tote Links finden.
 - [x] Datensparmodus am Handy: Bilder erst auf Wunsch laden.
-- [ ] Profile: mehrere Nutzer auf einem PC, getrennte Daten.
+- [x] Profile: mehrere Nutzer auf einem PC, getrennte Daten.
 - [x] Benachrichtigungs-Zentrale: alle Webseiten-Benachrichtigungen an einem Ort, Seiten stummschalten.
 - [x] Ruhemodus: zu festen Zeiten Benachrichtigungen aus, ruhigere Farben, Pausen-Erinnerung.
 - [ ] Gemeinsam schauen: Videos synchron mit Freunden schauen.

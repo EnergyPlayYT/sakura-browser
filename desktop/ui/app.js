@@ -122,6 +122,8 @@ function render() {
   }
   $('#remote-tag').hidden = !S.remote;
   $('#focus-tag').hidden = !S.focusUntil;
+  $('#profile-tag').hidden = !S.profile;
+  if (S.profile) { $('#profile-tag span').textContent = S.profile.name; $('#profile-tag').style.setProperty('--pc', `var(--g-${S.profile.color})`); }
   $('#saver-tag').hidden = !S.saver;
   paintFocusTag();
   $('#reader-btn').classList.toggle('on', !!S.reader);
@@ -652,8 +654,8 @@ $('#find-prev').onclick = () => doFind(true, false);
 $('#find-close').onclick = () => api.call('closeFind');
 
 // ------------------------------------------------------------ Seitenleiste
-const TITLES = { notifications: 'Benachrichtigungen', timetravel: 'Zeitreise', highlights: 'Markierungen', tempmail: 'Wegwerf-E-Mail', archive: 'Tab-Archiv', screentime: 'Bildschirmzeit', live: 'Live-Kanäle', notes: 'Notizen', sessions: 'Sitzungen', readlist: 'Leseliste', watches: 'Preiswecker', passwords: 'Passwörter', performance: 'Leistung', about: 'Über Sakura', bookmarks: 'Lesezeichen', history: 'Verlauf', settings: 'Einstellungen', downloads: 'Downloads', extensions: 'Erweiterungen', scripts: 'Eigene Skripte' };
-const RENDER = () => ({ notifications: renderNotifications, timetravel: renderTimeTravel, highlights: renderHighlights, tempmail: renderTempMail, archive: renderArchive, screentime: renderScreenTime, live: renderLive, notes: renderNotes, sessions: renderSessions, readlist: renderReadlist, watches: renderWatches, passwords: renderPasswords, performance: renderPerformance, about: renderAbout, bookmarks: renderBookmarks, history: renderHistory, downloads: renderDownloads, extensions: renderExtensions, scripts: renderScripts });
+const TITLES = { profiles: 'Profile', notifications: 'Benachrichtigungen', timetravel: 'Zeitreise', highlights: 'Markierungen', tempmail: 'Wegwerf-E-Mail', archive: 'Tab-Archiv', screentime: 'Bildschirmzeit', live: 'Live-Kanäle', notes: 'Notizen', sessions: 'Sitzungen', readlist: 'Leseliste', watches: 'Preiswecker', passwords: 'Passwörter', performance: 'Leistung', about: 'Über Sakura', bookmarks: 'Lesezeichen', history: 'Verlauf', settings: 'Einstellungen', downloads: 'Downloads', extensions: 'Erweiterungen', scripts: 'Eigene Skripte' };
+const RENDER = () => ({ profiles: renderProfiles, notifications: renderNotifications, timetravel: renderTimeTravel, highlights: renderHighlights, tempmail: renderTempMail, archive: renderArchive, screentime: renderScreenTime, live: renderLive, notes: renderNotes, sessions: renderSessions, readlist: renderReadlist, watches: renderWatches, passwords: renderPasswords, performance: renderPerformance, about: renderAbout, bookmarks: renderBookmarks, history: renderHistory, downloads: renderDownloads, extensions: renderExtensions, scripts: renderScripts });
 function openPanel(kind) {
   if (kind === 'settings') { closeOverlay(); api.call('openSettings'); return; }
   // Zweiter Klick auf denselben Knopf (z. B. Controller-Symbol) schließt die Seitenleiste wieder
@@ -1211,6 +1213,45 @@ api.on('toast', showToast);
 
 // ------------------------------------------------------------ Preiswecker
 const WATCH_LABEL = { down: 'Preis gesunken', up: 'Preis gestiegen', back: 'Wieder verfügbar', gone: 'Nicht mehr verfügbar' };
+// ------------------------------------------------------------ Profile (mehrere Nutzer, je ein eigenes Sakura-Fenster)
+const PROFILE_COLORS = ['sakura', 'sora', 'matcha', 'yamabuki', 'fuji', 'momiji', 'sumi'];
+$('#profile-tag').onclick = () => openPanel('profiles');
+async function renderProfiles(note = '') {
+  const body = $('#panel-body');
+  const d = await api.call('profiles');
+  if (panelKind !== 'profiles' || !d) return;
+  body.innerHTML = `<p class="p-note">Jedes Profil hat eigene Lesezeichen, eigenen Verlauf, eigene Passwörter, Anmeldungen und einen eigenen Sync – ideal, wenn sich mehrere einen PC teilen. Ein Profil öffnet sich in einem eigenen Fenster.</p>` +
+    d.list.map(p => `<div class="p-item prof${p.id === d.current ? ' cur' : ''}" data-id="${esc(p.id)}"><span class="prof-dot" style="--pc:var(--g-${esc(p.color)})">${esc((p.name || '?')[0].toUpperCase())}</span>
+      <div class="txt"><div>${esc(p.name)}</div><small>${p.id === d.current ? 'Dieses Fenster' : p.main ? 'Hauptprofil' : 'Profil'}</small></div>
+      ${p.id === d.current ? '' : '<button class="btn" data-act="open">Öffnen</button>'}
+      <button class="icon small" data-act="edit" title="Umbenennen"><svg><use href="#i-edit"/></svg></button>
+      ${p.main || p.id === d.current ? '' : '<button class="icon small" data-act="del" title="Profil löschen"><svg><use href="#i-trash"/></svg></button>'}</div>`).join('') +
+    `<div class="p-day">Neues Profil</div><form id="prof-new" class="prof-new"><input id="prof-name" maxlength="30" placeholder="Name, z. B. Lea" autocomplete="off">
+      <div class="prof-colors">${PROFILE_COLORS.map((c, i) => `<label><input type="radio" name="pc" value="${c}"${i === d.list.length % PROFILE_COLORS.length ? ' checked' : ''}><i style="--pc:var(--g-${c})"></i></label>`).join('')}</div>
+      <button class="btn primary">Anlegen und öffnen</button></form>${note ? `<p class="msg-error" style="margin:8px">${esc(note)}</p>` : ''}`;
+  $('#prof-new').onsubmit = async e => {
+    e.preventDefault();
+    const r = await api.call('profileAdd', { name: $('#prof-name').value, color: (body.querySelector('input[name=pc]:checked') || {}).value });
+    if (r && r.error) return renderProfiles(r.error);
+    showToast('Profil angelegt – es öffnet sich in einem neuen Fenster.'); renderProfiles();
+  };
+  body.onclick = async e => {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    const id = b.closest('.p-item').dataset.id, p = d.list.find(x => x.id === id);
+    if (b.dataset.act === 'open') { await api.call('profileOpen', id); showToast(`„${p.name}“ öffnet sich in einem neuen Fenster.`); }
+    if (b.dataset.act === 'edit') {
+      const t = b.closest('.p-item').querySelector('.txt div');
+      t.innerHTML = `<input class="prof-rename" maxlength="30" value="${esc(p.name)}" aria-label="Neuer Name">`;
+      const inp = t.querySelector('input'); inp.focus(); inp.select();
+      inp.onkeydown = async ev => { if (ev.key === 'Enter' && inp.value.trim()) { await api.call('profileUpdate', { id, name: inp.value }); renderProfiles(); } if (ev.key === 'Escape') renderProfiles(); };
+      inp.onclick = ev => ev.stopPropagation();
+    }
+    if (b.dataset.act === 'del' && confirm(`Profil „${p.name}“ mit allen Lesezeichen, Passwörtern und Daten löschen? Das lässt sich nicht rückgängig machen.`)) {
+      const r = await api.call('profileRemove', id); renderProfiles(r && r.error ? r.error : '');
+    }
+  };
+}
+
 // ------------------------------------------------------------ Benachrichtigungen und Ruhemodus
 async function renderNotifications() {
   const body = $('#panel-body');
