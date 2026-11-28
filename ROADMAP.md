@@ -112,4 +112,4 @@ Vorbild ist der „Beta Browser“ (https://beta-browser.de/). Jede Etappe wird 
 - [ ] Anime-Liste: gesehene Folgen automatisch bei AniList eintragen.
 - [x] Preiswecker: Preise in Shops beobachten, Meldung bei Preissenkung, Preisverlauf.
 - [x] Wieder verfügbar: Meldung, wenn ein ausverkauftes Produkt wieder lieferbar ist.
-- [ ] Zeitreise: auf Wunsch frühere Stände besuchter Seiten ansehen.
+- [x] Zeitreise: auf Wunsch frühere Stände besuchter Seiten ansehen.

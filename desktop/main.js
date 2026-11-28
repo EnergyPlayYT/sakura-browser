@@ -47,6 +47,7 @@ const Gaming = require('./lib/gaming');
 const Popups = require('./lib/popups');
 const Passwords = require('./lib/passwords');
 const { Watcher } = require('./lib/watch');
+const { TimeTravel } = require('./lib/timetravel');
 const { Emotes } = require('./lib/emotes');
 const { Steam } = require('./lib/steam');
 let autoUpdater = null;
@@ -107,7 +108,7 @@ if (remoteControl) {
 }
 app.commandLine.appendSwitch('enable-features', ['HardwareMediaKeyHandling', ...(startTheme === 'force' ? ['WebContentsForceDark'] : [])].join(','));
 
-let blocker, sync, extensions, downloads, updater, favicons, gameWatch, vault, watcher;
+let blocker, sync, extensions, downloads, updater, favicons, gameWatch, vault, watcher, timeTravel;
 const windows = new Set();
 let tabCounter = 0;
 let privateCounter = 0;
@@ -748,7 +749,7 @@ class SakuraWindow {
       w.sendState();
     });
     wc.on('did-start-loading', () => { tab.loading = true; upd(); });
-    wc.on('did-stop-loading', () => { tab.loading = false; upd(); checkReadable(tab); checkProduct(tab); offerTranslate(tab); if (!tab.w.isPrivate) hlPaint(tab); });
+    wc.on('did-stop-loading', () => { tab.loading = false; upd(); checkReadable(tab); checkProduct(tab); timeTravelSnap(tab); offerTranslate(tab); if (!tab.w.isPrivate) hlPaint(tab); });
     // Google-Anmeldung: auch für Skripte der Seite als Firefox erscheinen (siehe LOGIN_UA)
     wc.on('did-start-navigation', d => {
       if (!d.isMainFrame) return;
@@ -1577,6 +1578,23 @@ const PRODUCT_JS = `(function () {
   if (m && /product/i.test(m.content || '')) return true;
   return !!document.querySelector('meta[property="product:price:amount"], [itemprop="price"], #corePrice_feature_div, #priceblock_ourprice, .game_purchase_price');
 })()`;
+// Zeitreise: nach dem Laden (und kurzer Ruhe) einen Stand der Seite aufheben – nur wenn eingeschaltet
+function timeTravelSnap(tab) {
+  if (!timeTravel || store.data.timeTravel !== true || tab.w.isPrivate) return;
+  const wc = tab.view.webContents;
+  const url = wc.isDestroyed() ? '' : wc.getURL();
+  if (!timeTravel.wants(url)) return;
+  setTimeout(async () => {
+    if (wc.isDestroyed() || wc.getURL() !== url || wc.isLoading() || !timeTravel.wants(url)) return;
+    try {
+      // Keine Stände von Seiten mit Passwortfeld (Anmeldungen)
+      if (await wc.executeJavaScript('!!document.querySelector("input[type=password]")', true)) return;
+      const file = timeTravel.newFile();
+      await wc.savePage(file, 'MHTML');
+      timeTravel.add(url, wc.getTitle(), file);
+    } catch {}
+  }, 4000);
+}
 async function checkProduct(tab) {
   const wc = tab.view.webContents;
   if (wc.isDestroyed() || tab.w.isPrivate || !/^https?:/i.test(wc.getURL())) return;
@@ -2917,6 +2935,16 @@ const uiCommands = {
     return true;
   },
   gardenTidy: w => gardenTidy(w),
+  // Zeitreise
+  ttInfo: () => ({ enabled: store.data.timeTravel === true, count: timeTravel.items.length, bytes: timeTravel.bytes }),
+  ttSet: (w, on) => { store.data.timeTravel = on === true; store.save(); return uiCommands.ttInfo(); },
+  ttClear: () => { timeTravel.clear(); return uiCommands.ttInfo(); },
+  ttList: w => {
+    const t = w.active, url = t ? w.displayUrl(t.url) : '';
+    return { ...uiCommands.ttInfo(), url, page: /^https?:/i.test(url) ? timeTravel.list(url) : [], recent: timeTravel.list(null, 60) };
+  },
+  ttOpen: (w, id) => { const x = timeTravel.find(id); if (x && !w.isPrivate) w.newTab(pathToFileURL(timeTravel.pathOf(x)).href, { index: w.tabs.indexOf(w.active) + 1 }); return !!x; },
+  ttRemove: (w, id) => { timeTravel.remove(id); return true; },
   // Spiele-Overlay
   gameOverlay: (w, id) => gameOverlay(w, id),
   overlayState: () => {
@@ -3294,7 +3322,7 @@ const SETTINGS_COMMANDS = new Set([
   'prefs', 'setPrefs', 'relaunch', 'clearHistory', 'openDataFolder', 'devices', 'copyText', 'openPanel', 'updateInfo',
   'syncInfo', 'syncLogin', 'syncLogout', 'syncUnlock', 'syncChangePassword', 'syncNow', 'syncCreateCode', 'syncConnectCode', 'syncRenewCode', 'syncDeleteCode',
   'importSources', 'importRun', 'importHtml', 'containers', 'clearContainer', 'itadKey', 'setItadKey',
-  'pinStatus', 'pinSet', 'pinRemove', 'remoteStatus', 'remoteSet', 'updateCheck', 'updateInstall', 'focusGet', 'focusSet', 'focusStart', 'focusStop', 'welcomeOpen', 'webApps', 'webAppOpen', 'webAppRemove', 'discordGet', 'discordSet', 'permList', 'permRemove'
+  'pinStatus', 'pinSet', 'pinRemove', 'remoteStatus', 'remoteSet', 'updateCheck', 'updateInstall', 'focusGet', 'focusSet', 'focusStart', 'focusStop', 'welcomeOpen', 'webApps', 'webAppOpen', 'webAppRemove', 'discordGet', 'discordSet', 'permList', 'permRemove', 'ttInfo', 'ttSet', 'ttClear'
 ]);
 
 // PIN-Sperre: diese Befehle liefern nur { locked: true }, solange gesperrt ist
@@ -3569,6 +3597,7 @@ app.whenReady().then(async () => {
   setTimeout(() => liveWatch.check().catch(() => {}), 20000);
   setInterval(() => liveWatch.check().catch(() => {}), 3 * 60000);
   watcher = new Watcher({ store, extract: extractPage });
+  timeTravel = new TimeTravel(path.join(app.getPath('userData'), 'zeitreise'));
   watcher.on('change', (w, change) => { if (watcher.shouldNotify(w, change)) watchNotify(w, change); broadcast('watches-changed'); });
   // Alle 10 Minuten nachsehen, welche Seiten wieder dran sind
   const watchTick = () => watcher.checkDue(Number(store.prefs().watchHours) || 3).then(n => { if (n) broadcast('watches-changed'); }).catch(() => {});

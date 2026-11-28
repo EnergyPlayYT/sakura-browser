@@ -652,8 +652,8 @@ $('#find-prev').onclick = () => doFind(true, false);
 $('#find-close').onclick = () => api.call('closeFind');
 
 // ------------------------------------------------------------ Seitenleiste
-const TITLES = { highlights: 'Markierungen', tempmail: 'Wegwerf-E-Mail', archive: 'Tab-Archiv', screentime: 'Bildschirmzeit', live: 'Live-Kanäle', notes: 'Notizen', sessions: 'Sitzungen', readlist: 'Leseliste', watches: 'Preiswecker', passwords: 'Passwörter', performance: 'Leistung', about: 'Über Sakura', bookmarks: 'Lesezeichen', history: 'Verlauf', settings: 'Einstellungen', downloads: 'Downloads', extensions: 'Erweiterungen', scripts: 'Eigene Skripte' };
-const RENDER = () => ({ highlights: renderHighlights, tempmail: renderTempMail, archive: renderArchive, screentime: renderScreenTime, live: renderLive, notes: renderNotes, sessions: renderSessions, readlist: renderReadlist, watches: renderWatches, passwords: renderPasswords, performance: renderPerformance, about: renderAbout, bookmarks: renderBookmarks, history: renderHistory, downloads: renderDownloads, extensions: renderExtensions, scripts: renderScripts });
+const TITLES = { timetravel: 'Zeitreise', highlights: 'Markierungen', tempmail: 'Wegwerf-E-Mail', archive: 'Tab-Archiv', screentime: 'Bildschirmzeit', live: 'Live-Kanäle', notes: 'Notizen', sessions: 'Sitzungen', readlist: 'Leseliste', watches: 'Preiswecker', passwords: 'Passwörter', performance: 'Leistung', about: 'Über Sakura', bookmarks: 'Lesezeichen', history: 'Verlauf', settings: 'Einstellungen', downloads: 'Downloads', extensions: 'Erweiterungen', scripts: 'Eigene Skripte' };
+const RENDER = () => ({ timetravel: renderTimeTravel, highlights: renderHighlights, tempmail: renderTempMail, archive: renderArchive, screentime: renderScreenTime, live: renderLive, notes: renderNotes, sessions: renderSessions, readlist: renderReadlist, watches: renderWatches, passwords: renderPasswords, performance: renderPerformance, about: renderAbout, bookmarks: renderBookmarks, history: renderHistory, downloads: renderDownloads, extensions: renderExtensions, scripts: renderScripts });
 function openPanel(kind) {
   if (kind === 'settings') { closeOverlay(); api.call('openSettings'); return; }
   // Zweiter Klick auf denselben Knopf (z. B. Controller-Symbol) schließt die Seitenleiste wieder
@@ -1175,6 +1175,34 @@ api.on('toast', showToast);
 
 // ------------------------------------------------------------ Preiswecker
 const WATCH_LABEL = { down: 'Preis gesunken', up: 'Preis gestiegen', back: 'Wieder verfügbar', gone: 'Nicht mehr verfügbar' };
+// ------------------------------------------------------------ Zeitreise
+const fmtWhen = at => new Date(at).toLocaleString('de-DE', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+async function renderTimeTravel() {
+  const body = $('#panel-body');
+  const d = await api.call('ttList');
+  if (panelKind !== 'timetravel' || !d) return;
+  if (!d.enabled) {
+    body.innerHTML = `<p class="p-note">Mit der Zeitreise hebt Sakura frühere Stände der Seiten auf, die du besuchst – so siehst du später, was dort letzte Woche stand, auch wenn es inzwischen geändert oder gelöscht wurde.</p>
+      <p class="p-note">Gespeichert wird nur auf diesem PC, höchstens ein Stand pro Seite alle 12 Stunden und insgesamt höchstens 500 MB. Anmelde-, Bank- und Mailseiten, Seiten mit Passwortfeld und private Fenster werden nie gespeichert.</p>
+      <div class="row pw-actions"><button class="btn primary" id="tt-on">Zeitreise einschalten</button></div>`;
+    $('#tt-on').onclick = async () => { await api.call('ttSet', true); renderTimeTravel(); };
+    return;
+  }
+  const row = x => `<div class="p-item tt" data-id="${esc(x.id)}"><span class="fav">${iconImg(x.url, x.title)}</span>
+    <div class="txt tt-open"><div>${esc(fmtWhen(x.at))}</div><small>${esc(x.title)} · ${esc(hostOf(x.url))}</small></div>
+    <button class="icon small" data-act="del" title="Diesen Stand löschen"><svg><use href="#i-trash"/></svg></button></div>`;
+  body.innerHTML = (/^https?:/.test(d.url) ? `<div class="p-day">Diese Seite</div>` + (d.page.length ? d.page.map(row).join('') : '<p class="p-empty">Von dieser Seite gibt es noch keinen früheren Stand. Sakura speichert ihn beim nächsten Besuch.</p>') : '')
+    + `<div class="p-day">Zuletzt gespeichert</div>` + (d.recent.length ? d.recent.map(row).join('') : '<p class="p-empty">Noch nichts gespeichert.</p>')
+    + `<p class="p-note">${d.count} Stände · ${(d.bytes / 1048576).toFixed(0)} MB · <a href="#" id="tt-off">Zeitreise ausschalten</a></p>`;
+  $('#tt-off').onclick = async e => { e.preventDefault(); await api.call('ttSet', false); renderTimeTravel(); };
+  body.onclick = async e => {
+    const it = e.target.closest('.p-item');
+    if (!it) return;
+    if (e.target.closest('[data-act="del"]')) { await api.call('ttRemove', it.dataset.id); renderTimeTravel(); return; }
+    if (e.target.closest('.tt-open')) { await api.call('ttOpen', it.dataset.id); closeOverlay(); }
+  };
+}
+
 // Preisverlauf als kleine Kurve (Farben aus dem Design)
 function sparkline(hist) {
   const pts = (hist || []).filter(h => h.price != null);

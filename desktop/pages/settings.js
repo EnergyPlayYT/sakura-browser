@@ -18,6 +18,7 @@ async function renderSettings() {
   const body = $('#content');
   const p = await api.call('prefs');
   const si = await api.call('syncInfo');
+  p.ttEnabled = !!((await api.call('ttInfo')) || {}).enabled;
   body.innerHTML = `
   <section class="set">
     <h3>Suche</h3>
@@ -197,6 +198,8 @@ async function renderSettings() {
     <h3>Daten</h3>
     <label class="switch"><input type="checkbox" id="clr-cookies"><span>Auch Cookies und Anmeldungen löschen</span></label>
     <div class="row"><button class="btn danger" id="clr">Verlauf und Cache löschen</button><button class="btn" id="datadir">Datenordner öffnen</button></div>
+    <label class="switch"><input type="checkbox" id="tt-on"${p.ttEnabled ? ' checked' : ''}><span>Zeitreise – frühere Stände besuchter Seiten aufheben (nur auf diesem PC, max. 500 MB)</span></label>
+    <div class="row"><button class="btn" id="tt-clear">Gespeicherte Stände löschen</button></div>
     <p class="perm-title"><b>Gemerkte Berechtigungen</b> – Standort, Kamera, Mikrofon, Benachrichtigungen</p>
     <div id="perms"></div>
   </section>`;
@@ -280,6 +283,8 @@ async function renderSettings() {
   };
   $('#datadir').onclick = () => api.call('openDataFolder');
   renderPerms(await api.call('permList'));
+  $('#tt-on').onchange = e => api.call('ttSet', e.target.checked);
+  $('#tt-clear').onclick = async () => { if (!confirm('Alle gespeicherten Stände der Zeitreise löschen?')) return; const r = await api.call('ttClear'); $('#tt-clear').textContent = 'Gelöscht'; $('#tt-clear').disabled = true; return r; };
   bindSync();
   bindImport();
 }

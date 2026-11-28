@@ -1,0 +1,23 @@
+// Zeitreise: höchstens ein Stand pro 12 Std., sensible Seiten nie, Grenzen pro Seite, Löschen
+const assert = require('assert');
+const fs = require('fs'), os = require('os'), path = require('path');
+const { TimeTravel, GAP } = require('../lib/timetravel');
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tt'));
+const tt = new TimeTravel(dir);
+const snap = (url, at, bytes = 10) => { const f = tt.newFile(); fs.writeFileSync(f, 'x'.repeat(bytes)); return tt.add(url, 'Titel', f, at); };
+const t0 = Date.parse('2026-11-01T10:00:00Z');
+assert(tt.wants('https://news.example/artikel', t0));
+assert(!tt.wants('sakura://newtab'), 'nur Webseiten');
+assert(!tt.wants('https://accounts.google.com/signin'), 'keine Anmeldeseiten');
+assert(!tt.wants('https://www.paypal.com/'), 'keine Bezahlseiten');
+snap('https://news.example/artikel#oben', t0);
+assert(!tt.wants('https://news.example/artikel', t0 + 3600e3), 'nicht zweimal in 12 Std.');
+assert(tt.wants('https://news.example/artikel', t0 + GAP), 'nach 12 Std. wieder');
+for (let i = 1; i <= 25; i++) snap('https://news.example/artikel', t0 + i * GAP);
+assert.equal(tt.list('https://news.example/artikel').length, 20, 'höchstens 20 pro Seite');
+assert.equal(tt.list('https://news.example/artikel')[0].at, t0 + 25 * GAP, 'neueste zuerst');
+assert.equal(fs.readdirSync(dir).filter(f => f.endsWith('.mhtml')).length, 20, 'alte Dateien gelöscht');
+const again = new TimeTravel(dir); assert.equal(again.items.length, 20, 'Index bleibt erhalten');
+const one = tt.list()[0]; tt.remove(one.id); assert(!fs.existsSync(tt.pathOf(one)));
+tt.clear(); assert.equal(tt.items.length, 0); assert.equal(fs.readdirSync(dir).filter(f => f.endsWith('.mhtml')).length, 0);
+console.log('Zeitreise ok');
