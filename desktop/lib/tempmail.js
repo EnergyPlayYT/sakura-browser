@@ -1,6 +1,7 @@
 // Wegwerf-E-Mail über mail.tm (kostenlos, ohne Anmeldung): Adresse erzeugen, Posteingang lesen.
 // Zugangsdaten der Adresse bleiben nur auf diesem PC (store.data.tempMail).
-const API = 'https://api.mail.tm';
+// Zwei baugleiche Dienste: lehnt einer ab, nimmt Sakura den anderen
+const APIS = ['https://api.mail.tm', 'https://api.mail.gw'];
 const crypto = require('crypto');
 const rnd = (n, abc) => Array.from(crypto.randomBytes(n), b => abc[b % abc.length]).join('');
 
@@ -9,28 +10,39 @@ class TempMail {
   get acc() { const a = this.store.data.tempMail; return a && a.address ? a : null; }
   async json(path, opt = {}) {
     const headers = { Accept: 'application/json', 'Content-Type': 'application/json', ...(opt.token ? { Authorization: 'Bearer ' + opt.token } : {}) };
-    const r = await this.fetch(API + path, { method: opt.method || 'GET', headers, body: opt.body ? JSON.stringify(opt.body) : undefined });
+    const api = opt.api || (this.acc && this.acc.api) || APIS[0];
+    const r = await this.fetch(api + path, { method: opt.method || 'GET', headers, body: opt.body ? JSON.stringify(opt.body) : undefined });
     if (r.status === 401 && opt.retry !== false && this.acc) { await this.login(); return this.json(path, { ...opt, token: this.acc.token, retry: false }); }
     if (!r.ok) throw new Error(r.status === 429 ? 'Zu viele Anfragen – warte kurz und versuch es noch einmal.' : 'Der E-Mail-Dienst antwortet gerade nicht (' + r.status + ').');
     return r.status === 204 ? null : r.json();
   }
   async login() {
     const a = this.acc;
-    const t = await this.json('/token', { method: 'POST', body: { address: a.address, password: a.password }, retry: false });
+    const t = await this.json('/token', { method: 'POST', body: { address: a.address, password: a.password }, retry: false, api: a.api });
     a.token = t.token;
     this.store.save();
   }
   /** Neue Adresse anlegen (ersetzt die alte) */
   async create() {
-    const d = await this.json('/domains');
+    let last = null;
+    for (const api of APIS) {
+      try { return await this.createAt(api); } catch (e) { last = e; }
+    }
+    throw last;
+  }
+  async createAt(api) {
+    const d = await this.json('/domains', { api });
     const list = (d && (d['hydra:member'] || d.member || d)) || [];
-    const domain = (Array.isArray(list) ? list : []).map(x => x && x.domain).find(Boolean);
+    const ok = (Array.isArray(list) ? list : []).filter(x => x && x.domain && x.isActive !== false && x.isPrivate !== true);
+    const domain = ok.map(x => x.domain)[0];
     if (!domain) throw new Error('Der E-Mail-Dienst hat gerade keine Adressen frei.');
     const address = `sakura.${rnd(10, 'abcdefghijkmnpqrstuvwxyz23456789')}@${domain}`;
     const password = rnd(24, 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789');
-    await this.json('/accounts', { method: 'POST', body: { address, password }, retry: false });
-    this.store.data.tempMail = { address, password, token: '', createdAt: Date.now() };
-    await this.login();
+    await this.json('/accounts', { method: 'POST', body: { address, password }, retry: false, api });
+    const prev = this.store.data.tempMail;
+    this.store.data.tempMail = { address, password, token: '', createdAt: Date.now(), api };
+    try { await this.login(); } catch (e) { this.store.data.tempMail = prev; throw e; }
+    this.store.save();
     return this.info();
   }
   info() { const a = this.acc; return a ? { address: a.address, createdAt: a.createdAt } : null; }

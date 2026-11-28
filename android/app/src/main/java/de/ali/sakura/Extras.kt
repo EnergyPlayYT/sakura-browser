@@ -204,15 +204,17 @@ class TimeTravel(private val dir: File) {
 
 // ================================================================ Wegwerf-E-Mail über mail.tm (Hintergrund-Thread aufrufen!)
 class TempMail(private val store: Store) {
-    private val api = "https://api.mail.tm"
+    // Zwei baugleiche Dienste: lehnt einer ab, nimmt Sakura den anderen
+    private val apis = listOf("https://api.mail.tm", "https://api.mail.gw")
     private val rnd = SecureRandom()
     private fun pick(n: Int, abc: String) = (1..n).map { abc[rnd.nextInt(abc.length)] }.joinToString("")
     val acc: JSONObject? get() = store.data.optJSONObject("tempMail")?.takeIf { it.optString("address").isNotEmpty() }
 
     class Gone : Exception("gone")
 
-    private fun http(method: String, path: String, body: JSONObject? = null, token: String? = null): Pair<Int, String> {
-        val c = URL(api + path).openConnection() as HttpURLConnection
+    private fun http(method: String, path: String, body: JSONObject? = null, token: String? = null, api: String? = null): Pair<Int, String> {
+        val base = api ?: acc?.optString("api")?.takeIf { it.isNotEmpty() } ?: apis[0]
+        val c = URL(base + path).openConnection() as HttpURLConnection
         c.connectTimeout = 15000; c.readTimeout = 20000
         c.requestMethod = method
         c.setRequestProperty("Accept", "application/json")
@@ -250,14 +252,28 @@ class TempMail(private val store: Store) {
     }
 
     fun create(): JSONObject {
-        val domains = members(check(http("GET", "/domains")))
-        val domain = (0 until domains.length()).map { domains.optJSONObject(it)?.optString("domain") ?: "" }.firstOrNull { it.isNotEmpty() }
+        var last: Exception? = null
+        for (api in apis) {
+            try { return createAt(api) } catch (e: Exception) { last = e }
+        }
+        throw last ?: IllegalStateException("Der E-Mail-Dienst antwortet gerade nicht.")
+    }
+
+    private fun createAt(api: String): JSONObject {
+        val domains = members(check(http("GET", "/domains", api = api)))
+        val domain = (0 until domains.length()).mapNotNull { domains.optJSONObject(it) }
+            .filter { it.optString("domain").isNotEmpty() && it.optBoolean("isActive", true) && !it.optBoolean("isPrivate", false) }
+            .map { it.optString("domain") }.firstOrNull()
             ?: throw IllegalStateException("Der E-Mail-Dienst hat gerade keine Adressen frei.")
         val address = "sakura." + pick(10, "abcdefghijkmnpqrstuvwxyz23456789") + "@" + domain
         val password = pick(24, "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789")
-        check(http("POST", "/accounts", JSONObject().put("address", address).put("password", password)))
-        store.data.put("tempMail", JSONObject().put("address", address).put("password", password).put("token", "").put("createdAt", System.currentTimeMillis()))
-        login()
+        check(http("POST", "/accounts", JSONObject().put("address", address).put("password", password), api = api))
+        val prev = store.data.optJSONObject("tempMail")
+        store.data.put("tempMail", JSONObject().put("address", address).put("password", password).put("token", "").put("createdAt", System.currentTimeMillis()).put("api", api))
+        try { login() } catch (e: Exception) {
+            if (prev != null) store.data.put("tempMail", prev) else store.data.remove("tempMail")
+            throw if (e is Gone) IllegalStateException("Der E-Mail-Dienst lehnt die Anmeldung ab (401).") else e
+        }
         return info()
     }
 

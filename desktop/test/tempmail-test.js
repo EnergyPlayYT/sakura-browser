@@ -30,5 +30,16 @@ const fetch = async (url, o) => {
   const r = await tm.inbox().catch(e => e); gone = false;
   assert.deepEqual(r, [], 'abgelaufene Adresse: kein Fehler'); assert(tm.renewed); assert.notEqual(tm.info().address, old, 'neue Adresse');
   tm.forget(); assert.equal(tm.info(), null); assert.deepEqual(await tm.inbox(), []);
+  // mail.tm lehnt die Anmeldung ab → Ausweichen auf mail.gw
+  const st2 = { data: {}, save() {} };
+  const tm2 = new TempMail({ store: st2, fetch: async (url, o) => {
+    const gw = url.startsWith('https://api.mail.gw'), p = url.replace(/^https:\/\/api\.mail\.(tm|gw)/, '');
+    if (p === '/domains') return res(200, { 'hydra:member': [{ domain: 'privat.example', isPrivate: true }, { domain: gw ? 'gw.example' : 'tm.example', isActive: true }] });
+    if (p === '/accounts') return res(201, {});
+    if (p === '/token') return gw ? res(200, { token: 'G' }) : res(401, {});
+    return res(200, { 'hydra:member': [] });
+  } });
+  const i3 = await tm2.create();
+  assert.match(i3.address, /@gw\.example$/, 'Ausweichdienst, keine private Domain'); assert.equal(st2.data.tempMail.api, 'https://api.mail.gw');
   console.log('Wegwerf-E-Mail ok');
 })().catch(e => { console.error(e); process.exit(1); });
