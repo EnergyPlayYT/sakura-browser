@@ -225,7 +225,7 @@ if (location.hostname === 'chromewebstore.google.com') {
       'height:40px', 'padding:0 22px 0 14px', 'border-radius:20px', 'white-space:nowrap',
       'font:500 14px/1 "Google Sans",Roboto,"Segoe UI",sans-serif', 'letter-spacing:.01em',
       'background:#D9566F', 'color:#fff', 'box-shadow:0 1px 2px rgba(0,0,0,.2)',
-      floating ? 'position:fixed;right:24px;bottom:24px;z-index:2147483647;height:48px;box-shadow:0 6px 24px rgba(0,0,0,.25)' : ''
+      floating ? 'position:fixed;inset:auto 24px 24px auto;margin:0;border:0;overflow:visible;z-index:2147483647;height:48px;box-shadow:0 6px 24px rgba(0,0,0,.25)' : ''
     ].join(';'));
   }
 
@@ -293,6 +293,8 @@ if (location.hostname === 'chromewebstore.google.com') {
       ours = makeButton(true);
       ours.dataset.floating = '1';
       document.documentElement.appendChild(ours);
+      // In die oberste Ebene legen: Der Store verschiebt sonst „fixed“-Elemente (transform am Seitenrand) ans Seitenende
+      try { ours.popover = 'manual'; ours.showPopover(); } catch (e) {}
     }
     paint();
   }
