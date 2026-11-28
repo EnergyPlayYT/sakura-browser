@@ -125,4 +125,4 @@ Vorbild ist der „Beta Browser“ (https://beta-browser.de/). Jede Etappe wird 
 - [x] Benachrichtigungs-Zentrale: alle Webseiten-Benachrichtigungen an einem Ort, Seiten stummschalten.
 - [x] Ruhemodus: zu festen Zeiten Benachrichtigungen aus, ruhigere Farben, Pausen-Erinnerung.
 - [ ] Gemeinsam schauen: Videos synchron mit Freunden schauen.
-- [ ] AniList: gesehene Folgen automatisch eintragen (braucht Client-ID von Ali).
+- [x] AniList: gesehene Folgen automatisch eintragen (braucht Client-ID von Ali).

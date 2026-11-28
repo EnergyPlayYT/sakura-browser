@@ -299,6 +299,21 @@ if (/^https?:$/.test(location.protocol) && window.top === window) {
   });
 }
 
+// AniList: auf Anime-Seiten melden, wenn eine Folge fast zu Ende geschaut ist (einmal pro Seite)
+if (/^https?:$/.test(location.protocol) && /(^|\.)(crunchyroll\.com|aniworld\.to|hianime\.to|aniwatch\.to|9anime\.\w+|gogoanime\.\w+|animeflv\.net|animationdigitalnetwork\.(fr|de)|wakanim\.tv|anime-loads\.org|animepahe\.\w+|bs\.to|s\.to)$/i.test(location.hostname)) {
+  let sent = '';
+  document.addEventListener('timeupdate', e => {
+    const v = e.target;
+    if (!(v instanceof HTMLVideoElement) || !(v.duration > 600) || v.currentTime / v.duration < 0.85) return;
+    const key = location.href.split('#')[0];
+    if (sent === key) return;
+    sent = key;
+    let title = document.title;
+    try { if (window.top !== window) title = ''; } catch (x) { title = ''; }
+    ipcRenderer.send('anime-watched', title || (document.querySelector('h1') || {}).textContent || '');
+  }, true);
+}
+
 // Chrome Web Store: „Zu Chrome hinzufügen“ wird zu „Zu Sakura hinzufügen“
 if (location.hostname === 'chromewebstore.google.com') {
   const ID_RE = /\/detail\/(?:[^/?#]+\/)?([a-p]{32})(?:[/?#]|$)/;

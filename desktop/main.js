@@ -50,6 +50,8 @@ const { Watcher } = require('./lib/watch');
 const { TimeTravel } = require('./lib/timetravel');
 const Quiet = require('./lib/quiet');
 const PartyLib = require('./lib/party');
+const AniListLib = require('./lib/anilist');
+let anilist = null;
 const { Emotes } = require('./lib/emotes');
 const { Steam } = require('./lib/steam');
 let autoUpdater = null;
@@ -3041,6 +3043,27 @@ const uiCommands = {
     return true;
   },
   gardenTidy: w => gardenTidy(w),
+  // AniList
+  anilistInfo: () => anilist.info(),
+  anilistLogout: () => { anilist.logout(); return anilist.info(); },
+  anilistConnect: w => new Promise(resolve => {
+    // AniLists eigene Anmeldeseite; Sakura liest nur das Token aus der Weiterleitung
+    const win = new BrowserWindow({ width: 520, height: 720, parent: w.win, modal: false, title: 'Mit AniList verbinden', autoHideMenuBar: true,
+      webPreferences: { sandbox: true, contextIsolation: true } });
+    let done = false;
+    const check = async url => {
+      const t = AniListLib.tokenFromUrl(url);
+      if (!t || done) return;
+      done = true;
+      try { resolve(await anilist.connect(t)); } catch (e) { resolve({ error: e.message }); }
+      if (!win.isDestroyed()) win.close();
+    };
+    win.webContents.on('will-redirect', (e, url) => check(url));
+    win.webContents.on('did-navigate', (e, url) => check(url));
+    win.webContents.on('did-navigate-in-page', (e, url) => check(url));
+    win.on('closed', () => { if (!done) resolve({ error: 'Anmeldung abgebrochen.' }); });
+    win.loadURL(AniListLib.AUTH_URL).catch(() => {});
+  }),
   // Gemeinsam schauen
   partyInfo: () => partyInfo(),
   partyCreate: w => {
@@ -3486,7 +3509,7 @@ const SETTINGS_COMMANDS = new Set([
   'prefs', 'setPrefs', 'relaunch', 'clearHistory', 'openDataFolder', 'devices', 'copyText', 'openPanel', 'updateInfo',
   'syncInfo', 'syncLogin', 'syncLogout', 'syncUnlock', 'syncChangePassword', 'syncNow', 'syncCreateCode', 'syncConnectCode', 'syncRenewCode', 'syncDeleteCode', 'syncQr',
   'importSources', 'importRun', 'importHtml', 'containers', 'clearContainer', 'itadKey', 'setItadKey',
-  'pinStatus', 'pinSet', 'pinRemove', 'remoteStatus', 'remoteSet', 'updateCheck', 'updateInstall', 'focusGet', 'focusSet', 'focusStart', 'focusStop', 'welcomeOpen', 'webApps', 'webAppOpen', 'webAppRemove', 'discordGet', 'discordSet', 'permList', 'permRemove', 'ttInfo', 'ttSet', 'ttClear', 'quietGet', 'quietSet'
+  'pinStatus', 'pinSet', 'pinRemove', 'remoteStatus', 'remoteSet', 'updateCheck', 'updateInstall', 'focusGet', 'focusSet', 'focusStart', 'focusStop', 'welcomeOpen', 'webApps', 'webAppOpen', 'webAppRemove', 'discordGet', 'discordSet', 'permList', 'permRemove', 'ttInfo', 'ttSet', 'ttClear', 'quietGet', 'quietSet', 'anilistInfo', 'anilistConnect', 'anilistLogout'
 ]);
 
 // PIN-Sperre: diese Befehle liefern nur { locked: true }, solange gesperrt ist
@@ -3762,6 +3785,35 @@ app.whenReady().then(async () => {
     return show;
   });
   setInterval(pauseTick, 60e3);
+  // AniList: eine Anime-Folge wurde (fast) zu Ende geschaut (preload-page.js)
+  anilist = new AniListLib.AniList({ store, fetch: (u, o) => net.fetch(u, o), safe: safeStorage });
+  // Rückfall für Seiten mit eingebettetem Fremd-Player: 18 Minuten Ton auf einer Anime-Seite = Folge gesehen
+  setInterval(() => {
+    if (!anilist.connected) return;
+    for (const w of windows) {
+      if (w.isPrivate) continue;
+      for (const t of w.tabs) {
+        const url = w.displayUrl(t.url).split('#')[0];
+        let host = ''; try { host = new URL(url).hostname; } catch {}
+        if (!AniListLib.SITES.test(host)) continue;
+        if (t.animeUrl !== url) { t.animeUrl = url; t.animeSec = 0; t.animeDone = false; }
+        if (t.audible && !t.animeDone) t.animeSec += 30;
+        if (t.animeSec >= 18 * 60 && !t.animeDone) {
+          t.animeDone = true;
+          anilist.watched(String(t.title || ''), host).then(r => { if (r && r.text && !r.skipped) w.ui.webContents.send('toast', r.text); }).catch(() => {});
+        }
+      }
+    }
+  }, 30000);
+  ipcMain.on('anime-watched', async (e, title) => {
+    const w = [...windows].find(x => x.tabs.some(t => t.view.webContents === e.sender));
+    if (!w || w.isPrivate || !anilist.connected) return;
+    let host = ''; try { host = new URL(e.senderFrame ? e.senderFrame.url : '').hostname; } catch {}
+    const tab = w.tabs.find(t => t.view.webContents === e.sender);
+    if (tab) { if (tab.animeDone && tab.animeUrl === e.sender.getURL().split('#')[0]) return; tab.animeUrl = e.sender.getURL().split('#')[0]; tab.animeDone = true; }
+    try { const r = await anilist.watched(String(title || '').slice(0, 300), host); if (r && r.text && !r.skipped) w.ui.webContents.send('toast', r.text); }
+    catch (err) { w.ui.webContents.send('toast', err.message); }
+  });
   // Gemeinsam schauen: Ereignisse des Videos im Raum-Tab verschicken, alle 15 Sekunden den Stand abgleichen
   ipcMain.on('party-event', (e, st) => {
     if (!party || e.sender !== partyTabWc() || !st || typeof st.time !== 'number') return;

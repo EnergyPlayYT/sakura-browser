@@ -151,6 +151,7 @@ async function renderSettings() {
   <section class="set" id="focus-sec"><h3>Fokus-Modus</h3></section>
   <section class="set" id="apps-sec"><h3>Web-Apps</h3></section>
   <section class="set" id="discord-sec"><h3>Discord-Anzeige</h3></section>
+  <section class="set" id="anilist-sec"><h3>AniList</h3></section>
   <section class="set">
     <h3>Popups</h3>
     <label class="switch"><input type="checkbox" id="pp-on"${p.popupBlock !== false ? ' checked' : ''}><span>Werbefenster und Klickfallen blockieren</span></label>
@@ -259,6 +260,7 @@ async function renderSettings() {
   bindFocus();
   bindApps();
   bindDiscord();
+  bindAniList();
   $('#st-mode').onchange = e => api.call('setPrefs', { streamerMode: e.target.value });
   $('#w-hours').onchange = e => api.call('setPrefs', { watchHours: Number(e.target.value) });
   $('#pw-on').onchange = e => {
@@ -375,6 +377,22 @@ async function bindDiscord() {
     <p>${c.available ? 'Läuft nur, wenn die Discord-App auf diesem PC geöffnet ist. Private Fenster werden nie angezeigt.' : 'Diese Funktion ist noch nicht eingerichtet.'}</p>`;
   $('#dc-on').onchange = async e => { await api.call('discordSet', { on: e.target.checked }); bindDiscord(); };
   $('#dc-site').onchange = e => api.call('discordSet', { showSite: e.target.checked });
+}
+
+// AniList: gesehene Anime-Folgen automatisch eintragen
+async function bindAniList(note = '') {
+  const sec = $('#anilist-sec');
+  if (!sec) return;
+  const a = await api.call('anilistInfo');
+  sec.innerHTML = `<h3>AniList</h3>
+    <p>Schaust du eine Anime-Folge zu Ende (Crunchyroll, AniWorld, HiAnime, ADN u. a.), trägt Sakura sie in deiner AniList-Liste als gesehen ein – nie rückwärts.</p>
+    ${a.connected ? `<div class="status ok"><i></i><span>Verbunden als ${esc(a.name)}</span></div>
+      ${a.log.length ? `<p class="hint" style="margin-left:0">${a.log.slice(0, 5).map(l => esc(l.text)).join('<br>')}</p>` : ''}
+      <div class="row"><button class="btn" id="al-out">Trennen</button></div>`
+    : `<div class="row"><button class="btn primary" id="al-in">Mit AniList verbinden</button></div>`}
+    ${note ? `<p class="msg-error">${esc(note)}</p>` : ''}`;
+  if ($('#al-in')) $('#al-in').onclick = async () => { $('#al-in').disabled = true; const r = await api.call('anilistConnect'); bindAniList(r && r.error ? r.error : ''); };
+  if ($('#al-out')) $('#al-out').onclick = async () => { await api.call('anilistLogout'); bindAniList(); };
 }
 
 // Web-Apps: Seiten, die als eigenes Fenster mit Startmenü-Verknüpfung installiert sind
@@ -664,7 +682,7 @@ const CATS = [
   ['passwords', 'Passwörter', ['Passwörter']],
   ['tabs', 'Tabs und Surfen', ['Konto-Tabs', 'Seitenüberwachung', 'Fokus-Modus', 'Web-Apps']],
   ['video', 'Videos und YouTube', ['YouTube', 'Videos und Serien']],
-  ['twitch', 'Twitch und Steam', ['Twitch', 'Multistream', 'Steam', 'Discord-Anzeige']],
+  ['twitch', 'Twitch und Steam', ['Twitch', 'Multistream', 'Steam', 'Discord-Anzeige', 'AniList']],
   ['perf', 'Leistung und Gaming', ['Leistung']],
   ['import', 'Daten importieren', ['Daten importieren']],
   ['about', 'Über Sakura', ['Über Sakura']]
