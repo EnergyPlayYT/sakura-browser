@@ -110,6 +110,6 @@ Vorbild ist der „Beta Browser“ (https://beta-browser.de/). Jede Etappe wird 
 - [x] Spiele-Overlay: durchsichtiges Fenster über Spielen, per Taste ein- und ausblenden, Klicks gehen durch.
 - [ ] Gemeinsam schauen: Videos mit Freunden synchron schauen, verbunden über einen Code.
 - [ ] Anime-Liste: gesehene Folgen automatisch bei AniList eintragen.
-- [ ] Preiswecker: Preise in Shops beobachten, Meldung bei Preissenkung, Preisverlauf.
-- [ ] Wieder verfügbar: Meldung, wenn ein ausverkauftes Produkt wieder lieferbar ist.
+- [x] Preiswecker: Preise in Shops beobachten, Meldung bei Preissenkung, Preisverlauf.
+- [x] Wieder verfügbar: Meldung, wenn ein ausverkauftes Produkt wieder lieferbar ist.
 - [ ] Zeitreise: auf Wunsch frühere Stände besuchter Seiten ansehen.

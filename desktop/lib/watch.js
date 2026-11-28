@@ -4,7 +4,7 @@ const { EventEmitter } = require('events');
 const M = require('./model');
 
 const MAX_WATCHES = 100;
-const HISTORY = 30;
+const HISTORY = 120; // Messpunkte für den Preisverlauf
 
 const fmtPrice = (p, cur) => p == null ? '' : p.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + (cur ? ' ' + cur : '');
 
@@ -28,7 +28,28 @@ class Watcher extends EventEmitter {
     if (!Array.isArray(store.data.watches)) store.data.watches = [];
   }
   get all() { return this.store.data.watches; }
-  list() { return this.all.map(w => ({ ...w, history: undefined, priceText: fmtPrice(w.price, w.currency) })); }
+  list() {
+    return this.all.map(w => {
+      const prices = (w.history || []).map(h => h.price).filter(p => p != null);
+      const low = prices.length ? Math.min(...prices) : null, high = prices.length ? Math.max(...prices) : null;
+      return { ...w, history: (w.history || []).map(h => ({ at: h.at, price: h.price, available: h.available })), priceText: fmtPrice(w.price, w.currency),
+        low, lowText: fmtPrice(low, w.currency), high, targetText: fmtPrice(w.target, w.currency) };
+    });
+  }
+  /** Wunschpreis: nur melden, wenn der Preis darauf oder darunter fällt (null = bei jeder Senkung) */
+  setTarget(id, price) {
+    const w = this.all.find(x => x.id === id);
+    if (!w) return;
+    const p = Number(String(price == null ? '' : price).replace(',', '.'));
+    w.target = p > 0 ? Math.round(p * 100) / 100 : null;
+    this.store.save();
+  }
+  /** Soll diese Änderung als Nachricht kommen? Preissenkung (bis zum Wunschpreis) und „wieder verfügbar“ */
+  shouldNotify(w, change) {
+    if (change.kind === 'back') return true;
+    if (change.kind !== 'down') return false;
+    return w.target == null || (w.price != null && w.price <= w.target);
+  }
 
   /** Neue Überwachung aus einem bereits ausgelesenen Ergebnis */
   add(url, r) {
@@ -51,14 +72,17 @@ class Watcher extends EventEmitter {
     w.lastCheck = Date.now();
     if (!r || (r.price == null && r.available == null)) { w.error = 'Preis nicht mehr gefunden'; this.store.save(); return null; }
     w.error = '';
-    const change = compare(w, r);
+    let change = compare(w, r);
     if (r.price != null) w.price = r.price;
     if (r.currency) w.currency = r.currency;
     if (r.available != null) w.available = r.available;
     if (r.title && (!w.title || w.title === w.url)) w.title = r.title;
+    // Verlauf: bei jeder Änderung und sonst höchstens ein Punkt pro Tag
+    const lastPt = (w.history || [])[w.history.length - 1];
+    if (change || !lastPt || Date.now() - lastPt.at > 20 * 3600e3) w.history = [...(w.history || []), { at: Date.now(), price: w.price, available: w.available }].slice(-HISTORY);
     if (change) {
+      if (change.kind === 'down' && w.target != null && w.price <= w.target) change = { ...change, text: 'Wunschpreis erreicht: ' + fmtPrice(w.price, w.currency) };
       w.lastChange = Date.now(); w.last = change;
-      w.history = [...(w.history || []), { at: Date.now(), price: w.price, available: w.available }].slice(-HISTORY);
       this.emit('change', w, change);
     }
     this.store.save();

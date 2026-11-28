@@ -748,7 +748,7 @@ class SakuraWindow {
       w.sendState();
     });
     wc.on('did-start-loading', () => { tab.loading = true; upd(); });
-    wc.on('did-stop-loading', () => { tab.loading = false; upd(); checkReadable(tab); offerTranslate(tab); if (!tab.w.isPrivate) hlPaint(tab); });
+    wc.on('did-stop-loading', () => { tab.loading = false; upd(); checkReadable(tab); checkProduct(tab); offerTranslate(tab); if (!tab.w.isPrivate) hlPaint(tab); });
     // Google-Anmeldung: auch für Skripte der Seite als Firefox erscheinen (siehe LOGIN_UA)
     wc.on('did-start-navigation', d => {
       if (!d.isMainFrame) return;
@@ -760,7 +760,7 @@ class SakuraWindow {
     });
     wc.on('did-navigate', (e, u) => {
       if (tab.sleeping) return;
-      tab.url = u; tab.favicon = null; tab.reader = false; tab.readable = false; tab.audioOnly = false; tab.clipArmed = false;
+      tab.url = u; tab.favicon = null; tab.reader = false; tab.readable = false; tab.product = false; tab.audioOnly = false; tab.clipArmed = false;
       applySiteLook(tab);
       if (tab.translateOffer) { tab.translateOffer = null; tab.w.layout(); }
       if (!tab.w.isPrivate && !u.startsWith('sakura:')) store.visit(u, wc.getTitle());
@@ -1088,6 +1088,7 @@ class SakuraWindow {
       animations: store.prefs().animations !== false && !batterySaving(),
       saver: batterySaving(),
       readable: !!(a && (a.readable || a.reader)), reader: !!(a && a.reader),
+      product: !!(a && a.product), watched: !!(a && /^https?:/i.test(realUrl) && watcher && watcher.all.some(x => x.url === realUrl)),
       liveOn: (() => { const c = channelFromUrl(realUrl); return !!(c && liveWatch && liveWatch.has(c.key)); })(),
       note: !this.isPrivate && !!noteFor(realUrl),
       translate: a && a.translateOffer ? { lang: a.translateOffer.lang, name: LANGS[a.translateOffer.lang], target: translateTo(), langs: LANGS } : null,
@@ -1288,7 +1289,7 @@ class SakuraWindow {
         { type: 'separator' },
         { label: 'Seite übersetzen', click: () => translatePage(this) },
         ...(this.isPrivate ? [] : [sendToDeviceMenu(this.displayUrl(tab.url), tab.title)]),
-        { label: 'Seite überwachen (Preis, Verfügbarkeit)', click: () => uiCommands.watchPage(this) },
+        { label: 'Preis beobachten (Preiswecker)', click: () => uiCommands.watchPage(this) },
         { label: 'Als PDF speichern …', click: () => savePdf(this) },
         { label: 'Bildschirmfoto speichern …', click: () => screenshot(this) },
         { label: 'Ganze Seite als Bild …', click: () => screenshot(this, true) },
@@ -1568,6 +1569,21 @@ function readerFile(key) {
     } else readerSrc[key] = fs.readFileSync(path.join(__dirname, 'assets', key), 'utf8');
   } catch { readerSrc[key] = ''; }
   return readerSrc[key];
+}
+// Produktseite? (für den Preis-Knopf in der Adressleiste) – nur ein kurzer Blick auf strukturierte Daten
+const PRODUCT_JS = `(function () {
+  for (const s of document.querySelectorAll('script[type="application/ld+json"]')) if (/"@type"\\s*:\\s*(\\[[^\\]]*)?"Product"/.test(s.textContent)) return true;
+  const m = document.querySelector('meta[property="og:type"]');
+  if (m && /product/i.test(m.content || '')) return true;
+  return !!document.querySelector('meta[property="product:price:amount"], [itemprop="price"], #corePrice_feature_div, #priceblock_ourprice, .game_purchase_price');
+})()`;
+async function checkProduct(tab) {
+  const wc = tab.view.webContents;
+  if (wc.isDestroyed() || tab.w.isPrivate || !/^https?:/i.test(wc.getURL())) return;
+  try {
+    const ok = !!(await wc.executeJavaScript(PRODUCT_JS, true));
+    if (ok !== !!tab.product) { tab.product = ok; tab.w.sendState(); }
+  } catch {}
 }
 async function checkReadable(tab) {
   const wc = tab.view.webContents;
@@ -3074,11 +3090,18 @@ const uiCommands = {
   // Seitenüberwachung
   watchPage: async w => {
     const r = await watchActive(w);
-    dialog.showMessageBox(w.win, { type: r.error ? 'info' : 'none', title: 'Seite überwachen', message: r.error || 'Seite wird überwacht', detail: r.message || '', buttons: ['OK'] });
+    dialog.showMessageBox(w.win, { type: r.error ? 'info' : 'none', title: 'Preiswecker', message: r.error || 'Preis wird beobachtet', detail: r.message || '', buttons: ['OK'] });
     return r;
   },
   watches: () => watcher.list(),
-  watchRemove: (w, id) => { watcher.remove(String(id)); return watcher.list(); },
+  watchRemove: (w, id) => { watcher.remove(String(id)); broadcastState(); return watcher.list(); },
+  watchTarget: (w, { id, price } = {}) => { watcher.setTarget(String(id), price); return watcher.list(); },
+  // Preis-Knopf in der Adressleiste: beobachten oder (schon beobachtet) Preiswecker öffnen
+  priceBtn: async w => {
+    const t = w.active, url = t && w.displayUrl(t.url);
+    if (url && watcher.all.some(x => x.url === url)) { w.ui.webContents.send('open-panel', 'watches'); return { open: true }; }
+    const r = await watchActive(w); broadcastState(); return r;
+  },
   watchCheckNow: async () => { await watcher.checkDue(0, true); return watcher.list(); },
   // Konto-Tabs
   containers: () => [...Array(CONTAINERS)].map((_, k) => ({ n: k + 1, name: containerName(k + 1), color: CONTAINER_COLORS[k] })),
@@ -3546,7 +3569,7 @@ app.whenReady().then(async () => {
   setTimeout(() => liveWatch.check().catch(() => {}), 20000);
   setInterval(() => liveWatch.check().catch(() => {}), 3 * 60000);
   watcher = new Watcher({ store, extract: extractPage });
-  watcher.on('change', (w, change) => { watchNotify(w, change); broadcast('watches-changed'); });
+  watcher.on('change', (w, change) => { if (watcher.shouldNotify(w, change)) watchNotify(w, change); broadcast('watches-changed'); });
   // Alle 10 Minuten nachsehen, welche Seiten wieder dran sind
   const watchTick = () => watcher.checkDue(Number(store.prefs().watchHours) || 3).then(n => { if (n) broadcast('watches-changed'); }).catch(() => {});
   setTimeout(watchTick, 60000);

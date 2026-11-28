@@ -99,6 +99,9 @@ function render() {
     }
   }
   $('#dark-btn').hidden = !/^https?:/.test(S.url || '');
+  $('#price-btn').hidden = !(S.product || S.watched) || S.private;
+  $('#price-btn').classList.toggle('on', !!S.watched);
+  $('#price-btn').title = S.watched ? 'Preis wird beobachtet – Preiswecker öffnen' : 'Preis beobachten – Sakura meldet sich, wenn er sinkt oder das Produkt wieder da ist';
   $('#dark-btn').classList.toggle('on', !!S.darkSite);
   $('#dark-btn').title = S.darkSite ? 'Dunkelmodus für diese Seite ausschalten' : 'Diese Seite dunkel anzeigen';
   $('#ki-btn').classList.toggle('on', !!S.kiOpen);
@@ -649,7 +652,7 @@ $('#find-prev').onclick = () => doFind(true, false);
 $('#find-close').onclick = () => api.call('closeFind');
 
 // ------------------------------------------------------------ Seitenleiste
-const TITLES = { highlights: 'Markierungen', tempmail: 'Wegwerf-E-Mail', archive: 'Tab-Archiv', screentime: 'Bildschirmzeit', live: 'Live-Kanäle', notes: 'Notizen', sessions: 'Sitzungen', readlist: 'Leseliste', watches: 'Überwachte Seiten', passwords: 'Passwörter', performance: 'Leistung', about: 'Über Sakura', bookmarks: 'Lesezeichen', history: 'Verlauf', settings: 'Einstellungen', downloads: 'Downloads', extensions: 'Erweiterungen', scripts: 'Eigene Skripte' };
+const TITLES = { highlights: 'Markierungen', tempmail: 'Wegwerf-E-Mail', archive: 'Tab-Archiv', screentime: 'Bildschirmzeit', live: 'Live-Kanäle', notes: 'Notizen', sessions: 'Sitzungen', readlist: 'Leseliste', watches: 'Preiswecker', passwords: 'Passwörter', performance: 'Leistung', about: 'Über Sakura', bookmarks: 'Lesezeichen', history: 'Verlauf', settings: 'Einstellungen', downloads: 'Downloads', extensions: 'Erweiterungen', scripts: 'Eigene Skripte' };
 const RENDER = () => ({ highlights: renderHighlights, tempmail: renderTempMail, archive: renderArchive, screentime: renderScreenTime, live: renderLive, notes: renderNotes, sessions: renderSessions, readlist: renderReadlist, watches: renderWatches, passwords: renderPasswords, performance: renderPerformance, about: renderAbout, bookmarks: renderBookmarks, history: renderHistory, downloads: renderDownloads, extensions: renderExtensions, scripts: renderScripts });
 function openPanel(kind) {
   if (kind === 'settings') { closeOverlay(); api.call('openSettings'); return; }
@@ -1170,23 +1173,40 @@ function showToast(text) {
 }
 api.on('toast', showToast);
 
-// ------------------------------------------------------------ Überwachte Seiten
+// ------------------------------------------------------------ Preiswecker
 const WATCH_LABEL = { down: 'Preis gesunken', up: 'Preis gestiegen', back: 'Wieder verfügbar', gone: 'Nicht mehr verfügbar' };
+// Preisverlauf als kleine Kurve (Farben aus dem Design)
+function sparkline(hist) {
+  const pts = (hist || []).filter(h => h.price != null);
+  if (pts.length < 2) return '';
+  const W = 220, H = 40, min = Math.min(...pts.map(p => p.price)), max = Math.max(...pts.map(p => p.price)), t0 = pts[0].at, t1 = pts[pts.length - 1].at || t0 + 1;
+  const x = at => ((at - t0) / Math.max(1, t1 - t0)) * (W - 4) + 2, y = p => max === min ? H / 2 : H - 3 - ((p - min) / (max - min)) * (H - 6);
+  let d = '';
+  pts.forEach((p, i) => { d += (i ? ` L${x(p.at).toFixed(1)} ${y(pts[i - 1].price).toFixed(1)}` : `M${x(p.at).toFixed(1)}`) + ` ${i ? 'L' + x(p.at).toFixed(1) + ' ' : ''}${y(p.price).toFixed(1)}`; });
+  const last = pts[pts.length - 1];
+  return `<svg class="w-spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path d="${d}"/><circle cx="${x(last.at).toFixed(1)}" cy="${y(last.price).toFixed(1)}" r="2.6"/></svg>`;
+}
 async function renderWatches() {
   const body = $('#panel-body');
   const list = (await api.call('watches')) || [];
   if (panelKind !== 'watches') return;
-  body.innerHTML = `<div class="row pw-actions"><button class="btn" id="w-now"${list.length ? '' : ' disabled'}>Jetzt alle prüfen</button></div>` +
+  body.innerHTML = `<p class="p-note">Auf Produktseiten erscheint in der Adressleiste ein Preisschild. Ein Klick – und Sakura meldet sich, wenn der Preis sinkt oder ein ausverkauftes Produkt wieder lieferbar ist.</p>
+    <div class="row pw-actions"><button class="btn" id="w-now"${list.length ? '' : ' disabled'}>Jetzt alle prüfen</button></div>` +
     (list.length ? list.map(w => `<div class="p-item watch" data-id="${esc(w.id)}">
       <span class="fav">${iconImg(w.url, w.title)}</span>
       <div class="txt" data-url="${esc(w.url)}" title="${esc(w.url)}"><div>${esc(w.title)}</div>
-        <small>${esc(w.priceText || (w.available === false ? 'Nicht verfügbar' : w.available ? 'Verfügbar' : ''))}${w.available === false && w.priceText ? ' · nicht verfügbar' : ''} · geprüft ${esc(timeAgo(w.lastCheck))}${w.error ? ' · ' + esc(w.error) : ''}</small>
-        ${w.last ? `<small class="w-last ${esc(w.last.kind)}">${esc(w.last.text)} · ${esc(timeAgo(w.lastChange))}</small>` : ''}</div>
-      <button class="icon small" data-act="del" title="Nicht mehr überwachen"><svg><use href="#i-trash"/></svg></button></div>`).join('')
-    : `<p class="p-empty">Noch nichts überwacht. Öffne eine Produktseite und wähle im Menü „Seite überwachen“ – Sakura meldet sich, wenn der Preis sinkt oder das Produkt wieder verfügbar ist.</p>`);
+        <small><b class="w-price">${esc(w.priceText || '')}</b>${w.available === false ? ' <span class="w-out">ausverkauft – Sakura meldet sich, sobald es wieder da ist</span>' : w.available ? ' · lieferbar' : ''}${w.low != null && w.lowText !== w.priceText ? ' · Tiefstpreis ' + esc(w.lowText) : ''} · geprüft ${esc(timeAgo(w.lastCheck))}${w.error ? ' · ' + esc(w.error) : ''}</small>
+        ${w.last ? `<small class="w-last ${esc(w.last.kind)}">${esc(w.last.text)} · ${esc(timeAgo(w.lastChange))}</small>` : ''}
+        ${sparkline(w.history)}</div>
+      <div class="w-side">
+        ${w.price != null || w.target != null ? `<label class="w-target" title="Nur melden, wenn der Preis so tief fällt (leer = bei jeder Senkung)">Wunschpreis<input inputmode="decimal" data-target value="${w.target != null ? esc(String(w.target).replace('.', ',')) : ''}" placeholder="—"></label>` : ''}
+        <button class="icon small" data-act="del" title="Nicht mehr beobachten"><svg><use href="#i-trash"/></svg></button></div></div>`).join('')
+    : `<p class="p-empty">Noch nichts beobachtet. Öffne eine Produktseite (z. B. bei Amazon, Steam oder einem Online-Shop) und klick auf das Preisschild in der Adressleiste.</p>`);
   const now = $('#w-now');
   now.onclick = async () => { now.disabled = true; now.textContent = 'Prüfe …'; await api.call('watchCheckNow'); renderWatches(); };
+  body.querySelectorAll('[data-target]').forEach(inp => inp.onchange = async () => { await api.call('watchTarget', { id: inp.closest('.p-item').dataset.id, price: inp.value.trim() }); renderWatches(); });
   body.onclick = async e => {
+    if (e.target.closest('[data-target], .w-target')) return;
     if (openFromPanel(e)) return;
     const b = e.target.closest('button[data-act="del"]');
     if (b) { await api.call('watchRemove', b.closest('.p-item').dataset.id); renderWatches(); }
@@ -1522,6 +1542,11 @@ $('#note-btn').onclick = openNote;
 $('#tb-go').onclick = () => api.call('translateDo', $('#tb-lang').value);
 $('#tb-never').onclick = () => api.call('translateNever');
 $('#tb-close').onclick = () => api.call('translateClose');
+$('#price-btn').onclick = async () => {
+  const r = await api.call('priceBtn');
+  if (r && r.error) showToast(r.error);
+  else if (r && r.ok) showToast('Preis wird beobachtet – du bekommst eine Nachricht, wenn er sinkt oder das Produkt wieder verfügbar ist.');
+};
 $('#dark-btn').onclick = async () => { const on = await api.call('darkSite'); if (on != null) showToast(on ? 'Diese Seite wird jetzt dunkel angezeigt.' : 'Dunkelmodus für diese Seite aus.'); };
 $('#ki-btn').onclick = () => api.call('kiToggle');
 // Medien-Leiste

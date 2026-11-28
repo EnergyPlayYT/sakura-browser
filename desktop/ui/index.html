@@ -42,6 +42,7 @@
   <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="10" height="11" rx="1.5"/><path d="M15.5 8.5V5.5a1 1 0 0 0-1-1h-8a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h2"/></symbol>
   <symbol id="i-film" viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="2"/><path d="M10.5 9.5v5l4-2.5z"/></symbol>
   <symbol id="i-game" viewBox="0 0 24 24"><path d="M7 9h10a4 4 0 0 1 3.8 5.2l-.6 2a2 2 0 0 1-3.4.7L15 15H9l-1.8 1.9a2 2 0 0 1-3.4-.7l-.6-2A4 4 0 0 1 7 9z"/><path d="M8.5 11v3M7 12.5h3M15.5 12h.01M17 13.5h.01"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 24 24"><path d="M3.5 12.2V4.5a1 1 0 0 1 1-1h7.7l8.3 8.3a1.4 1.4 0 0 1 0 2l-6.2 6.2a1.4 1.4 0 0 1-2 0z"/><circle cx="8" cy="8" r="1.4"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M18.5 14.5A7 7 0 0 1 9.5 5.5a7 7 0 1 0 9 9z"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5.5 7.5h13M10 7.5V5.5h4v2M7.5 7.5l.8 11h7.4l.8-11"/></symbol>
 </svg>
@@ -69,6 +70,7 @@
     <span id="secure" class="lead"><svg><use href="#i-search"/></svg></span>
     <input id="address" spellcheck="false" placeholder="Suchen oder Adresse eingeben">
     <button type="button" id="reader-btn" class="icon small" hidden title="Lesemodus (F9)"><svg><use href="#i-book"/></svg></button>
+    <button type="button" id="price-btn" class="icon small" hidden title="Preis beobachten"><svg><use href="#i-tag"/></svg></button>
     <button type="button" id="dark-btn" class="icon small" hidden title="Diese Seite dunkel anzeigen"><svg><use href="#i-moon"/></svg></button>
     <button type="button" id="note-btn" class="icon small" hidden title="Notiz zu dieser Seite"><svg><use href="#i-edit"/></svg></button>
     <span id="scripts-ind" hidden title="Eigene Skripte laufen auf dieser Seite"><svg><use href="#i-code"/></svg></span>
@@ -163,7 +165,7 @@
     <button data-panel="notes">Notizen</button>
     <button data-panel="highlights">Markierungen</button>
     <button data-panel="passwords">Passwörter</button>
-    <button data-panel="watches">Überwachte Seiten</button>
+    <button data-panel="watches">Preiswecker</button>
   </div>
   <div class="mpage" data-page="page" hidden>
     <button data-back class="mback"><svg><use href="#i-back"/></svg>Diese Seite</button>
@@ -174,7 +176,7 @@
     <button data-cmd="qrOpen">QR-Code der Seite</button>
     <button data-cmd="webAppInstall">Als App installieren</button>
     <button data-cmd="translate">Seite übersetzen</button>
-    <button data-cmd="watchPage">Seite überwachen</button>
+    <button data-cmd="watchPage">Preis dieser Seite beobachten</button>
     <hr>
     <button data-cmd="savePdf">Als PDF speichern …<kbd>Strg+S</kbd></button>
     <button data-cmd="screenshot">Bildschirmfoto speichern …</button>

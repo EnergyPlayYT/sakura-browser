@@ -28,6 +28,16 @@ assert.equal(compare({ price: 10, available: true }, { price: 10, available: tru
   await w.checkDue(0, true);
   assert.deepEqual(events, ['down', 'gone', 'back']);
   assert.equal(w.list()[0].priceText, '49,90 €');
+  // Preisverlauf, Tiefstpreis, Wunschpreis
+  const l = w.list()[0]; assert(l.history.length >= 3 && l.low === 49.9 && l.lowText === '49,90 €');
+  const notes = []; w.on('change', (x, c) => { if (w.shouldNotify(x, c)) notes.push(c.text); });
+  w.setTarget(e.id, '40,00'); assert.equal(w.list()[0].target, 40);
+  next = { price: 45, available: true }; await w.checkDue(0, true); assert.equal(notes.length, 0, 'über Wunschpreis: still');
+  next = { price: 55, available: true }; await w.checkDue(0, true); assert.equal(notes.length, 0, 'teurer: still');
+  next = { price: 39, available: true }; await w.checkDue(0, true); assert.deepEqual(notes, ['Wunschpreis erreicht: 39,00 €']);
+  next = { price: 39, available: false }; await w.checkDue(0, true);
+  next = { price: 39, available: true }; await w.checkDue(0, true); assert.equal(notes[1], 'Wieder verfügbar – 39,00 €', 'wieder verfügbar immer melden');
+  w.setTarget(e.id, ''); assert.equal(w.list()[0].target, null);
   w.extract = async () => { throw new Error('offline'); };
   await w.checkDue(0, true); assert.equal(w.list()[0].error, 'Seite nicht erreichbar');
   w.remove(e.id); assert.equal(w.list().length, 0);

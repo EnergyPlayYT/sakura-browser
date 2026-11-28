@@ -886,3 +886,15 @@ select option:checked { background-color: var(--sakura); color: var(--fukai); }
 body.side #garden { order: -1; width: 100%; height: 34px; margin: 0; border-radius: 11px; justify-content: start; padding: 0 12px; gap: 10px; }
 body.side #garden::after { content: "Verblühte Tabs aufräumen"; font-size: 13px; color: var(--washi); }
 body.side #garden b { position: static; }
+
+/* Preiswecker */
+.p-item.watch { align-items: flex-start; }
+.w-price { color: var(--washi); font-weight: 600; }
+.w-out { color: var(--sakura); }
+.w-spark { display: block; width: 100%; max-width: 220px; height: 40px; margin-top: 6px; }
+.w-spark path { fill: none; stroke: var(--sakura); stroke-width: 1.6; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.w-spark circle { fill: var(--sakura); }
+.w-side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: none; }
+.w-target { display: flex; flex-direction: column; align-items: flex-end; font-size: 11px; color: var(--usuzumi); gap: 2px; }
+.w-target input { width: 74px; height: 26px; padding: 0 8px; border-radius: 8px; border: 0; background: rgba(var(--washi-rgb), .07); color: var(--washi); font: inherit; font-size: 12.5px; text-align: right; }
+#price-btn.on { color: var(--sakura); }
