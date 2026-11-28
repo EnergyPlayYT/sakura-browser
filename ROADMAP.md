@@ -108,7 +108,7 @@ Vorbild ist der „Beta Browser“ (https://beta-browser.de/). Jede Etappe wird 
 - [x] Jahreszeiten-Design: wechselt mit Jahres- und Tageszeit, Blüten, Blätter oder Schnee auf der Startseite.
 - [x] Tab-Garten: lange nicht genutzte Tabs verblühen, mit einem Klick aufräumen.
 - [x] Spiele-Overlay: durchsichtiges Fenster über Spielen, per Taste ein- und ausblenden, Klicks gehen durch.
-- [ ] Gemeinsam schauen: Videos mit Freunden synchron schauen, verbunden über einen Code.
+- [x] Gemeinsam schauen: Videos mit Freunden synchron schauen, verbunden über einen Code.
 - [ ] Anime-Liste: gesehene Folgen automatisch bei AniList eintragen.
 - [x] Preiswecker: Preise in Shops beobachten, Meldung bei Preissenkung, Preisverlauf.
 - [x] Wieder verfügbar: Meldung, wenn ein ausverkauftes Produkt wieder lieferbar ist.

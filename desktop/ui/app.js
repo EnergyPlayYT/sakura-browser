@@ -123,6 +123,8 @@ function render() {
   $('#remote-tag').hidden = !S.remote;
   $('#focus-tag').hidden = !S.focusUntil;
   $('#profile-tag').hidden = !S.profile;
+  $('#party-tag').hidden = !S.party;
+  if (S.party) $('#party-tag').textContent = `Gemeinsam · ${S.party.people} ${S.party.people === 1 ? 'Person' : 'Personen'}`;
   if (S.profile) { $('#profile-tag span').textContent = S.profile.name; $('#profile-tag').style.setProperty('--pc', `var(--g-${S.profile.color})`); }
   $('#saver-tag').hidden = !S.saver;
   paintFocusTag();
@@ -654,8 +656,8 @@ $('#find-prev').onclick = () => doFind(true, false);
 $('#find-close').onclick = () => api.call('closeFind');
 
 // ------------------------------------------------------------ Seitenleiste
-const TITLES = { profiles: 'Profile', notifications: 'Benachrichtigungen', timetravel: 'Zeitreise', highlights: 'Markierungen', tempmail: 'Wegwerf-E-Mail', archive: 'Tab-Archiv', screentime: 'Bildschirmzeit', live: 'Live-Kanäle', notes: 'Notizen', sessions: 'Sitzungen', readlist: 'Leseliste', watches: 'Preiswecker', passwords: 'Passwörter', performance: 'Leistung', about: 'Über Sakura', bookmarks: 'Lesezeichen', history: 'Verlauf', settings: 'Einstellungen', downloads: 'Downloads', extensions: 'Erweiterungen', scripts: 'Eigene Skripte' };
-const RENDER = () => ({ profiles: renderProfiles, notifications: renderNotifications, timetravel: renderTimeTravel, highlights: renderHighlights, tempmail: renderTempMail, archive: renderArchive, screentime: renderScreenTime, live: renderLive, notes: renderNotes, sessions: renderSessions, readlist: renderReadlist, watches: renderWatches, passwords: renderPasswords, performance: renderPerformance, about: renderAbout, bookmarks: renderBookmarks, history: renderHistory, downloads: renderDownloads, extensions: renderExtensions, scripts: renderScripts });
+const TITLES = { party: 'Gemeinsam schauen', profiles: 'Profile', notifications: 'Benachrichtigungen', timetravel: 'Zeitreise', highlights: 'Markierungen', tempmail: 'Wegwerf-E-Mail', archive: 'Tab-Archiv', screentime: 'Bildschirmzeit', live: 'Live-Kanäle', notes: 'Notizen', sessions: 'Sitzungen', readlist: 'Leseliste', watches: 'Preiswecker', passwords: 'Passwörter', performance: 'Leistung', about: 'Über Sakura', bookmarks: 'Lesezeichen', history: 'Verlauf', settings: 'Einstellungen', downloads: 'Downloads', extensions: 'Erweiterungen', scripts: 'Eigene Skripte' };
+const RENDER = () => ({ party: renderParty, profiles: renderProfiles, notifications: renderNotifications, timetravel: renderTimeTravel, highlights: renderHighlights, tempmail: renderTempMail, archive: renderArchive, screentime: renderScreenTime, live: renderLive, notes: renderNotes, sessions: renderSessions, readlist: renderReadlist, watches: renderWatches, passwords: renderPasswords, performance: renderPerformance, about: renderAbout, bookmarks: renderBookmarks, history: renderHistory, downloads: renderDownloads, extensions: renderExtensions, scripts: renderScripts });
 function openPanel(kind) {
   if (kind === 'settings') { closeOverlay(); api.call('openSettings'); return; }
   // Zweiter Klick auf denselben Knopf (z. B. Controller-Symbol) schließt die Seitenleiste wieder
@@ -1213,6 +1215,30 @@ api.on('toast', showToast);
 
 // ------------------------------------------------------------ Preiswecker
 const WATCH_LABEL = { down: 'Preis gesunken', up: 'Preis gestiegen', back: 'Wieder verfügbar', gone: 'Nicht mehr verfügbar' };
+// ------------------------------------------------------------ Gemeinsam schauen
+$('#party-tag').onclick = () => openPanel('party');
+async function renderParty(note = '') {
+  const body = $('#panel-body');
+  const p = await api.call('partyInfo');
+  if (panelKind !== 'party') return;
+  if (!p) {
+    body.innerHTML = `<p class="p-note">Schaut ein Video gleichzeitig mit Freunden – Abspielen, Pause und Spulen gelten für alle. Jeder schaut in seinem eigenen Sakura, verbunden über einen Raum-Code. Funktioniert mit YouTube, Twitch-VODs und den meisten Videoseiten.</p>
+      <div class="row pw-actions"><button class="btn primary" id="pt-new">Raum für dieses Video erstellen</button></div>
+      <div class="p-day">Oder einem Raum beitreten</div>
+      <form id="pt-join" class="prof-new"><input id="prof-name" class="pt-code" maxlength="9" placeholder="Raum-Code, z. B. K7QM-4ZX9" autocomplete="off" spellcheck="false"><button class="btn">Beitreten</button></form>
+      ${note ? `<p class="msg-error" style="margin:8px">${esc(note)}</p>` : ''}
+      <p class="p-note">Die Nachrichten laufen verschlüsselt über den freien Dienst ntfy.sh; er sieht weder Video noch Code.</p>`;
+    $('#pt-new').onclick = async () => { const r = await api.call('partyCreate'); renderParty(r && r.error ? r.error : ''); };
+    $('#pt-join').onsubmit = async e => { e.preventDefault(); const r = await api.call('partyJoin', $('#pt-join input').value); renderParty(r && r.error ? r.error : ''); };
+    return;
+  }
+  body.innerHTML = `<div class="tm-addr"><small>Raum-Code – schick ihn deinen Freunden</small><b style="font-size:26px;letter-spacing:.08em">${esc(p.code)}</b>
+      <div class="row"><button class="btn primary" id="pt-copy">Kopieren</button><button class="btn" id="pt-leave">Raum verlassen</button></div></div>
+    <p class="p-note">${p.people} ${p.people === 1 ? 'Person' : 'Personen'} im Raum${p.status ? ' · ' + esc(p.status) : ''}. Wer beitritt, bekommt automatisch dieses Video. Abspielen, Pause und Spulen gelten für alle.</p>`;
+  $('#pt-copy').onclick = async () => { await api.call('partyCopy'); $('#pt-copy').textContent = 'Kopiert'; };
+  $('#pt-leave').onclick = async () => { await api.call('partyLeave'); renderParty(); };
+}
+
 // ------------------------------------------------------------ Profile (mehrere Nutzer, je ein eigenes Sakura-Fenster)
 const PROFILE_COLORS = ['sakura', 'sora', 'matcha', 'yamabuki', 'fuji', 'momiji', 'sumi'];
 $('#profile-tag').onclick = () => openPanel('profiles');

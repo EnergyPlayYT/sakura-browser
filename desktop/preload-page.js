@@ -263,6 +263,42 @@ if (/^https?:$/.test(location.protocol) && window.top === window) {
   } catch (e) { /* ältere Electron-Version: Benachrichtigungen laufen wie bisher */ }
 }
 
+// Gemeinsam schauen: das Video dieses Tabs mit anderen synchron halten (nur wenn Sakura den Raum startet)
+if (/^https?:$/.test(location.protocol) && window.top === window) {
+  let vid = null, on = false, quietUntil = 0, timer = null;
+  const EVENTS = ['play', 'pause', 'seeked', 'ratechange'];
+  const pick = () => {
+    const score = v => (v.paused ? 0 : 1e9) + v.clientWidth * v.clientHeight;
+    return [...document.querySelectorAll('video')].filter(v => v.readyState > 0 || v.currentSrc).sort((a, b) => score(b) - score(a))[0] || null;
+  };
+  const state = () => vid ? { playing: !vid.paused, time: vid.currentTime, rate: vid.playbackRate } : null;
+  const report = why => { if (!on || Date.now() < quietUntil) return; const st = state(); if (st) ipcRenderer.send('party-event', { ...st, why }); };
+  const handlers = Object.fromEntries(EVENTS.map(e => [e, () => report(e)]));
+  const attach = () => {
+    const v = pick();
+    if (v === vid) return;
+    if (vid) EVENTS.forEach(e => vid.removeEventListener(e, handlers[e]));
+    vid = v;
+    if (vid) EVENTS.forEach(e => vid.addEventListener(e, handlers[e]));
+  };
+  ipcRenderer.on('party', (e, cmd, r) => {
+    if (cmd === 'start') { on = true; attach(); clearInterval(timer); timer = setInterval(attach, 2000); }
+    else if (cmd === 'stop') { on = false; clearInterval(timer); }
+    else if (cmd === 'ping') { attach(); const st = state(); if (on && st) ipcRenderer.send('party-event', { ...st, why: 'beat' }); }
+    else if (cmd === 'remote' && on && r && typeof r.time === 'number') {
+      attach();
+      if (!vid) return;
+      // Wo sollte das Video jetzt sein? Nur bei mehr als 1,5 Sekunden Abstand springen
+      const want = r.playing ? r.time + Math.max(0, Date.now() - (r.at || Date.now())) / 1000 * (r.rate || 1) : r.time;
+      quietUntil = Date.now() + 800; // eigene Reaktion nicht wieder verschicken
+      if (r.rate && vid.playbackRate !== r.rate) vid.playbackRate = r.rate;
+      if (Math.abs(vid.currentTime - want) > 1.5) vid.currentTime = want;
+      if (r.playing && vid.paused) vid.play().catch(() => {});
+      if (!r.playing && !vid.paused) vid.pause();
+    }
+  });
+}
+
 // Chrome Web Store: „Zu Chrome hinzufügen“ wird zu „Zu Sakura hinzufügen“
 if (location.hostname === 'chromewebstore.google.com') {
   const ID_RE = /\/detail\/(?:[^/?#]+\/)?([a-p]{32})(?:[/?#]|$)/;

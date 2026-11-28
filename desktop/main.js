@@ -49,6 +49,7 @@ const Passwords = require('./lib/passwords');
 const { Watcher } = require('./lib/watch');
 const { TimeTravel } = require('./lib/timetravel');
 const Quiet = require('./lib/quiet');
+const PartyLib = require('./lib/party');
 const { Emotes } = require('./lib/emotes');
 const { Steam } = require('./lib/steam');
 let autoUpdater = null;
@@ -147,6 +148,50 @@ app.userAgentFallback = app.userAgentFallback
 
 /** Aktuelles Design (Farben) aus den Einstellungen */
 function theme() { return Themes.resolve({ ...store.prefs(), quietNight: quietActive() }); }
+// Gemeinsam schauen (lib/party.js): ein Raum, an den ein Tab gebunden ist
+let party = null; // { room, tab, w, last, status }
+function partyTabWc() { const p = party; return p && p.tab && !p.tab.view.webContents.isDestroyed() ? p.tab.view.webContents : null; }
+function partyInfo() { return party ? { code: party.room.code, people: party.room.people, status: party.status || '', title: party.tab.title || '' } : null; }
+function partyStart(w, tab, code, host = false) {
+  if (party) partyStop();
+  const room = new PartyLib.Party({
+    code, fetch: (u, o) => net.fetch(u, o),
+    onStatus: st => { if (party && party.room === room) { party.status = st; broadcastState(); } },
+    onMessage: m => {
+      if (!party || party.room !== room) return;
+      const wc = partyTabWc();
+      if (!wc) return;
+      if (m.t === 'hello') { wc.send('party', 'ping'); broadcastState(); return; }
+      if (m.t === 'bye') { broadcastState(); return; }
+      if (m.t !== 'state') return;
+      // Anderes Video? Dann dorthin wechseln (nur Webseiten)
+      const here = wc.getURL().split('#')[0], there = String(m.url || '').split('#')[0];
+      if (m.host && !party.host && /^https?:\/\//.test(there) && there !== here) {
+        party.pending = m;
+        wc.loadURL(there).catch(() => {});
+        wc.once('did-finish-load', () => { wc.send('party', 'start'); setTimeout(() => { if (party && party.pending) { wc.send('party', 'remote', party.pending); party.pending = null; } }, 1500); });
+        return;
+      }
+      if (there && there !== here) return; // Mitschauer auf einer anderen Seite: nicht auf dieses Video anwenden
+      wc.send('party', 'remote', m);
+    }
+  });
+  party = { room, tab, w, host, status: 'Verbinde …' };
+  room.listen();
+  tab.view.webContents.send('party', 'start');
+  room.send({ t: 'hello' });
+  broadcastState();
+  return { ok: true, code: room.code };
+}
+function partyStop() {
+  if (!party) return;
+  const wc = partyTabWc();
+  if (wc) wc.send('party', 'stop');
+  party.room.close();
+  party = null;
+  broadcastState();
+}
+
 // Ruhemodus (lib/quiet.js): zu festen Zeiten Benachrichtigungen sammeln, ruhigere Farben, Pausen-Erinnerung
 function quietActive() { return Quiet.active(store && store.data.quiet); }
 let notifyCenter = null, pauseMin = 0;
@@ -1136,6 +1181,7 @@ class SakuraWindow {
       spaces: this.spaces.map(s => ({ id: s.id, name: s.name, color: s.color, count: s.id === this.spaceId ? this.tabs.length : (s.tabs || []).length })),
       mediaBar: mediaBarInfo(this),
       profile: this.isPrivate ? null : profileInfo(),
+      party: party && party.w === this ? { code: party.room.code, people: party.room.people } : null,
       focusUntil: Focus.activeUntil(store.data.focus), canNote: !this.isPrivate && !!noteKey(realUrl),
       streamer: streamerActive() ? { app: streamerApp, manual: (store.prefs().streamerMode || 'auto') === 'on' } : null,
       media: !!(a && (a.hadMedia || a.audible)),
@@ -2995,6 +3041,21 @@ const uiCommands = {
     return true;
   },
   gardenTidy: w => gardenTidy(w),
+  // Gemeinsam schauen
+  partyInfo: () => partyInfo(),
+  partyCreate: w => {
+    const t = w.active;
+    if (!t || w.isPrivate || !/^https?:/.test(w.displayUrl(t.url))) return { error: 'Öffne zuerst die Seite mit dem Video, das ihr gemeinsam schauen wollt.' };
+    return partyStart(w, t, PartyLib.newCode(), true);
+  },
+  partyJoin: (w, code) => {
+    if (w.isPrivate) return { error: 'In privaten Fenstern geht das nicht.' };
+    if (!PartyLib.normCode(code)) return { error: 'Der Raum-Code stimmt nicht. Er hat 8 Zeichen, z. B. K7QM-4ZX9.' };
+    const t = w.active && /^https?:/.test(w.displayUrl(w.active.url)) ? w.active : (w.newTab(NEWTAB), w.active);
+    return partyStart(w, t, code);
+  },
+  partyLeave: () => { partyStop(); return null; },
+  partyCopy: () => { if (party) clipboard.writeText(party.room.code); return !!party; },
   // Profile
   profiles: () => ({ current: PROFILE, list: profiles.list() }),
   profileOpen: (w, id) => { id = String(id || ''); if (id === PROFILE) return false; if (id && !profiles.find(id)) return false; openProfile(id); return true; },
@@ -3701,6 +3762,12 @@ app.whenReady().then(async () => {
     return show;
   });
   setInterval(pauseTick, 60e3);
+  // Gemeinsam schauen: Ereignisse des Videos im Raum-Tab verschicken, alle 15 Sekunden den Stand abgleichen
+  ipcMain.on('party-event', (e, st) => {
+    if (!party || e.sender !== partyTabWc() || !st || typeof st.time !== 'number') return;
+    party.room.send({ t: 'state', host: party.host, why: st.why === 'beat' ? 'beat' : String(st.why || ''), url: e.sender.getURL(), playing: !!st.playing, time: Number(st.time), rate: Number(st.rate) || 1 });
+  });
+  setInterval(() => { const wc = partyTabWc(); if (wc) wc.send('party', 'ping'); else if (party) partyStop(); }, 15000);
   ipcMain.handle('page', async (e, cmd, arg) => {
     const fn = pageCommands[cmd];
     const url = e.senderFrame ? e.senderFrame.url : '';
