@@ -68,6 +68,44 @@ class MainActivity : ComponentActivity() {
         const val NEWTAB = "${ASSETS}newtab.html"
         const val MANAGE = "${ASSETS}manage.html"
         const val PRIVATE_PROFILE = "sakura_privat"
+        /** Auf Webseiten: Anmeldeformular melden, beim Absenden Benutzername + Passwort zum Speichern anbieten */
+        const val PW_PAGE_JS = """(function () {
+  if (window.__sakuraPw || !window.sakuraPw) return; window.__sakuraPw = 1;
+  var send = function (m) { try { sakuraPw.postMessage(JSON.stringify(m)); } catch (e) {} };
+  var asked = false;
+  var userOf = function (p) {
+    var scope = p.form || document;
+    var c = Array.prototype.filter.call(scope.querySelectorAll('input[type=email],input[type=text],input[type=tel],input:not([type])'), function (i) { return i.offsetParent !== null; });
+    var before = c.filter(function (i) { return i.compareDocumentPosition(p) & 4; });
+    return (before[before.length - 1] || c[0] || { value: '' }).value || '';
+  };
+  var scan = function () { if (!asked && document.querySelector('input[type=password]')) { asked = true; send({ t: 'form' }); } };
+  var grab = function () {
+    var p = Array.prototype.find.call(document.querySelectorAll('input[type=password]'), function (x) { return x.value; });
+    if (p) send({ t: 'save', u: userOf(p), p: p.value });
+  };
+  document.addEventListener('submit', grab, true);
+  document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('button,input[type=submit],[role=button]')) setTimeout(grab, 0); }, true);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target && e.target.type === 'password') grab(); }, true);
+  scan();
+  var mo = new MutationObserver(scan); mo.observe(document.documentElement, { childList: true, subtree: true });
+  setTimeout(function () { mo.disconnect(); }, 15000);
+})();"""
+        /** Benutzername und Passwort einfügen (wie Tippen, damit die Seite es mitbekommt) */
+        const val PW_FILL_JS = """function (u, pw) {
+  var vis = function (x) { return x.offsetParent !== null; };
+  var ps = Array.prototype.filter.call(document.querySelectorAll('input[type=password]'), vis);
+  var p = ps[0] || document.querySelector('input[type=password]');
+  if (!p) return;
+  var setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+  var put = function (el, v) { el.focus(); setter.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
+  var scope = p.form || document;
+  var c = Array.prototype.filter.call(scope.querySelectorAll('input[type=email],input[type=text],input[type=tel],input:not([type])'), vis);
+  var before = c.filter(function (i) { return i.compareDocumentPosition(p) & 4; });
+  var user = before[before.length - 1] || c[0];
+  if (user && u) put(user, u);
+  put(p, pw);
+}"""
     }
 
     private lateinit var store: Store
@@ -78,6 +116,15 @@ class MainActivity : ComponentActivity() {
     private lateinit var watches: Watches
     private lateinit var timeTravel: TimeTravel
     private lateinit var tempMail: TempMail
+    private lateinit var vault: PasswordVault
+    /** Passwörter in der Verwaltung: nach Entsperren mit der Bildschirmsperre 5 Minuten offen */
+    private var pwUnlockedUntil = 0L
+    private var pwUnlockWait: ((Boolean) -> Unit)? = null
+    private val pwUnlock = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        val ok = res.resultCode == RESULT_OK
+        if (ok) pwUnlockedUntil = System.currentTimeMillis() + 5 * 60_000L
+        pwUnlockWait?.invoke(ok); pwUnlockWait = null
+    }
     private val bg = java.util.concurrent.Executors.newSingleThreadExecutor()
 
     private val tabs = mutableListOf<Tab>()
@@ -151,6 +198,9 @@ class MainActivity : ComponentActivity() {
         watches = Watches(store)
         timeTravel = TimeTravel(java.io.File(filesDir, "zeitreise"))
         tempMail = TempMail(store)
+        vault = PasswordVault(this)
+        sync.passwords = vault
+        vault.onChange = { sync.noteChange("passwords", true) }
         bindViews()
         applyInsets()
 
@@ -311,6 +361,12 @@ class MainActivity : ComponentActivity() {
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             WebViewCompat.addWebMessageListener(web, "sakuraNative", setOf(ORIGIN)) { _, message, _, isMainFrame, reply ->
                 if (isMainFrame) handleBridge(tab, message.data ?: "", reply)
+            }
+        }
+        // Passwortmanager: Anmeldeformulare melden sich (Herkunft prüft Android, nicht die Seite)
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.addWebMessageListener(web, "sakuraPw", setOf("*")) { _, message, sourceOrigin, isMainFrame, _ ->
+                if (isMainFrame) onPasswordMessage(tab, sourceOrigin.toString(), message.data ?: "")
             }
         }
         web.webViewClient = PageClient(tab)
@@ -769,6 +825,7 @@ class MainActivity : ComponentActivity() {
             runUserScripts(view, url)
             remindNote(tab, url)
             timeTravelSnap(tab, url)
+            if (url.startsWith("http") && store.prefs().optBoolean("passwordManager", true)) view.evaluateJavascript(PW_PAGE_JS, null)
             tab.progress = 100
             view.title?.let { if (it.isNotBlank()) tab.title = it }
             if (tab === active) updateUi()
@@ -1044,6 +1101,28 @@ class MainActivity : ComponentActivity() {
             "syncCreateCode" -> sync.createCode { err -> send(if (err == null) sync.info() else sync.info().put("message", err).put("failed", true)) }
             "syncConnectCode" -> sync.connectCode(str) { err -> send(if (err == null) sync.info() else sync.info().put("message", err).put("failed", true)) }
             "syncNow" -> { sync.syncNow(); send(sync.info()) }
+            // Passwörter (Sync 2.0)
+            "pwState" -> send(JSONObject().put("count", vault.count()).put("broken", vault.broken).put("unlocked", System.currentTimeMillis() < pwUnlockedUntil)
+                .put("manager", store.prefs().optBoolean("passwordManager", true)).put("sync", store.prefs().optBoolean("passwordSync", true)).put("syncOn", sync.configured))
+            "pwUnlock" -> unlockPasswords { ok -> send(ok) }
+            "pwList" -> send(if (System.currentTimeMillis() < pwUnlockedUntil) vault.list() else JSONObject().put("locked", true))
+            "pwCopy", "pwReveal" -> {
+                val e = if (System.currentTimeMillis() < pwUnlockedUntil) vault.reveal(str) else null
+                if (e != null && msg.optString("cmd") == "pwCopy") {
+                    (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                        .setPrimaryClip(android.content.ClipData.newPlainText("Passwort", e.optString("password")).apply {
+                            if (Build.VERSION.SDK_INT >= 24) description.extras = android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+                        })
+                    send(true)
+                } else send(e?.optString("password"))
+            }
+            "pwRemove" -> { if (System.currentTimeMillis() < pwUnlockedUntil) vault.remove(str); send(vault.list()) }
+            "pwPrefs" -> {
+                val p = JSONObject()
+                if (obj.has("manager")) p.put("passwordManager", obj.optBoolean("manager"))
+                if (obj.has("sync")) p.put("passwordSync", obj.optBoolean("sync"))
+                store.setPrefs(p); send(true)
+            }
             // Preiswecker
             "watches" -> send(watches.list())
             "watchRemove" -> { watches.remove(str); send(watches.list()) }
@@ -1104,6 +1183,59 @@ class MainActivity : ComponentActivity() {
     }
 
     // ================================================================ Dialoge
+    // ---------- Passwortmanager auf Webseiten (Sync 2.0)
+    private fun unlockPasswords(done: (Boolean) -> Unit) {
+        if (System.currentTimeMillis() < pwUnlockedUntil) { done(true); return }
+        val km = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
+        if (!km.isDeviceSecure) {
+            // Ohne Bildschirmsperre kein Schutz möglich – dann ohne Abfrage öffnen
+            pwUnlockedUntil = System.currentTimeMillis() + 5 * 60_000L; done(true); return
+        }
+        @Suppress("DEPRECATION")
+        val i = km.createConfirmDeviceCredentialIntent("Passwörter anzeigen", "Entsperre dein Handy, um deine Passwörter zu sehen.")
+        if (i == null) { done(false); return }
+        pwUnlockWait = done
+        pwUnlock.launch(i)
+    }
+
+    private val pwAsked = HashMap<Int, String>() // pro Tab: zuletzt angebotenes Speichern (nicht doppelt fragen)
+    private fun onPasswordMessage(tab: Tab, source: String, data: String) {
+        val origin = PasswordVault.originOf(source) ?: return
+        if (PasswordVault.originOf(tab.web.url) != origin || !store.prefs().optBoolean("passwordManager", true)) return
+        val m = try { JSONObject(data) } catch (_: Exception) { return }
+        val host = PasswordVault.hostOf(origin)
+        when (m.optString("t")) {
+            "form" -> {
+                if (!store.prefs().optBoolean("passwordFill", true)) return
+                val accounts = vault.accountsFor(origin)
+                if (accounts.isEmpty() || tab !== active) return
+                val names = accounts.map { it.optString("username").ifBlank { "(ohne Benutzername)" } }.toTypedArray()
+                AlertDialog.Builder(this).setTitle("Bei $host anmelden")
+                    .setItems(names) { _, i ->
+                        val e = accounts[i]
+                        if (PasswordVault.originOf(tab.web.url) != origin) return@setItems
+                        tab.web.evaluateJavascript("($PW_FILL_JS)(${JSONObject.quote(e.optString("username"))}, ${JSONObject.quote(e.optString("password"))})", null)
+                    }
+                    .setNegativeButton("Nicht jetzt", null).show()
+            }
+            "save" -> {
+                if (tab.isPrivate || !store.prefs().optBoolean("passwordSave", true) || vault.broken || vault.isNever(origin)) return
+                val user = m.optString("u").take(300); val pass = m.optString("p").take(1000)
+                if (pass.isEmpty()) return
+                val state = vault.check(origin, user, pass)
+                val key = "$origin|$user|${pass.hashCode()}"
+                if (state == "same" || pwAsked[tab.id] == key) return
+                pwAsked[tab.id] = key
+                AlertDialog.Builder(this)
+                    .setTitle(if (state == "update") "Passwort für $host aktualisieren?" else "Passwort für $host speichern?")
+                    .setMessage(if (user.isNotEmpty()) "Konto: $user" else null)
+                    .setPositiveButton(if (state == "update") "Aktualisieren" else "Speichern") { _, _ -> vault.upsert(origin, user, pass); toast("Passwort gespeichert") }
+                    .setNeutralButton("Nie für diese Seite") { _, _ -> vault.addNever(origin) }
+                    .setNegativeButton("Nicht jetzt", null).show()
+            }
+        }
+    }
+
     // ---------- Preiswecker: Preis und Verfügbarkeit (assets/watch.js, gleich wie am PC)
     private val watchScript by lazy { try { assets.open("watch.js").bufferedReader().use { it.readText() } } catch (_: Exception) { "" } }
     private fun parseJs(res: String?): JSONObject? = try { JSONObject(res ?: "") } catch (_: Exception) { null }
@@ -1268,6 +1400,7 @@ class MainActivity : ComponentActivity() {
             "Verlauf" to { openManage("history") },
             "Downloads" to { openManage("downloads") },
             "Leseliste und Notizen" to { openManage("readlist") },
+            "Passwörter" to { openManage("passwords") },
             "Preiswecker" to { openManage("watches") },
             "Zeitreise" to { openManage("timetravel") }))
         sections.add("Werkzeuge" to listOf(

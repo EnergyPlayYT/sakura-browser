@@ -143,6 +143,7 @@ async function renderSettings() {
     <label class="switch"><input type="checkbox" id="pw-on"${p.passwordManager !== false ? ' checked' : ''}><span>Passwortmanager verwenden</span></label>
     <label class="switch"><input type="checkbox" id="pw-save"${p.passwordSave !== false ? ' checked' : ''}${p.passwordManager === false ? ' disabled' : ''}><span>Anbieten, Passwörter zu speichern</span></label>
     <label class="switch"><input type="checkbox" id="pw-fill"${p.passwordFill !== false ? ' checked' : ''}${p.passwordManager === false ? ' disabled' : ''}><span>Gespeicherte Konten beim Klick ins Anmeldefeld anbieten</span></label>
+    <label class="switch"><input type="checkbox" id="pw-sync"${p.passwordSync !== false ? ' checked' : ''}><span>Passwörter mit deinen anderen Geräten abgleichen (Ende-zu-Ende-verschlüsselt, über den Sync-Code)</span></label>
     <div class="row"><button class="btn" id="pw-open">Passwörter verwalten</button></div>
   </section>
   <section class="set" id="pin-sec"></section>
@@ -263,6 +264,7 @@ async function renderSettings() {
     $('#pw-save').disabled = $('#pw-fill').disabled = !e.target.checked;
   };
   $('#pw-save').onchange = e => api.call('setPrefs', { passwordSave: e.target.checked });
+  $('#pw-sync').onchange = e => api.call('setPrefs', { passwordSync: e.target.checked });
   $('#pw-fill').onchange = e => api.call('setPrefs', { passwordFill: e.target.checked });
   $('#pw-open').onclick = () => openPanel('passwords');
   $('#pp-on').onchange = e => api.call('setPrefs', { popupBlock: e.target.checked });

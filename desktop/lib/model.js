@@ -36,6 +36,7 @@ const DEFAULT_PREFS = {
   verticalTabs: false,
   batterySaver: 'auto', // Akku-Sparmodus: 'auto' (ohne Ladekabel) | 'on' | 'off'
   tabGarden: true,     // Tab-Garten: lange nicht genutzte Tabs verblühen sichtbar
+  passwordSync: true, // Passwörter mit den anderen Geräten abgleichen (Ende-zu-Ende-verschlüsselt)
   archiveDays: 14,     // unbenutzte Tabs nach so vielen Tagen ins Tab-Archiv (0 = nie) // Tabs links untereinander statt oben   // Link lange drücken = Vorschau // Mausgesten mit der rechten Maustaste
   readerSize: 20,      // Lesemodus: Schriftgröße
   readerTheme: 'sepia', // Lesemodus: hell | sepia | dunkel
@@ -134,6 +135,8 @@ function mergeData(local, remote) {
     historyClearedAt: clearedAt,
     scripts: mergeList(local.scripts, remote.scripts),
     devices: mergeDevices(local.devices, remote.devices),
+    // Passwörter (Sync 2.0): nur wenn mindestens eine Seite welche liefert; Geräte ohne Passwort-Abgleich reichen sie unverändert weiter
+    ...(local.passwords || remote.passwords ? { passwords: mergeList(local.passwords, remote.passwords) } : {}),
     prefs: rp && (rp.updatedAt || 0) > (lp.updatedAt || 0) ? { ...DEFAULT_PREFS, ...rp } : { ...DEFAULT_PREFS, ...lp }
   };
 }
@@ -148,6 +151,7 @@ function syncPayload(data) {
     historyClearedAt: data.historyClearedAt || 0,
     scripts: data.scripts || [],
     devices: data.devices || {},
+    ...(data.passwords ? { passwords: data.passwords } : {}),
     prefs: data.prefs
   };
 }

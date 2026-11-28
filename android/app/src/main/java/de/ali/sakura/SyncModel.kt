@@ -59,6 +59,7 @@ object SyncModel {
         .put("watchHours", 3)
         .put("containerNames", JSONArray())
         .put("passwordManager", true)
+        .put("passwordSync", true)
         .put("passwordSave", true)
         .put("passwordFill", true)
         .put("popupBlock", true)
@@ -142,6 +143,10 @@ object SyncModel {
             .put("scripts", mergeList(local.optJSONArray("scripts"), remote.optJSONArray("scripts")))
             .put("devices", mergeDevices(local.optJSONObject("devices"), remote.optJSONObject("devices")))
             .put("prefs", prefs)
+            .also { out ->
+                // Passwörter (Sync 2.0): nur wenn mindestens eine Seite welche liefert
+                if (local.has("passwords") || remote.has("passwords")) out.put("passwords", mergeList(local.optJSONArray("passwords"), remote.optJSONArray("passwords")))
+            }
     }
 
     fun payload(data: JSONObject): JSONObject = JSONObject()
@@ -153,6 +158,7 @@ object SyncModel {
         .put("scripts", data.optJSONArray("scripts") ?: JSONArray())
         .put("devices", data.optJSONObject("devices") ?: JSONObject())
         .put("prefs", data.optJSONObject("prefs") ?: defaultPrefs())
+        .also { out -> data.optJSONArray("passwords")?.let { out.put("passwords", it) } }
 
     private val SCHEME = Regex("^(https?|file|about|view-source|intent|mailto|tel):", RegexOption.IGNORE_CASE)
     private val LOCAL = Regex("^localhost(:\\d+)?(/|$)", RegexOption.IGNORE_CASE)

@@ -31,6 +31,8 @@ class SyncClient(ctx: Context, private val store: Store) {
     var onMerged: (() -> Unit)? = null
     /** Liefert Gerätename und offene Tabs dieses Handys für „Tabs auf anderen Geräten“ */
     var tabsProvider: (() -> Pair<String, org.json.JSONArray>)? = null
+    /** Passwortspeicher für Sync 2.0 */
+    var passwords: PasswordVault? = null
 
     val isCode get() = sp.getString("mode", "") == "code"
     val configured get() = if (isCode) sp.getString("id", null) != null && sp.getString("write", null) != null
@@ -332,8 +334,15 @@ class SyncClient(ctx: Context, private val store: Store) {
                 // Zusammenführen auf dem UI-Thread, danach verschlüsselt hochladen
                 main.post {
                     tabsProvider?.invoke()?.let { (name, tabs) -> store.setDeviceTabs(name, tabs) }
-                    val merged = SyncModel.mergeData(store.syncedPart(), r)
-                    store.applySynced(merged)
+                    val local = store.syncedPart()
+                    // Sync 2.0: Passwörter aus dem Passwortspeicher (nie in sakura-data.json)
+                    val pw = if (store.prefs().optBoolean("passwordSync", true)) passwords?.syncList() else null
+                    if (pw != null) local.put("passwords", pw)
+                    val merged = SyncModel.mergeData(local, r)
+                    if (pw != null) merged.optJSONArray("passwords")?.let { passwords?.applySync(it) }
+                    val forStore = JSONObject()
+                    for (k in merged.keys()) if (k != "passwords") forStore.put(k, merged.get(k))
+                    store.applySynced(forStore)
                     onMerged?.invoke()
                     val text = SyncModel.payload(merged).toString()
                     net.execute { upload(tok, key, text) }

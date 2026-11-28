@@ -24,6 +24,7 @@ class Vault {
     this.safe = safeStorage;
     this.entries = null; // erst bei Bedarf entschlüsseln
     this.never = null;
+    this.tombs = null; // gelöschte Einträge (nur Kennung + Zeit), damit sie beim Abgleich nicht zurückkommen
   }
 
   get available() {
@@ -37,13 +38,14 @@ class Vault {
 
   load() {
     if (this.entries) return;
-    this.entries = []; this.never = [];
+    this.entries = []; this.never = []; this.tombs = [];
     let buf;
     try { buf = fs.readFileSync(this.file); } catch { return; }
     try {
       const j = JSON.parse(this.safe.decryptString(buf));
       this.entries = Array.isArray(j.entries) ? j.entries : [];
       this.never = Array.isArray(j.never) ? j.never : [];
+      this.tombs = Array.isArray(j.tombs) ? j.tombs : [];
     } catch (e) {
       // Nicht entschlüsselbar (anderes Windows-Konto?) – Datei nicht überschreiben
       this.broken = true;
@@ -53,7 +55,7 @@ class Vault {
   save() {
     if (this.broken) throw new Error('Die Passwörter dieses Windows-Kontos lassen sich nicht öffnen.');
     if (!this.available) throw new Error('Sicherer Speicher ist auf diesem System nicht verfügbar.');
-    const data = this.safe.encryptString(JSON.stringify({ v: 1, entries: this.entries, never: this.never }));
+    const data = this.safe.encryptString(JSON.stringify({ v: 1, entries: this.entries, never: this.never, tombs: this.tombs }));
     const tmp = this.file + '.tmp';
     fs.writeFileSync(tmp, data);
     fs.renameSync(tmp, this.file);
@@ -110,6 +112,7 @@ class Vault {
       this.entries.push({ id: M.newId(), origin: o, username, password, createdAt: now, updatedAt: now });
     }
     this.save();
+    this.changed();
   }
 
   update(id, patch) {
@@ -120,12 +123,58 @@ class Vault {
     if (typeof patch.password === 'string' && patch.password) { e.password = patch.password.slice(0, 1000); e.leaked = 0; }
     e.updatedAt = Date.now();
     this.save();
+    this.changed();
   }
 
   /** Alle gespeicherten Passwörter löschen (die Liste „Nie speichern“ bleibt) */
-  clear() { this.load(); this.entries = []; this.save(); }
+  clear() { this.load(); for (const e of this.entries) this.tomb(e.id); this.entries = []; this.save(); this.changed(); }
 
-  remove(id) { this.load(); this.entries = this.entries.filter(e => e.id !== id); this.save(); }
+  remove(id) { this.load(); if (this.entries.some(e => e.id === id)) this.tomb(id); this.entries = this.entries.filter(e => e.id !== id); this.save(); this.changed(); }
+  /** Nach eigenen Änderungen (nicht beim Abgleich) – main.js stößt dann den Sync an */
+  changed() { if (this.onChange) try { this.onChange(); } catch {} }
+  tomb(id) { this.tombs = this.tombs.filter(t => t.id !== id); this.tombs.push({ id, deleted: true, updatedAt: Date.now() }); }
+
+  // ---------- Abgleich (Sync 2.0): Passwörter reisen nur im Ende-zu-Ende-verschlüsselten Sync-Paket
+  /** Einträge für den Abgleich (ohne lokale Felder wie „zuletzt benutzt“) + Grabsteine */
+  syncList() {
+    this.load();
+    const cut = Date.now() - 60 * 864e5;
+    this.tombs = this.tombs.filter(t => (t.updatedAt || 0) > cut);
+    return [...this.entries.map(e => ({ id: e.id, origin: e.origin, username: e.username, password: e.password, createdAt: e.createdAt || e.updatedAt, updatedAt: e.updatedAt || 0 })), ...this.tombs];
+  }
+  /** Zusammengeführte Liste übernehmen. Ergebnis: Anzahl Änderungen */
+  applySync(list) {
+    this.load();
+    if (this.broken || !Array.isArray(list)) return 0;
+    let n = 0;
+    const tombsBefore = this.tombs.length;
+    for (const it of list) {
+      if (!it || !it.id) continue;
+      const cur = this.entries.find(e => e.id === it.id);
+      if (it.deleted) {
+        if (cur && (cur.updatedAt || 0) <= (it.updatedAt || 0)) { this.entries = this.entries.filter(e => e !== cur); n++; }
+        if (!this.tombs.some(t => t.id === it.id)) this.tombs.push({ id: it.id, deleted: true, updatedAt: it.updatedAt || Date.now() });
+        continue;
+      }
+      if (!originOf(it.origin) || typeof it.password !== 'string' || !it.password) continue;
+      if (this.tombs.some(t => t.id === it.id && (t.updatedAt || 0) >= (it.updatedAt || 0))) continue;
+      if (cur) {
+        if ((it.updatedAt || 0) > (cur.updatedAt || 0)) { Object.assign(cur, { origin: it.origin, username: String(it.username || ''), password: it.password, updatedAt: it.updatedAt, leaked: 0 }); n++; }
+        continue;
+      }
+      // Gleiches Konto auf zwei Geräten getrennt gespeichert: neueren Eintrag behalten, den anderen begraben
+      const twin = this.entries.find(e => e.origin === it.origin && e.username === String(it.username || ''));
+      if (twin) {
+        if ((it.updatedAt || 0) > (twin.updatedAt || 0)) { this.tomb(twin.id); this.entries = this.entries.filter(e => e !== twin); }
+        else { this.tombs.push({ id: it.id, deleted: true, updatedAt: Date.now() }); continue; }
+      }
+      if (this.entries.length >= MAX_ENTRIES) continue;
+      this.entries.push({ id: it.id, origin: it.origin, username: String(it.username || '').slice(0, 300), password: it.password.slice(0, 1000), createdAt: it.createdAt || it.updatedAt, updatedAt: it.updatedAt || Date.now() });
+      n++;
+    }
+    if (n || this.tombs.length !== tombsBefore) { try { this.save(); } catch {} }
+    return n;
+  }
   used(id) { this.load(); const e = this.entries.find(x => x.id === id); if (e) { e.lastUsed = Date.now(); this.save(); } }
 
   /** Viele Einträge auf einmal (CSV-Import). Ergebnis: { added, updated, skipped } */
@@ -143,7 +192,7 @@ class Vault {
       this.entries.push({ id: M.newId(), origin: o, username, password: String(row.password).slice(0, 1000), createdAt: now, updatedAt: now });
       r.added++;
     }
-    if (r.added || r.updated) this.save();
+    if (r.added || r.updated) { this.save(); this.changed(); }
     return r;
   }
 }

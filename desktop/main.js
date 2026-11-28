@@ -3593,6 +3593,9 @@ app.whenReady().then(async () => {
   });
 
   vault = new Passwords.Vault({ dir: userDir, safeStorage });
+  // Sync 2.0: Passwörter im verschlüsselten Sync-Paket mitnehmen
+  sync.passwords = { list: () => vault.available && !vault.broken ? vault.syncList() : null, apply: list => vault.applySync(list) };
+  vault.onChange = () => store.emit('change', 'passwords', true);
   liveWatch = new LiveWatch({ store, fetch: (u, o) => net.fetch(u, o), notify: liveNotify });
   setTimeout(() => liveWatch.check().catch(() => {}), 20000);
   setInterval(() => liveWatch.check().catch(() => {}), 3 * 60000);

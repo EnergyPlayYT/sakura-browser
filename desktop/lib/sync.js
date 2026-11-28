@@ -48,6 +48,7 @@ class Sync extends EventEmitter {
     };
     this._debounce = null;
     this.tabsProvider = null; // liefert die offenen Tabs dieses Geräts
+    this.passwords = null; // { list(), apply(list) } – Passwortspeicher für Sync 2.0
     store.on('change', (kind, synced) => {
       if (synced && this.configured) {
         clearTimeout(this._debounce);
@@ -298,8 +299,14 @@ class Sync extends EventEmitter {
         }
       }
       if (this.tabsProvider) this.store.setDeviceTabs(this.tabsProvider());
-      const merged = M.mergeData(this.store.syncedPart(), remote);
-      this.store.applySynced(merged);
+      const local = this.store.syncedPart();
+      // Sync 2.0: Passwörter kommen aus dem Passwortspeicher, nicht aus sakura-data.json
+      const pw = this.passwords && this.store.prefs().passwordSync !== false ? this.passwords.list() : null;
+      if (pw) local.passwords = pw;
+      const merged = M.mergeData(local, remote);
+      if (pw && merged.passwords) { try { this.passwords.apply(merged.passwords); } catch {} }
+      const { passwords, ...forStore } = merged;
+      this.store.applySynced(forStore);
       await this.writeDoc(tok, merged);
       this.cfg.lastSync = Date.now();
       this.store.flush();

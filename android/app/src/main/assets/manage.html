@@ -111,6 +111,7 @@
   <a href="#downloads" id="t-downloads">Downloads</a>
   <a href="#readlist" id="t-readlist">Leseliste</a>
   <a href="#notes" id="t-notes">Notizen</a>
+  <a href="#passwords" id="t-passwords">Passwörter</a>
   <a href="#watches" id="t-watches">Preiswecker</a>
   <a href="#timetravel" id="t-timetravel">Zeitreise</a>
   <a href="#tempmail" id="t-tempmail">Wegwerf-Mail</a>
@@ -146,10 +147,10 @@ function route() {
   main.classList.remove('enter'); void main.offsetWidth; main.classList.add('enter'); // sanft einblenden beim Reiterwechsel
   for (const a of document.querySelectorAll('nav a')) a.classList.toggle('on', a.id === 't-' + k);
   if (k.startsWith('read-')) { for (const a of document.querySelectorAll('nav a')) a.classList.toggle('on', a.id === 't-readlist'); clearTimeout(dlTimer); readItem(k.slice(5)); return; }
-  document.title = { bookmarks: 'Lesezeichen', history: 'Verlauf', downloads: 'Downloads', readlist: 'Leseliste', notes: 'Notizen', settings: 'Einstellungen', scripts: 'Eigene Skripte', watches: 'Preiswecker', timetravel: 'Zeitreise', tempmail: 'Wegwerf-E-Mail', focus: 'Fokus-Modus' }[k] || 'Sakura';
+  document.title = { bookmarks: 'Lesezeichen', history: 'Verlauf', downloads: 'Downloads', readlist: 'Leseliste', notes: 'Notizen', settings: 'Einstellungen', scripts: 'Eigene Skripte', passwords: 'Passwörter', watches: 'Preiswecker', timetravel: 'Zeitreise', tempmail: 'Wegwerf-E-Mail', focus: 'Fokus-Modus' }[k] || 'Sakura';
   clearTimeout(dlTimer);
   clearTimeout(tmTimer);
-  ({ bookmarks, history, downloads, readlist, notes, settings, scripts, watches, timetravel, tempmail, focus }[k] || bookmarks)();
+  ({ bookmarks, history, downloads, readlist, notes, settings, scripts, passwords, watches, timetravel, tempmail, focus }[k] || bookmarks)();
 }
 addEventListener('hashchange', route);
 
@@ -283,6 +284,54 @@ async function notes() {
     if (e.target.closest('[data-act=del]')) { await api.call('noteRemove', row.dataset.key); notes(); return; }
     const t = e.target.closest('.txt');
     if (t) api.call('openUrl', t.dataset.url);
+  };
+}
+
+// ---------------- Passwörter (Sync 2.0: verschlüsselt mit dem PC abgeglichen)
+async function passwords(filter = '') {
+  const st = await api.call('pwState');
+  if (location.hash !== '#passwords' || !st) return;
+  const head = `<div style="padding:12px 8px 4px">
+      <label style="display:flex;gap:10px;align-items:center;margin:6px 0"><input type="checkbox" id="pw-man"${st.manager ? ' checked' : ''}><span>Passwörter speichern und auf Webseiten einfügen</span></label>
+      <label style="display:flex;gap:10px;align-items:center;margin:6px 0"><input type="checkbox" id="pw-sync"${st.sync ? ' checked' : ''}><span>Mit deinen anderen Geräten abgleichen (Ende-zu-Ende-verschlüsselt)</span></label>
+      ${!st.syncOn ? '<p style="color:var(--usuzumi);font-size:14px">Damit deine PC-Passwörter hier erscheinen, verbinde das Handy unter Einstellungen → Synchronisation mit deinem Sync-Code.</p>' : ''}
+      ${st.broken ? '<p class="err">Die gespeicherten Passwörter lassen sich auf diesem Handy nicht öffnen.</p>' : ''}</div>`;
+  const bind = () => {
+    $('#pw-man').onchange = e => api.call('pwPrefs', { manager: e.target.checked });
+    $('#pw-sync').onchange = e => api.call('pwPrefs', { sync: e.target.checked });
+  };
+  if (!st.unlocked) {
+    main.innerHTML = head + `<p class="empty">${st.count} gespeicherte Passwörter. Zum Ansehen entsperre dein Handy – so kann niemand sonst sie lesen.</p>
+      <div class="row" style="justify-content:flex-start;margin:0 8px"><button class="btn primary" id="pw-open"${st.count ? '' : ' disabled'}>Passwörter anzeigen</button></div>`;
+    bind();
+    $('#pw-open').onclick = async () => { if (await api.call('pwUnlock')) passwords(); };
+    return;
+  }
+  const all = (await api.call('pwList')) || [];
+  if (location.hash !== '#passwords') return;
+  if (all.locked) { passwords(); return; }
+  const q = filter.toLowerCase();
+  const list = all.filter(e => !q || e.host.toLowerCase().includes(q) || (e.username || '').toLowerCase().includes(q));
+  main.innerHTML = head + `<input class="search" placeholder="Passwörter durchsuchen" value="${esc(filter)}">` +
+    (list.length ? list.map(e => `<div class="item" data-id="${esc(e.id)}"><span class="fav">${esc(letter(e.host))}</span>
+      <div class="txt"><div>${esc(e.host)}</div><small>${esc(e.username || '(ohne Benutzername)')}</small><small class="pw-shown" hidden></small></div>
+      <button class="btn" data-act="show" style="height:36px;padding:0 10px">Zeigen</button><button class="btn" data-act="copy" style="height:36px;padding:0 10px">Kopieren</button>
+      <button class="ib" data-act="del" aria-label="Löschen">✕</button></div>`).join('')
+    : `<p class="empty">${all.length ? 'Keine Treffer.' : 'Noch keine Passwörter. Wenn du dich auf einer Seite anmeldest, fragt Sakura, ob es das Passwort speichern soll.'}</p>`);
+  bind();
+  const s = main.querySelector('.search');
+  s.oninput = () => { const pos = s.selectionStart; passwords(s.value).then(() => { const n = main.querySelector('.search'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } }); };
+  main.onclick = async e => {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    const row = b.closest('.item'), id = row.dataset.id;
+    if (b.dataset.act === 'copy') { if (await api.call('pwCopy', id)) b.textContent = 'Kopiert'; else passwords(); }
+    if (b.dataset.act === 'show') {
+      const out = row.querySelector('.pw-shown');
+      if (!out.hidden) { out.hidden = true; out.textContent = ''; b.textContent = 'Zeigen'; return; }
+      const pw = await api.call('pwReveal', id); if (pw == null) { passwords(); return; }
+      out.textContent = pw; out.hidden = false; b.textContent = 'Verbergen';
+    }
+    if (b.dataset.act === 'del' && confirm('Dieses Passwort löschen? Es wird auch auf deinen anderen Geräten gelöscht.')) { await api.call('pwRemove', id); passwords(s.value); }
   };
 }
 
