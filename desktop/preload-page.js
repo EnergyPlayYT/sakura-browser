@@ -394,8 +394,20 @@ if (location.hostname === 'chromewebstore.google.com') {
         ours = makeButton(false);
         original.insertAdjacentElement('afterend', ours);
       }
+    } else if ((!ours || !ours.isConnected || ours.dataset.floating) && document.querySelector('main h1, h1')) {
+      // Kein Chrome-Knopf (der Store zeigt anderen Browsern keinen): eigene Zeile direkt unter dem Namen der Erweiterung
+      const h1 = document.querySelector('main h1') || document.querySelector('h1');
+      if (!ours || !ours.isConnected || ours.dataset.floating || !ours.parentElement || ours.parentElement.previousElementSibling !== h1) {
+        if (ours) ours.remove();
+        ours = makeButton(false);
+        const row = document.createElement('div');
+        row.dataset.sakura = '1';
+        row.setAttribute('style', 'all:unset;display:block;margin:14px 0 6px');
+        row.appendChild(ours);
+        h1.insertAdjacentElement('afterend', row);
+      }
     } else if (!ours || !ours.isConnected) {
-      // Knopf (noch) nicht gefunden → schwebender Knopf unten rechts
+      // Weder Knopf noch Überschrift gefunden → schwebender Knopf unten rechts
       ours = makeButton(true);
       ours.dataset.floating = '1';
       document.documentElement.appendChild(ours);
