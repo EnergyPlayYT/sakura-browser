@@ -44,6 +44,7 @@ object SyncModel {
         .put("ntWidgets", true)
         .put("weatherCity", "")
         .put("gameDeals", false)
+        .put("ntTodo", true)
         .put("readerSize", 20)
         .put("readerTheme", "sepia")
         .put("steamInfo", true)
@@ -83,6 +84,7 @@ object SyncModel {
             .put("history", JSONArray())
             .put("historyClearedAt", 0)
             .put("scripts", JSONArray())
+            .put("todos", JSONArray())
             .put("devices", JSONObject())
             .put("prefs", defaultPrefs(1))
     }
@@ -142,6 +144,7 @@ object SyncModel {
             .put("history", trimHistory(mergeList(local.optJSONArray("history"), remote.optJSONArray("history")), clearedAt, HISTORY_LOCAL))
             .put("historyClearedAt", clearedAt)
             .put("scripts", mergeList(local.optJSONArray("scripts"), remote.optJSONArray("scripts")))
+            .put("todos", mergeList(local.optJSONArray("todos"), remote.optJSONArray("todos")))
             .put("devices", mergeDevices(local.optJSONObject("devices"), remote.optJSONObject("devices")))
             .put("prefs", prefs)
             .also { out ->
@@ -157,6 +160,7 @@ object SyncModel {
         .put("history", trimHistory(data.optJSONArray("history"), data.optLong("historyClearedAt"), HISTORY_SYNC))
         .put("historyClearedAt", data.optLong("historyClearedAt"))
         .put("scripts", data.optJSONArray("scripts") ?: JSONArray())
+        .put("todos", data.optJSONArray("todos") ?: JSONArray())
         .put("devices", data.optJSONObject("devices") ?: JSONObject())
         .put("prefs", data.optJSONObject("prefs") ?: defaultPrefs())
         .also { out -> data.optJSONArray("passwords")?.let { out.put("passwords", it) } }

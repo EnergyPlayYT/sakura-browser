@@ -1042,6 +1042,7 @@ class MainActivity : ComponentActivity() {
                 if (obj.has("weatherCity")) p.put("weatherCity", obj.optString("weatherCity").trim().take(60))
                 if (obj.has("ntWidgets")) p.put("ntWidgets", obj.optBoolean("ntWidgets"))
                 if (obj.has("gameDeals")) p.put("gameDeals", obj.optBoolean("gameDeals"))
+                if (obj.has("ntTodo")) p.put("ntTodo", obj.optBoolean("ntTodo"))
                 store.setPrefs(p)
                 send(JSONObject().put("ok", true))
             }
@@ -1181,6 +1182,16 @@ class MainActivity : ComponentActivity() {
                 tempMail.acc?.let { (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
                     .setPrimaryClip(android.content.ClipData.newPlainText("E-Mail", it.optString("address"))) }
                 send(tempMail.acc != null)
+            }
+            "todo" -> {
+                if (tab.isPrivate) { send(null); return }
+                send(when (obj.optString("cmd")) {
+                    "list" -> store.todos()
+                    "add" -> store.todoAdd(obj.optString("arg"))
+                    "set" -> obj.optJSONObject("arg")?.let { store.todoSet(it.optString("id"), it) } ?: store.todos()
+                    "clearDone" -> store.todoClearDone()
+                    else -> null
+                })
             }
             "gameDeals" -> bg.execute {
                 val r: Any = try { GameDeals.list() } catch (e: Exception) { JSONObject().put("error", "Die Liste der Gratis-Spiele ist gerade nicht erreichbar.") }

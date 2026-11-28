@@ -83,6 +83,33 @@ class Store(ctx: Context) {
     fun shortcuts(): JSONArray = JSONArray(SyncModel.objects(list("shortcuts"))
         .filter { !it.optBoolean("deleted") }.sortedBy { it.optInt("order") })
 
+    // ---------- Aufgaben (To-do-Liste auf der Startseite, wird abgeglichen – gleich wie desktop/lib/store.js)
+    private fun todoArr(): JSONArray = data.optJSONArray("todos") ?: JSONArray().also { data.put("todos", it) }
+    fun todos(): JSONArray = JSONArray(SyncModel.objects(todoArr()).filter { !it.optBoolean("deleted") }
+        .sortedWith(compareBy<JSONObject>({ if (it.optBoolean("done")) 1 else 0 }, { it.optDouble("order", 0.0) })))
+    fun todoAdd(text: String): JSONArray {
+        val t = text.trim().take(200)
+        if (t.isEmpty()) return todos()
+        val min = SyncModel.objects(todoArr()).filter { !it.optBoolean("deleted") }.minOfOrNull { it.optDouble("order", 0.0) } ?: 0.0
+        todoArr().put(JSONObject().put("id", SyncModel.newId()).put("text", t).put("done", false).put("order", minOf(0.0, min) - 1).put("updatedAt", now()))
+        changed("todos")
+        return todos()
+    }
+    fun todoSet(id: String, patch: JSONObject): JSONArray {
+        val t = SyncModel.objects(todoArr()).firstOrNull { it.optString("id") == id && !it.optBoolean("deleted") } ?: return todos()
+        if (patch.has("done")) t.put("done", patch.optBoolean("done"))
+        patch.optString("text").trim().takeIf { patch.has("text") && it.isNotEmpty() }?.let { t.put("text", it.take(200)) }
+        if (patch.optBoolean("deleted")) t.put("deleted", true).put("text", "")
+        t.put("updatedAt", now())
+        changed("todos")
+        return todos()
+    }
+    fun todoClearDone(): JSONArray {
+        for (t in SyncModel.objects(todoArr())) if (t.optBoolean("done") && !t.optBoolean("deleted")) t.put("deleted", true).put("text", "").put("updatedAt", now())
+        changed("todos")
+        return todos()
+    }
+
     fun saveShortcut(id: String?, title: String, url: String) {
         val t = now()
         val s = if (id.isNullOrEmpty()) null else find("shortcuts", id)
@@ -332,6 +359,7 @@ class Store(ctx: Context) {
         .put("history", list("history"))
         .put("historyClearedAt", data.optLong("historyClearedAt"))
         .put("scripts", list("scripts"))
+        .put("todos", data.optJSONArray("todos") ?: JSONArray())
         .put("devices", data.optJSONObject("devices") ?: JSONObject())
         .put("prefs", prefs())
 

@@ -118,7 +118,7 @@ Vorbild ist der „Beta Browser“ (https://beta-browser.de/). Jede Etappe wird 
 - [x] Gaming-Deals: Gratis-Spiele (Epic, Steam, GOG, Prime Gaming) auf der Startseite.
 - [x] Vorlesen: Artikel mit natürlicher Stimme vorlesen (PC und Handy).
 - [x] Sync per QR-Code: PC zeigt den Code als QR, Handy scannt ihn.
-- [ ] To-do-Liste auf der Startseite, abgeglichen zwischen PC und Handy.
+- [x] To-do-Liste auf der Startseite, abgeglichen zwischen PC und Handy.
 - [ ] Lesezeichen aufräumen: doppelte und tote Links finden.
 - [ ] Datensparmodus am Handy: Bilder erst auf Wunsch laden.
 - [ ] Profile: mehrere Nutzer auf einem PC, getrennte Daten.

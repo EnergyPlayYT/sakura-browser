@@ -3288,8 +3288,20 @@ const pageCommands = {
     if ('weatherCity' in arg) patch.weatherCity = String(arg.weatherCity || '').trim().slice(0, 60);
     if ('ntWidgets' in arg) patch.ntWidgets = !!arg.ntWidgets;
     if ('gameDeals' in arg) patch.gameDeals = !!arg.gameDeals;
+    if ('ntTodo' in arg) patch.ntTodo = !!arg.ntTodo;
     store.setPrefs(patch);
     return { ok: true };
+  },
+  // Startseite: Aufgabenliste (wird abgeglichen)
+  todo: (wc, { cmd, arg } = {}, from = {}) => {
+    if (!from.top || !/^sakura:\/\/newtab\//.test(from.url || '')) return null;
+    const w = [...windows].find(x => x.tabs.some(t => t.view.webContents === wc));
+    if (!w || w.isPrivate) return null;
+    if (cmd === 'list') return store.todos();
+    if (cmd === 'add') return store.todoAdd(arg);
+    if (cmd === 'set' && arg && typeof arg === 'object') return store.todoSet(String(arg.id), arg);
+    if (cmd === 'clearDone') return store.todoClearDone();
+    return null;
   },
   // Startseite: Gratis-Spiele (Gaming-Deals)
   gameDeals: async (wc, arg, from = {}) => {

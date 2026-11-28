@@ -134,6 +134,38 @@ class Store extends EventEmitter {
   shortcuts() {
     return this.data.shortcuts.filter(s => !s.deleted).sort((a, b) => (a.order || 0) - (b.order || 0));
   }
+  // ---------- Aufgaben (To-do-Liste auf der Startseite, wird abgeglichen)
+  todos() {
+    if (!Array.isArray(this.data.todos)) this.data.todos = [];
+    return this.data.todos.filter(t => !t.deleted).sort((a, b) => (a.done - b.done) || (a.order || 0) - (b.order || 0));
+  }
+  todoAdd(text) {
+    text = String(text || '').trim().slice(0, 200);
+    if (!text) return this.todos();
+    this.todos();
+    const min = Math.min(0, ...this.data.todos.filter(t => !t.deleted).map(t => t.order || 0));
+    this.data.todos.push({ id: M.newId(), text, done: false, order: min - 1, updatedAt: Date.now() });
+    this.changed('todos');
+    return this.todos();
+  }
+  todoSet(id, patch = {}) {
+    this.todos();
+    const t = this.data.todos.find(x => x.id === id && !x.deleted);
+    if (!t) return this.todos();
+    if ('done' in patch) t.done = !!patch.done;
+    if (typeof patch.text === 'string' && patch.text.trim()) t.text = patch.text.trim().slice(0, 200);
+    if (patch.deleted) { t.deleted = true; t.text = ''; }
+    t.updatedAt = Date.now();
+    this.changed('todos');
+    return this.todos();
+  }
+  todoClearDone() {
+    this.todos();
+    const now = Date.now();
+    for (const t of this.data.todos) if (t.done && !t.deleted) { t.deleted = true; t.text = ''; t.updatedAt = now; }
+    this.changed('todos');
+    return this.todos();
+  }
   saveShortcut(item) {
     const now = Date.now();
     if (item.id) {
@@ -348,8 +380,8 @@ class Store extends EventEmitter {
 
   // ---------- Sync ----------
   syncedPart() {
-    const { bookmarks, shortcuts, history, historyClearedAt, scripts, devices, prefs } = this.data;
-    return { bookmarks, shortcuts, history, historyClearedAt, scripts, devices, prefs };
+    const { bookmarks, shortcuts, history, historyClearedAt, scripts, todos, devices, prefs } = this.data;
+    return { bookmarks, shortcuts, history, historyClearedAt, scripts, todos: todos || [], devices, prefs };
   }
   applySynced(merged) {
     Object.assign(this.data, merged);

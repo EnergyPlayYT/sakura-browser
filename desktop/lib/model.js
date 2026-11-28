@@ -29,6 +29,7 @@ const DEFAULT_PREFS = {
   animations: true,    // Animationen und weiches Scrollen
   ntWidgets: true,     // Startseite: Uhrzeit in Japan, Wetter, Tageszitat
   weatherCity: '',
+  ntTodo: true,        // Startseite: Aufgabenliste
   gameDeals: false,    // Startseite: aktuelle Gratis-Spiele (Epic, Steam, GOG …)     // Ort für das Wetter auf der Startseite
   phishWarn: true,     // vor bekannten Betrugsseiten warnen
   mouseGestures: true,
@@ -85,6 +86,7 @@ function emptyData() {
     history: [],
     historyClearedAt: 0,
     scripts: [],
+    todos: [],
     devices: {},
     prefs: { ...DEFAULT_PREFS, updatedAt: 1 },
     createdAt: now
@@ -135,6 +137,7 @@ function mergeData(local, remote) {
     history: trimHistory(mergeList(local.history, remote.history), clearedAt, HISTORY_LIMIT_LOCAL),
     historyClearedAt: clearedAt,
     scripts: mergeList(local.scripts, remote.scripts),
+    todos: mergeList(local.todos, remote.todos),
     devices: mergeDevices(local.devices, remote.devices),
     // Passwörter (Sync 2.0): nur wenn mindestens eine Seite welche liefert; Geräte ohne Passwort-Abgleich reichen sie unverändert weiter
     ...(local.passwords || remote.passwords ? { passwords: mergeList(local.passwords, remote.passwords) } : {}),
@@ -151,6 +154,7 @@ function syncPayload(data) {
     history: trimHistory(data.history, data.historyClearedAt || 0, HISTORY_LIMIT_SYNC),
     historyClearedAt: data.historyClearedAt || 0,
     scripts: data.scripts || [],
+    todos: data.todos || [],
     devices: data.devices || {},
     ...(data.passwords ? { passwords: data.passwords } : {}),
     prefs: data.prefs
