@@ -459,7 +459,7 @@ async function renderDeals() {
   const left = end => { if (!end) return ''; const d = Math.ceil((end - Date.now()) / 864e5); return d <= 1 ? 'nur noch heute' : `noch ${d} Tage`; };
   box.innerHTML = `<h2>Gerade gratis<button id="deals-off" title="Auf der Startseite ausblenden">Ausblenden</button></h2><div class="deal-row">` +
     list.filter(g => /^https:\/\//.test(g.url)).map(g => `<a class="deal" href="${esc(g.url)}" title="${esc(g.title)}">${g.image ? `<img src="${esc(g.image)}" alt="" loading="lazy">` : ''}
-      <div><b>${esc(g.title)}</b><small>${esc(g.store)}${g.worth ? ` · <s>${esc(g.worth)}</s>` : ''}${g.end ? ' · ' + esc(left(g.end)) : ''}</small></div></a>`).join('') + '</div>';
+      <div><b>${esc(g.title)}</b><small>${esc(g.store)}${g.worth ? ` · <s>${esc(g.worth)}</s>` : ''}${g.end ? ' · <span>' + esc(left(g.end)) + '</span>' : ''}</small></div></a>`).join('') + '</div>';
   box.hidden = false;
   box.querySelectorAll('img').forEach(i => i.onerror = () => i.remove());
   $('#deals-off').onclick = () => setWidget('deals', false);
