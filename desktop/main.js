@@ -187,6 +187,25 @@ function extOpenTab(id, msg, w) {
   if (win) { win.newTab(url); if (win.popup && !win.popup.isDestroyed() && o.active !== false) win.closePopup(); }
   return true;
 }
+/** Daten einer Seite löschen: nur Cache, oder alles (Cookies, Speicher, Service Worker …) */
+async function clearSite(ses, origin, host, all) {
+  const types = all ? ['backgroundFetch', 'cache', 'cookies', 'fileSystems', 'indexedDB', 'localStorage', 'serviceWorkers', 'webSQL'] : ['cache'];
+  try {
+    if (ses.clearData) await ses.clearData({ dataTypes: types, origins: [origin] });
+    else await ses.clearStorageData({ origin, storages: all ? undefined : ['cachestorage'] });
+  } catch {}
+  if (!all) return;
+  // Cookies auch von www./Unterseiten derselben Domain
+  try {
+    const base = host.replace(/^www\./, '');
+    for (const c of await ses.cookies.get({})) {
+      const d = String(c.domain || '').replace(/^\./, '');
+      if (d === base || d.endsWith('.' + base) || (d.includes('.') && base.endsWith('.' + d))) {
+        await ses.cookies.remove((c.secure ? 'https://' : 'http://') + d + (c.path || '/'), c.name).catch(() => {});
+      }
+    }
+  } catch {}
+}
 function watchExtConsole(ses) {
   try {
     ses.serviceWorkers.on('console-message', (e, d) => {
@@ -1356,6 +1375,37 @@ class SakuraWindow {
       { label: 'Ausschalten', click: () => extensions.setEnabled(id, false) },
       { label: 'Entfernen …', click: () => confirmRemoveExtension(this, info) }
     ]).popup();
+  }
+
+  // Klick aufs Schloss in der Adressleiste: Daten nur dieser Seite löschen, Berechtigungen zurücksetzen
+  siteMenu() {
+    const t = this.active;
+    let u; try { u = new URL(this.displayUrl(t.pending || t.url)); } catch { return; }
+    if (!/^https?:$/.test(u.protocol)) return;
+    const origin = u.origin, host = u.hostname, wc = t.view.webContents;
+    const perms = Object.keys(store.data.permissions || {}).filter(k => k.split('|')[0] === u.host);
+    Menu.buildFromTemplate([
+      { label: host.replace(/^www\./, ''), enabled: false },
+      { label: u.protocol === 'https:' ? 'Verbindung ist verschlüsselt' : 'Verbindung ist nicht verschlüsselt', enabled: false },
+      { type: 'separator' },
+      { label: 'Cache dieser Seite leeren', click: async () => {
+        await clearSite(this.ses, origin, host, false);
+        if (!wc.isDestroyed()) wc.reloadIgnoringCache();
+        notice(this, `Cache von ${host} geleert`);
+      } },
+      { label: 'Alle Daten dieser Seite löschen …', click: async () => {
+        const i = await ask(this, { message: `Alle Daten von ${host} löschen?`, detail: 'Cookies, Anmeldungen, gespeicherte Einstellungen und Cache dieser Seite gehen verloren. Du wirst dort abgemeldet.', buttons: ['Löschen', 'Abbrechen'], cancel: 1 });
+        if (i !== 0) return;
+        await clearSite(this.ses, origin, host, true);
+        if (!wc.isDestroyed()) wc.reloadIgnoringCache();
+        notice(this, `Daten von ${host} gelöscht`);
+      } },
+      { label: 'Berechtigungen zurücksetzen', enabled: perms.length > 0, click: () => {
+        const p = { ...(store.data.permissions || {}) }; for (const k of perms) delete p[k];
+        store.data.permissions = p; store.save();
+        notice(this, `Berechtigungen von ${host} zurückgesetzt`);
+      } }
+    ]).popup({ window: this.win });
   }
 
   tabMenu(id) {
@@ -2821,6 +2871,7 @@ const uiCommands = {
     if (moved) new SakuraWindow({ isPrivate: w.isPrivate, ses: w.ses, adopt: moved, bounds: { x: wb.x + 40, y: wb.y + 40, width: wb.width, height: wb.height } });
   },
   tabMenu: (w, id) => w.tabMenu(id),
+  siteMenu: w => w.siteMenu(),
   toggleMute: (w, id) => w.toggleMute(id),
   groupNew: (w, tabId) => w.newGroup(tabId),
   groupAdd: (w, { tabId, groupId }) => w.addToGroup(tabId, groupId),

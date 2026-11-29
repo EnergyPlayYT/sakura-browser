@@ -72,7 +72,8 @@ function render() {
   const lead = $('#secure');
   lead.className = 'lead' + (S.url ? (S.secure ? ' secure' : (S.url.startsWith('http:') ? ' insecure' : '')) : '');
   lead.innerHTML = `<svg><use href="#i-${!S.url ? 'search' : S.secure ? 'lock' : S.url.startsWith('http:') ? 'warn' : 'search'}"/></svg>`;
-  lead.title = !S.url ? '' : S.secure ? 'Verbindung ist verschlüsselt' : 'Verbindung ist nicht verschlüsselt';
+  lead.title = !S.url ? '' : (S.secure ? 'Verbindung ist verschlüsselt' : 'Verbindung ist nicht verschlüsselt') + (/^https?:/.test(S.url) ? ' – klicken: Cache und Daten dieser Seite' : '');
+  lead.classList.toggle('click', /^https?:/.test(S.url || ''));
   $('#star').classList.toggle('on', !!S.bookmarked);
   $('#star').hidden = !S.url;
   $('#star').title = S.bookmarked ? 'Lesezeichen entfernen (Strg+D)' : 'Lesezeichen setzen (Strg+D)';
@@ -1875,3 +1876,6 @@ function timeAgo(ts) {
 }
 
 
+
+// Schloss in der Adressleiste: Seiten-Menü (Cache/Daten dieser Seite löschen)
+$('#secure').addEventListener('mousedown', e => { if (e.button === 0 && e.currentTarget.classList.contains('click')) { e.preventDefault(); api.call('siteMenu'); } });

@@ -186,6 +186,14 @@ setTimeout(async()=>{
     await call('closeTab', (await call('state')).activeId); }
   // Wegwerf-E-Mail: ohne Netz eine verständliche Meldung statt Absturz
   { assert.equal(await call('tempMail'), null); const r = await call('tempMailCreate'); assert(r && r.error); }
+  // Schloss-Menü: Cache und Daten nur dieser Seite
+  { await call('navigate', 'https://www.seite.example/a'); await new Promise(r=>setTimeout(r,30));
+    mock._lastMenu = null; await call('siteMenu'); const m = mock._lastMenu;
+    assert(m && m[0].label === 'seite.example', 'Seiten-Menü');
+    const sesM = mock.session.defaultSession; sesM._cleared = [];
+    await m.find(x => x.label === 'Cache dieser Seite leeren').click(); await new Promise(r=>setTimeout(r,10));
+    assert.deepEqual(sesM._cleared[0], { dataTypes: ['cache'], origins: ['https://www.seite.example'] });
+    mock._lastMenu = null; await call('navigate', 'sakura://newtab'); await new Promise(r=>setTimeout(r,30)); await call('siteMenu'); assert(!mock._lastMenu, 'kein Menü auf sakura://'); }
   // KI-Seitenleiste: öffnen, Anbieter wechseln, Frage per Adresse
   { const ks = await call('kiState'); assert.deepEqual(ks.providers.map(p=>p.id), ['chatgpt','gemini','mistral']); assert.equal(ks.open, false);
     assert.equal(await call('kiToggle', true), true); assert.equal((await call('state')).kiOpen, true);
