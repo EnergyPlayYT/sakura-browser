@@ -294,7 +294,7 @@
       <figure class="reveal"><div class="frame"><img src="img/glasmenue.jpg" alt="Rechtsklick-Menü im Glas-Stil über der Startseite im Design Yūyake" loading="lazy"></div><figcaption><b>Menüs aus Glas</b><span>Auch das Rechtsklick-Menü passt sich deinem Design an – hier „Yūyake – Abendrot“.</span></figcaption></figure>
       <figure class="reveal"><div class="frame"><img src="img/ki.jpg" alt="Anzeige oben in der Tab-Leiste: KI macht ein Bildschirmfoto, darunter die letzten Aktionen" loading="lazy"></div><figcaption><b>Du siehst, was die KI tut</b><span>Steuert ein KI-Programm Sakura, steht oben live, was gerade passiert – klicken, tippen, Bildschirmfoto.</span></figcaption></figure>
       <figure class="reveal"><div class="frame"><img src="img/sprache.jpg" alt="Einstellungen auf Türkisch mit allen 18 Designs" loading="lazy"></div><figcaption><b>In deiner Sprache</b><span>Acht Sprachen, hier Türkisch – und alle 18 Designs auf einen Blick.</span></figcaption></figure>
-      <figure class="reveal"><div class="frame"><img src="img/einstellungen.png" alt="Einstellungen im Glas-Stil mit Design-Auswahl" loading="lazy"></div><figcaption><b>Einstellungen aus Glas</b><span>Übersichtlich in Kategorien – mit Suche und eigener Akzentfarbe.</span></figcaption></figure>
+      <figure class="reveal"><div class="frame"><img src="img/werbeblocker.jpg" alt="Nachrichtenseite ohne Werbung, daneben das Schild mit neun blockierten Werbe- und Tracker-Anfragen" loading="lazy"></div><figcaption><b>Werbung bleibt draußen</b><span>Das Schild zeigt, was Sakura auf der Seite blockiert hat – für jede Seite einzeln ein- und ausschaltbar.</span></figcaption></figure>
       <figure class="reveal"><div class="frame"><img src="img/menue.png" alt="Aufgeräumtes Menü mit Schnellknöpfen" loading="lazy"></div><figcaption><b>Aufgeräumtes Menü</b><span>Schnellknöpfe oben, alles andere in fünf Gruppen.</span></figcaption></figure>
       <figure class="reveal"><div class="frame"><img src="img/arbeitsbereiche.png" alt="Arbeitsbereiche mit Farben" loading="lazy"></div><figcaption><b>Arbeitsbereiche</b><span>Schule, Gaming, Privat – jeder Bereich mit eigenen Tabs.</span></figcaption></figure>
       <figure class="reveal"><div class="frame"><img src="img/bildschirmzeit.png" alt="Bildschirmzeit mit Wochenübersicht" loading="lazy"></div><figcaption><b>Bildschirmzeit</b><span>Wie lange warst du heute wo? Bleibt nur auf deinem PC.</span></figcaption></figure>
@@ -364,7 +364,7 @@
     sel.onchange = () => { try { localStorage.setItem('sakura-lang', sel.value); } catch {} location.reload(); };
   })();
   // Bilder: Englisch ist Standard, deutsche Besucher sehen den Browser auf Deutsch
-  const DE_IMG = ['start-pc.png', 'start-handy.png', 'anpassen.jpg', 'glasmenue.jpg', 'ki.jpg', 'einstellungen.png', 'menue.png', 'arbeitsbereiche.png', 'bildschirmzeit.png'];
+  const DE_IMG = ['start-pc.png', 'start-handy.png', 'anpassen.jpg', 'glasmenue.jpg', 'ki.jpg', 'werbeblocker.jpg', 'menue.png', 'arbeitsbereiche.png', 'bildschirmzeit.png'];
   document.querySelectorAll('img').forEach(im => {
     const f = (im.getAttribute('src') || '').replace(/^img\//, '');
     if (LANG === 'de' && DE_IMG.includes(f)) im.src = 'img/de/' + f;

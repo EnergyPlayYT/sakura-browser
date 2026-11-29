@@ -2,6 +2,17 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
+<script>
+  // Datenschutz gibt es auf Deutsch und Englisch: wer nicht Deutsch spricht, liest Englisch
+  (function () {
+    var pick = 'en';
+    try { var own = localStorage.getItem('sakura-lang'); if (own) pick = own === 'de' ? 'de' : 'en'; else throw 0; }
+    catch (e) { var l = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'en'];
+      if (String(l[0]).slice(0, 2).toLowerCase() === 'de') pick = 'de'; }
+    window.sakura = { lang: pick };
+  })();
+</script>
+<script src="i18n.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Datenschutz – Sakura</title>
 <meta name="description" content="Datenschutzerklärung des Sakura-Browsers: was gespeichert wird, was nicht, und welche Dienste Sakura wofür anfragt.">
@@ -67,5 +78,10 @@
   <h2>Kontakt und Quellcode</h2>
   <p>Sakura ist quelloffen: <a href="https://github.com/EnergyPlayYT/sakura-browser">github.com/EnergyPlayYT/sakura-browser</a>. Fragen und Hinweise gern über die <a href="https://github.com/EnergyPlayYT/sakura-browser/issues">Issues-Seite</a>.</p>
 </main>
+<script>
+  // Beschreibung für Suchmaschinen in der Sprache der Seite
+  (window.SakuraI18nReady || Promise.resolve()).then(() => { const I = window.SakuraI18n; if (!I) return;
+    document.querySelectorAll('meta[name=description]').forEach(m => m.content = I.t(m.content)); });
+</script>
 </body>
 </html>
