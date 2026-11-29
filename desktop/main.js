@@ -1277,7 +1277,7 @@ class SakuraWindow {
         });
         if (pw && i === 0) this.ui.webContents.send('open-panel', 'passwords');
         if ((pw && i === 1) || (!pw && i === 0)) confirmRemoveExtension(this, { id, name: info.name || 'Erweiterung' });
-      }, 3500);
+      }, 7000);
     });
     wc.on('before-input-event', (e, i) => { if (i.type === 'keyDown' && i.key === 'Escape') this.closePopup(); });
     pop.on('blur', () => setTimeout(() => { if (this.popup === pop && !pop.isDestroyed() && !pop.webContents.isDevToolsOpened()) this.closePopup(); }, 50));
