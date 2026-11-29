@@ -65,16 +65,32 @@ class TempMail {
     } catch (e) {
       // Adresse gibt es beim Dienst nicht mehr (Anmeldung abgelehnt): neue anlegen statt Fehler zeigen
       if (/\(401\)/.test(e.message)) { await this.create(); this.renewed = 'expired'; return []; }
-      // Dienst der Adresse nicht erreichbar: neue Adresse beim anderen Dienst (wenn der antwortet)
+      // Zugang der Adresse nicht erreichbar: mail.tm und mail.gw teilen sich die Adressen – erst dieselbe Adresse
+      // über den anderen Zugang anmelden (Post bleibt), sonst neue Adresse beim anderen Dienst
       if (/^Keine Verbindung/.test(e.message)) {
         const dead = a.api || APIS[0];
+        for (const api of APIS.filter(x => x !== dead)) {
+          try {
+            const t = await this.json('/token', { method: 'POST', body: { address: a.address, password: a.password }, retry: false, api });
+            if (t && t.token) {
+              a.api = api; a.token = t.token; this.store.save();
+              d = await this.json('/messages', { token: a.token });
+              return this.list(d);
+            }
+          } catch (x) { /* weiter versuchen */ }
+        }
         const prev = this.store.data.tempMail;
-        try { await this.create(dead); } catch (e2) { this.store.data.tempMail = prev; throw e; }
+        let why = '';
+        try { await this.create(dead); } catch (e2) { why = e2.message; }
         if (this.acc && this.acc.api !== dead) { this.renewed = 'down'; return []; }
         this.store.data.tempMail = prev; this.store.save();
+        if (why && why !== e.message) throw new Error(e.message + ' – ' + why);
       }
       throw e;
     }
+    return this.list(d);
+  }
+  list(d) {
     const list = (d && (d['hydra:member'] || d.member || d)) || [];
     return (Array.isArray(list) ? list : []).slice(0, 50).map(m => ({
       id: String(m.id || ''), from: String((m.from && (m.from.name || m.from.address)) || ''), subject: String(m.subject || '(ohne Betreff)'),

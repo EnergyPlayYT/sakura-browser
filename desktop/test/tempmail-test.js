@@ -55,11 +55,22 @@ const fetch = async (url, o) => {
       const res = (status, body) => ({ ok: status < 300, status, json: async () => body });
       if (p === '/domains') return res(200, { 'hydra:member': [{ domain: 'tm.example', isActive: true }] });
       if (p === '/accounts') return res(201, {});
-      if (p === '/token') return res(200, { token: 'N' });
+      if (p === '/token') return JSON.parse(o.body).address === 'a@gw.example' ? res(401, {}) : res(200, { token: 'N' });
       return res(200, { 'hydra:member': [] });
     } });
     assert.deepEqual(await tm5.inbox(), []); assert.equal(tm5.renewed, 'down'); assert.match(tm5.info().address, /@tm\.example$/);
     assert.equal(st.data.tempMail.api, 'https://api.mail.tm');
+    // gleiche Adresse geht über den anderen Zugang (mail.tm/mail.gw teilen die Konten): Adresse und Post bleiben
+    const st3 = { data: { tempMail: { address: 'x@euploading.com', password: 'pw', token: 'T', api: 'https://api.mail.gw' } }, save() {} };
+    const tm7 = new TempMail({ store: st3, fetch: async (u, o) => {
+      if (u.startsWith('https://api.mail.gw')) throw new TypeError('net::ERR_CONNECTION_REFUSED');
+      const res = (status, body) => ({ ok: status < 300, status, json: async () => body });
+      if (u.endsWith('/token')) return JSON.parse(o.body).address === 'x@euploading.com' ? res(200, { token: 'TM' }) : res(401, {});
+      return res(200, { 'hydra:member': [{ id: 'm1', subject: 'Hallo', from: { address: 'a@b.de' }, createdAt: '2026-01-01T00:00:00Z' }] });
+    } });
+    const l7 = await tm7.inbox();
+    assert.equal(l7[0].subject, 'Hallo', 'Post kommt über mail.tm'); assert.equal(st3.data.tempMail.address, 'x@euploading.com', 'Adresse bleibt');
+    assert.equal(st3.data.tempMail.api, 'https://api.mail.tm'); assert(!tm7.renewed);
     // beide weg: Fehler bleibt sichtbar, alte Adresse bleibt
     const st2b = { data: { tempMail: { address: 'b@gw.example', password: 'p', token: 'T', api: 'https://api.mail.gw' } }, save() {} };
     const tm6 = new TempMail({ store: st2b, fetch: async () => { throw new TypeError('down'); } });

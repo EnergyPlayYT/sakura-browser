@@ -3933,6 +3933,7 @@ app.whenReady().then(async () => {
   const mailSes = session.fromPartition('sakura-tempmail');
   tempMail = new TempMail({ store, fetch: async (u, o) => {
     try { return await mailSes.fetch(u, o); } catch (e) {
+      try { return await net.fetch(u, o); } catch {} // wie ein normaler Tab
       if (!globalThis.fetch) throw e;
       try { return await globalThis.fetch(u, o); } catch (e2) { const c = e2 && e2.cause && (e2.cause.code || e2.cause.message); throw new Error(`${e && e.message || e} / ${c || (e2 && e2.message)}`); }
     }
