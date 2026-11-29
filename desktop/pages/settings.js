@@ -2,6 +2,27 @@
  * Spricht über window.sakura.call('settings', …) mit dem Browser; erlaubt sind nur bestimmte Befehle (main.js). */
 const api = { call: (cmd, arg) => window.sakura.call('settings', { cmd, arg: arg === undefined ? null : arg }) };
 const $ = s => document.querySelector(s);
+// Eigenes Glas-Fenster statt der Windows-Abfrage (confirm). Gibt true/false zurück.
+const T = t => (window.SakuraI18n ? SakuraI18n.t(t) : t);
+function ask(text, okText = 'OK', danger = false) {
+  return new Promise(done => {
+    const prev = document.getElementById('ask'); if (prev) prev.remove();
+    const wrap = document.createElement('div'); wrap.id = 'ask';
+    wrap.setAttribute('role', 'dialog'); wrap.setAttribute('aria-modal', 'true');
+    const box = document.createElement('div'); box.className = 'box';
+    const p = document.createElement('p'); p.textContent = T(text);
+    const row = document.createElement('div'); row.className = 'row';
+    const no = document.createElement('button'); no.className = 'btn'; no.textContent = T('Abbrechen');
+    const yes = document.createElement('button'); yes.className = 'btn primary' + (danger ? ' danger' : ''); yes.textContent = T(okText);
+    row.append(no, yes); box.append(p, row); wrap.append(box); document.body.append(wrap);
+    const end = v => { wrap.remove(); document.removeEventListener('keydown', key, true); done(v); };
+    const key = e => { if (e.key === 'Escape') { e.preventDefault(); end(false); } };
+    document.addEventListener('keydown', key, true);
+    no.onclick = () => end(false); yes.onclick = () => end(true);
+    wrap.onclick = e => { if (e.target === wrap) end(false); };
+    yes.focus();
+  });
+}
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } };
 const openPanel = kind => api.call('openPanel', kind);
@@ -218,7 +239,7 @@ async function renderSettings() {
     sel.value = L.choice;
     sel.onchange = async () => {
       const r = await api.call('langSet', sel.value);
-      if (r && r.restart && confirm(window.SakuraI18n ? SakuraI18n.t('Sakura startet neu, damit die neue Sprache überall gilt.') : 'Sakura startet neu, damit die neue Sprache überall gilt.')) api.call('relaunch');
+      if (r && r.restart && await ask('Sakura startet neu, damit die neue Sprache überall gilt.', 'Jetzt neu starten')) api.call('relaunch');
     };
   });
   bindDesign(p);
@@ -258,8 +279,8 @@ async function renderSettings() {
   };
   $('#tw-emotes').onchange = e => api.call('setPrefs', { twitchEmotes: e.target.checked });
   $('#tw-bgaudio').onchange = e => api.call('setPrefs', { twitchBgAudio: e.target.checked });
-  $('#tw-points').onchange = e => {
-    if (e.target.checked && !confirm('Automatisches Abholen von Kanalpunkten verstößt gegen die Regeln von Twitch und kann zu einer Kontosperre führen. Trotzdem einschalten?')) { e.target.checked = false; return; }
+  $('#tw-points').onchange = async e => {
+    if (e.target.checked && !await ask('Automatisches Abholen von Kanalpunkten verstößt gegen die Regeln von Twitch und kann zu einer Kontosperre führen. Trotzdem einschalten?', 'Einschalten')) { e.target.checked = false; return; }
     api.call('setPrefs', { twitchPoints: e.target.checked });
   };
   $('#vd-resume').onchange = e => api.call('setPrefs', { videoResume: e.target.checked });
@@ -304,7 +325,7 @@ async function renderSettings() {
   $('#datadir').onclick = () => api.call('openDataFolder');
   renderPerms(await api.call('permList'));
   $('#tt-on').onchange = e => api.call('ttSet', e.target.checked);
-  $('#tt-clear').onclick = async () => { if (!confirm('Alle gespeicherten Stände der Zeitreise löschen?')) return; const r = await api.call('ttClear'); $('#tt-clear').textContent = 'Gelöscht'; $('#tt-clear').disabled = true; return r; };
+  $('#tt-clear').onclick = async () => { if (!await ask('Alle gespeicherten Stände der Zeitreise löschen?', 'Löschen', true)) return; const r = await api.call('ttClear'); $('#tt-clear').textContent = 'Gelöscht'; $('#tt-clear').disabled = true; return r; };
   bindSync();
   bindImport();
 }
@@ -535,7 +556,7 @@ async function bindContainers(p) {
     api.call('setPrefs', { containerNames: names });
   });
   box.querySelectorAll('[data-clear]').forEach(b => b.onclick = async () => {
-    if (!confirm('Alle Cookies und Anmeldungen dieses Kontos löschen?')) return;
+    if (!await ask('Alle Cookies und Anmeldungen dieses Kontos löschen?', 'Löschen', true)) return;
     await api.call('clearContainer', Number(b.dataset.clear));
     b.textContent = 'Gelöscht'; b.disabled = true;
   });
@@ -644,7 +665,7 @@ function bindSync() {
   };
   const unlock = reset => async () => {
     const pw = $('#s-sync').value;
-    if (reset && !confirm('Die Daten auf dem Server werden durch die Daten dieses PCs ersetzt und mit dem eingegebenen Passwort neu verschlüsselt. Fortfahren?')) return;
+    if (reset && !await ask('Die Daten auf dem Server werden durch die Daten dieses PCs ersetzt und mit dem eingegebenen Passwort neu verschlüsselt. Fortfahren?', 'Fortfahren')) return;
     if (reset && !pw) return showErr('Gib oben das neue Sync-Passwort ein.');
     busy(true);
     const r = await api.call('syncUnlock', { password: pw, reset });
@@ -685,13 +706,13 @@ function bindSync() {
   };
   if ($('#s-copy')) $('#s-copy').onclick = async () => { await api.call('copyText', $('#s-code').textContent); $('#s-copy').textContent = 'Kopiert'; };
   if ($('#s-renew')) $('#s-renew').onclick = async () => {
-    if (!confirm('Neuen Sync-Code erstellen? Der alte Code funktioniert danach nicht mehr – gib auf deinen anderen Geräten den neuen ein.')) return;
+    if (!await ask('Neuen Sync-Code erstellen? Der alte Code funktioniert danach nicht mehr – gib auf deinen anderen Geräten den neuen ein.', 'Erstellen')) return;
     showErr(''); busy(true); codeDone(await api.call('syncRenewCode'));
   };
   if ($('#s-delete')) $('#s-delete').onclick = async () => {
     const wipe = $('#s-wipe').checked;
-    if (!confirm(wipe ? 'Sync-Code löschen und auf allen anderen Geräten Lesezeichen, Kacheln, Verlauf und Skripte entfernen? Das lässt sich nicht rückgängig machen.'
-      : 'Sync-Code löschen? Alle Geräte trennen sich, die Daten beim Sync-Dienst werden gelöscht.')) return;
+    if (!await ask(wipe ? 'Sync-Code löschen und auf allen anderen Geräten Lesezeichen, Kacheln, Verlauf und Skripte entfernen? Das lässt sich nicht rückgängig machen.'
+      : 'Sync-Code löschen? Alle Geräte trennen sich, die Daten beim Sync-Dienst werden gelöscht.', 'Löschen', true)) return;
     showErr(''); busy(true);
     const r = await api.call('syncDeleteCode', { wipe });
     if (r && r.failed) { busy(false); return showErr(r.message); }

@@ -464,6 +464,28 @@ function focusAddress() {
 }
 api.on('focus-address', focusAddress);
 
+// Rückfrage im Sakura-Stil statt Windows-confirm – gibt true/false zurück
+function uiConfirm(text, okText = 'OK', danger = false) {
+  const T = t => (window.SakuraI18n ? SakuraI18n.t(t) : t);
+  return new Promise(done => {
+    const old = document.getElementById('uiask'); if (old) old.remove();
+    const wrap = document.createElement('div'); wrap.id = 'uiask';
+    const box = document.createElement('div'); box.className = 'pop'; box.setAttribute('role', 'alertdialog');
+    const p = document.createElement('p'); p.textContent = T(text);
+    const row = document.createElement('div'); row.className = 'row';
+    const no = document.createElement('button'); no.className = 'btn'; no.textContent = T('Abbrechen');
+    const yes = document.createElement('button'); yes.className = 'btn primary' + (danger ? ' danger' : ''); yes.textContent = T(okText);
+    row.append(no, yes); box.append(p, row); wrap.append(box); document.body.append(wrap);
+    const key = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(false); } };
+    const end = v => { wrap.remove(); document.removeEventListener('keydown', key, true); done(v); };
+    document.addEventListener('keydown', key, true);
+    no.onclick = e => { e.stopPropagation(); end(false); };
+    yes.onclick = e => { e.stopPropagation(); end(true); };
+    wrap.addEventListener('mousedown', e => { e.stopPropagation(); if (e.target === wrap) end(false); });
+    yes.focus();
+  });
+}
+
 // ------------------------------------------------------------ Overlays
 function openOverlay(kind) {
   if (closingT) finishClose(false);
@@ -1348,7 +1370,7 @@ async function renderProfiles(note = '') {
       inp.onkeydown = async ev => { if (ev.key === 'Enter' && inp.value.trim()) { await api.call('profileUpdate', { id, name: inp.value }); renderProfiles(); } if (ev.key === 'Escape') renderProfiles(); };
       inp.onclick = ev => ev.stopPropagation();
     }
-    if (b.dataset.act === 'del' && confirm(`Profil „${p.name}“ mit allen Lesezeichen, Passwörtern und Daten löschen? Das lässt sich nicht rückgängig machen.`)) {
+    if (b.dataset.act === 'del' && await uiConfirm(`Profil „${p.name}“ mit allen Lesezeichen, Passwörtern und Daten löschen? Das lässt sich nicht rückgängig machen.`, 'Löschen', true)) {
       const r = await api.call('profileRemove', id); renderProfiles(r && r.error ? r.error : '');
     }
   };
@@ -1463,7 +1485,7 @@ async function renderPasswords(filter = '', note = null) {
     body.innerHTML = `<p class="p-empty">Der Passwortmanager ist ausgeschaltet. Sakura fragt nicht nach dem Speichern und füllt nichts aus.${d.entries.length ? ' Deine gespeicherten Passwörter sind noch da.' : ''}</p>
       <div class="row"><button class="btn primary" id="pw-enable">Einschalten</button>${d.entries.length ? '<button class="btn danger" id="pw-clear">Alle Passwörter löschen</button>' : ''}</div>`;
     $('#pw-enable').onclick = async () => { await api.call('setPrefs', { passwordManager: true }); renderPasswords(); };
-    if ($('#pw-clear')) $('#pw-clear').onclick = async () => { if (confirm('Alle gespeicherten Passwörter endgültig löschen?')) { await api.call('pwClear'); renderPasswords(); } };
+    if ($('#pw-clear')) $('#pw-clear').onclick = async () => { if (await uiConfirm('Alle gespeicherten Passwörter endgültig löschen?', 'Löschen', true)) { await api.call('pwClear'); renderPasswords(); } };
     return;
   }
   body.innerHTML = !d.available
@@ -1487,7 +1509,7 @@ async function renderPasswords(filter = '', note = null) {
   const s = body.querySelector('.p-search');
   s.oninput = () => { const pos = s.selectionStart; renderPasswords(s.value).then(() => { const n = $('#panel-body .p-search'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } }); };
   $('#pw-off').onclick = async () => { await api.call('setPrefs', { passwordManager: false }); renderPasswords(); };
-  if ($('#pw-clear')) $('#pw-clear').onclick = async () => { if (confirm('Alle gespeicherten Passwörter endgültig löschen?')) { await api.call('pwClear'); renderPasswords(s.value); } };
+  if ($('#pw-clear')) $('#pw-clear').onclick = async () => { if (await uiConfirm('Alle gespeicherten Passwörter endgültig löschen?', 'Löschen', true)) { await api.call('pwClear'); renderPasswords(s.value); } };
   $('#pw-import').onclick = async () => { const r = await api.call('pwImport'); if (r) renderPasswords(s.value, r); };
   $('#pw-check').onclick = async () => {
     $('#pw-check').disabled = true; $('#pw-check').textContent = 'Prüfe …';
@@ -1502,7 +1524,7 @@ async function renderPasswords(filter = '', note = null) {
       if (v.hidden) { v.textContent = await api.call('pwReveal', id) || ''; v.hidden = false; } else { v.hidden = true; v.textContent = ''; }
     }
     if (b.dataset.act === 'copy') { await api.call('pwCopy', id); b.title = 'Kopiert – wird nach 30 Sekunden gelöscht'; b.classList.add('done'); }
-    if (b.dataset.act === 'del') { if (confirm('Dieses Passwort löschen?')) { await api.call('pwDelete', id); renderPasswords(s.value); } }
+    if (b.dataset.act === 'del') { if (await uiConfirm('Dieses Passwort löschen?', 'Löschen', true)) { await api.call('pwDelete', id); renderPasswords(s.value); } }
     if (b.dataset.act === 'edit') {
       const entry = d.entries.find(x => x.id === id);
       const form = document.createElement('div');
@@ -1833,7 +1855,7 @@ $('#space-list').addEventListener('click', e => { const b = e.target.closest('[d
 $('#space-name').addEventListener('input', e => api.call('spaceUpdate', { id: S.spaceId, patch: { name: e.target.value } }));
 $('#space-colors').addEventListener('click', e => { const b = e.target.closest('[data-color]'); if (b) api.call('spaceUpdate', { id: S.spaceId, patch: { color: b.dataset.color } }); });
 $('#space-new').onclick = async () => { await api.call('spaceNew', {}); setTimeout(() => { $('#space-name').focus(); $('#space-name').select(); }, 60); };
-$('#space-del').onclick = () => { if (confirm('Diesen Arbeitsbereich mit allen seinen Tabs schließen?')) { api.call('spaceRemove', S.spaceId); closeOverlay(); } };
+$('#space-del').onclick = async () => { if (await uiConfirm('Diesen Arbeitsbereich mit allen seinen Tabs schließen?', 'Schließen', true)) { api.call('spaceRemove', S.spaceId); closeOverlay(); } };
 
 // ------------------------------------------------------------ Tab-Vorschau
 let tpTimer = null, tpFor = null, tpShown = false;
