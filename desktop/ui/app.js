@@ -283,6 +283,14 @@ let pendingGroupEdit = null;
 const seenTabs = new Set(), freshAt = new Map();
 // Tab schließen: erst schrumpfen und ausblenden, dann wirklich schließen
 const closingAt = new Map();
+let closePress = null;
+document.addEventListener('mouseup', e => {
+  const p = closePress; closePress = null;
+  if (!p || e.button !== 0 || Date.now() - p.at > 1500) return;
+  const btn = e.target.closest && e.target.closest('#tabs .close');
+  const tab = btn && btn.closest('[data-id]');
+  if (tab && String(tab.dataset.id) === String(p.id)) closeTabAnimated(p.id);
+});
 function closeTabAnimated(id) {
   if (closingAt.has(id)) return;
   if (document.body.classList.contains('no-anim') || matchMedia('(prefers-reduced-motion: reduce)').matches) { api.call('closeTab', id); return; }
@@ -345,7 +353,9 @@ function renderTabs() {
       else if (e.button === 0 && !e.target.closest('.close')) api.call('activate', t.id);
     });
     el.addEventListener('contextmenu', e => { e.preventDefault(); api.call('tabMenu', t.id); });
-    el.querySelector('.close').addEventListener('click', e => { e.stopPropagation(); closeTabAnimated(t.id); });
+    // Schließen beim Loslassen – auch wenn die Leiste zwischen Drücken und Loslassen neu gezeichnet wurde
+    // (Titel/Ton ändern sich laufend, dann ging der Klick sonst verloren)
+    el.querySelector('.close').addEventListener('mousedown', e => { if (e.button === 0) { e.stopPropagation(); closePress = { id: t.id, at: Date.now() }; } });
     el.addEventListener('dragstart', e => {
       e.dataTransfer.setData('text/sakura-tab', String(t.id));
       e.dataTransfer.effectAllowed = 'move';
