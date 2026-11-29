@@ -220,6 +220,17 @@ function shim() {
     addUrl(d, cb) { return ret(undefined, cb); }, deleteUrl(d, cb) { return ret(undefined, cb); }, deleteRange(d, cb) { return ret(undefined, cb); }, deleteAll(cb) { return ret(undefined, cb); } });
   def('sessions', { onChanged: ev(), MAX_SESSION_RESULTS: 25, getRecentlyClosed(f, cb) { return ret([], typeof f === 'function' ? f : cb); }, getDevices(f, cb) { return ret([], typeof f === 'function' ? f : cb); }, restore(id, cb) { return ret(null, typeof id === 'function' ? id : cb); } });
   def('topSites', { get(cb) { return ret([], cb); } });
+  // ---- privacy: Browser-Einstellungen (z. B. „Passwörter speichern“) – Passwortmanager schalten das ab
+  const setting = v => { let val = v; const onChange = ev(); return { onChange,
+    get(d, cb) { return ret({ value: val, levelOfControl: 'controllable_by_this_extension' }, cb); },
+    set(d, cb) { if (d && 'value' in d) { val = d.value; onChange._emit({ value: val, levelOfControl: 'controlled_by_this_extension' }); } return ret(undefined, cb); },
+    clear(d, cb) { val = v; return ret(undefined, cb); } }; };
+  def('privacy', {
+    services: { passwordSavingEnabled: setting(true), autofillEnabled: setting(true), autofillAddressEnabled: setting(true), autofillCreditCardEnabled: setting(true),
+      alternateErrorPagesEnabled: setting(false), safeBrowsingEnabled: setting(true), searchSuggestEnabled: setting(true), spellingServiceEnabled: setting(false), translationServiceEnabled: setting(false) },
+    network: { networkPredictionEnabled: setting(true), webRTCIPHandlingPolicy: setting('default') },
+    websites: { thirdPartyCookiesAllowed: setting(true), hyperlinkAuditingEnabled: setting(false), referrersEnabled: setting(true), doNotTrackEnabled: setting(false), protectedContentEnabled: setting(true) }
+  });
   def('cookies', { onChanged: ev(), get(d, cb) { return ret(null, cb); }, getAll(d, cb) { return ret([], cb); }, set(d, cb) { return ret(null, cb); }, remove(d, cb) { return ret(null, cb); }, getAllCookieStores(cb) { return ret([{ id: '0', tabIds: [] }], cb); } });
 
   try { console.warn('[Sakura] Ersatzteile für Chrome-Funktionen aktiv (' + (typeof window !== 'undefined' ? 'Fenster' : 'Hintergrund') + ')'); } catch (x) {}

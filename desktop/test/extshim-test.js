@@ -35,6 +35,8 @@ shim();
   await chrome.storage.session.set({ a: 1 }); assert.deepEqual(await chrome.storage.session.get('a'), { a: 1 });
   const port = chrome.runtime.connectNative('x'); let gone = false; port.onDisconnect.addListener(() => { gone = true; });
   await new Promise(r => setTimeout(r, 10)); assert(gone, 'PC-Programm: Verbindung endet sauber');
+  await chrome.privacy.services.passwordSavingEnabled.set({ value: false });
+  assert.equal((await chrome.privacy.services.passwordSavingEnabled.get({})).value, false, 'privacy');
   shim(); // zweimal: nichts doppelt
   delete globalThis.chrome;
   // Gesperrter Name + „browser“ als zweiter Name (neuere Chromium-Versionen, NordPass nimmt den)
