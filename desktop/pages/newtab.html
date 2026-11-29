@@ -37,6 +37,51 @@
   .wd b { font-weight: 600; color: var(--sakura); }
   /* Aufgabenliste – dann ist unten kein Platz fürs Tageszitat */
   body:has(#todo:not([hidden]) .td) #quote, body:has(#deals:not([hidden])) #quote { display: none; }
+  main { justify-content: safe center; overflow-y: auto; scrollbar-width: none; }
+  .w-off { display: none !important; }
+  main.tall #quote { position: static; margin-top: 26px; }
+  #note, #cal { margin: 24px 0 0; max-width: 560px; }
+  #note[hidden], #cal[hidden] { display: none; }
+  #note h2, #cal h2 { margin: 0 0 8px 4px; font: 400 15px var(--mincho); color: var(--usuzumi); }
+  #note textarea { width: 100%; min-height: 90px; resize: vertical; padding: 12px 14px; border: 0; outline: 0; border-radius: 14px; font: 14px/1.5 var(--gothic); color: var(--washi);
+    background: rgba(var(--fukai-rgb), .55); box-shadow: inset 0 0 0 1px rgba(var(--washi-rgb), .1); backdrop-filter: blur(14px); }
+  #note textarea:focus { box-shadow: inset 0 0 0 1.5px var(--sakura); }
+  .cal-box { display: inline-grid; grid-template-columns: repeat(7, 34px); gap: 2px; padding: 10px 12px; border-radius: 14px; background: rgba(var(--fukai-rgb), .55);
+    box-shadow: inset 0 0 0 1px rgba(var(--washi-rgb), .1); backdrop-filter: blur(14px); font-size: 13px; text-align: center; }
+  .cal-box b { color: var(--usuzumi); font-weight: 400; font-size: 11.5px; padding: 2px 0 4px; }
+  .cal-box span { padding: 6px 0; border-radius: 8px; color: var(--washi); }
+  .cal-box span.we { color: var(--usuzumi); }
+  .cal-box span.today { background: var(--sakura); color: var(--fukai); font-weight: 600; }
+  #customize { position: fixed; right: 22px; bottom: 22px; display: flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px 0 11px; border: 0; border-radius: 99px;
+    background: rgba(var(--fukai-rgb), .55); color: var(--washi); font: 13px var(--gothic); cursor: pointer; backdrop-filter: blur(14px);
+    box-shadow: inset 0 0 0 1px rgba(var(--washi-rgb), .12); opacity: .55; transition: opacity .2s; z-index: 5; }
+  #customize:hover, #customize:focus-visible { opacity: 1; }
+  #customize svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+  #drawer { position: fixed; top: 14px; right: 14px; bottom: 14px; width: min(340px, calc(100vw - 28px)); overflow-y: auto; padding: 18px 16px; z-index: 10; border-radius: 22px;
+    background: rgba(var(--pop-rgb), .72); color: var(--washi); backdrop-filter: blur(26px) saturate(1.4);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), 0 0 0 1px rgba(var(--washi-rgb), .1), 0 30px 60px rgba(4, 2, 12, .5); animation: drawer-in .28s cubic-bezier(.2, .8, .2, 1); }
+  #drawer[hidden] { display: none; }
+  @keyframes drawer-in { from { opacity: 0; transform: translateX(24px); } }
+  #drawer h2 { display: flex; align-items: center; margin: 0 0 6px; font: 400 21px var(--mincho); }
+  #drawer h2 button { margin-left: auto; width: 30px; height: 30px; border: 0; border-radius: 99px; background: rgba(var(--washi-rgb), .08); color: var(--washi); cursor: pointer; }
+  #drawer h3 { display: flex; align-items: baseline; gap: 8px; margin: 18px 2px 8px; font: 400 14px var(--mincho); color: var(--usuzumi); }
+  #drawer h3 small { font: 11.5px var(--gothic); margin-left: auto; }
+  #d-themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+  .th { display: grid; gap: 6px; padding: 6px; border: 0; border-radius: 12px; background: rgba(var(--washi-rgb), .05); color: var(--washi); font: 11.5px/1.25 var(--gothic); cursor: pointer; text-align: left; }
+  .th i { height: 34px; border-radius: 8px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); }
+  .th:hover { background: rgba(var(--washi-rgb), .1); }
+  .th.on { box-shadow: inset 0 0 0 1.5px var(--sakura); }
+  .wrow { display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 12px; margin-bottom: 4px; border-radius: 12px; background: rgba(var(--washi-rgb), .05); }
+  .wrow span { flex: 1; font-size: 14px; }
+  .wrow.off span { color: var(--usuzumi); }
+  .wrow button.mv { width: 28px; height: 28px; border: 0; border-radius: 8px; background: none; color: var(--usuzumi); cursor: pointer; font-size: 14px; }
+  .wrow button.mv:hover:not(:disabled) { background: rgba(var(--washi-rgb), .1); color: var(--washi); }
+  .wrow button.mv:disabled { opacity: .25; cursor: default; }
+  .sw { position: relative; width: 38px; height: 22px; border-radius: 99px; background: rgba(var(--washi-rgb), .18); border: 0; cursor: pointer; flex: none; transition: background .2s; }
+  .sw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--washi); transition: transform .2s; }
+  .sw[aria-checked="true"] { background: var(--sakura); }
+  .sw[aria-checked="true"]::after { transform: translateX(16px); background: var(--fukai); }
+  button.link { margin-top: 14px; border: 0; background: none; color: var(--usuzumi); font: 13px var(--gothic); cursor: pointer; text-decoration: underline; padding: 4px 2px; }
   #todo { margin: 24px 0 0; max-width: 560px; }
   #todo[hidden] { display: none; }
   #todo h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 8px 4px; font: 400 15px var(--mincho); color: var(--usuzumi); }
@@ -148,9 +193,21 @@
   </form>
   <div id="tiles"></div>
   <section id="todo" hidden></section>
+  <section id="note" hidden><h2>Notizzettel</h2><textarea id="note-in" maxlength="2000" placeholder="Schnell etwas notieren …" aria-label="Notizzettel"></textarea></section>
+  <section id="cal" hidden></section>
   <section id="deals" hidden></section>
   <p id="quote" hidden></p>
 </main>
+
+<button id="customize" title="Startseite anpassen: Widgets und Design"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span>Anpassen</span></button>
+<aside id="drawer" hidden aria-label="Startseite anpassen">
+  <h2>Startseite anpassen<button id="drawer-x" title="Schließen" aria-label="Schließen">✕</button></h2>
+  <h3>Design</h3>
+  <div id="d-themes"></div>
+  <h3>Widgets<small>Reihenfolge mit den Pfeilen</small></h3>
+  <div id="d-widgets"></div>
+  <button id="d-reset" class="link">Standard wiederherstellen</button>
+</aside>
 
 <dialog id="dlg">
   <form method="dialog" id="dlg-form">
@@ -241,7 +298,7 @@ async function weather(city) {
 function tokyoTime() { return new Date().toLocaleTimeString('de-DE', { timeZone: 'Asia/Tokyo', hour: '2-digit', minute: '2-digit' }); }
 async function renderWidgets() {
   const box = $('#widgets');
-  if (!widgetPrefs || widgetPrefs.ntWidgets === false) { box.hidden = true; $('#quote').hidden = true; return; }
+  if (!widgetPrefs || (!isOn('info') && !isOn('quote'))) { box.hidden = true; $('#quote').hidden = true; return; }
   box.hidden = false;
   const city = String(widgetPrefs.weatherCity || '').trim();
   box.innerHTML = `<span class="wd" title="Uhrzeit in Tokio"><small>東京</small><b id="wd-tokyo">${tokyoTime()}</b></span>` +
@@ -272,13 +329,116 @@ async function renderWidgets() {
   $('#quote').hidden = false;
 }
 setInterval(() => { const t = $('#wd-tokyo'); if (t) t.textContent = tokyoTime(); }, 15000);
-api.call('prefs').then(p => { widgetPrefs = p || {}; renderWidgets(); renderTodo(); renderDeals(); });
+api.call('prefs').then(p => { widgetPrefs = p || {}; renderAll(); });
+
+// ---------- Widgets: Reihenfolge und Sichtbarkeit (ntLayout, z. B. ['clock', 'search', '!info', …]; ! = ausgeblendet)
+const WIDGETS = [['clock', 'Uhr und Begrüßung'], ['info', 'Tokio-Zeit und Wetter'], ['search', 'Suche'], ['tiles', 'Kacheln'], ['todo', 'Aufgaben'],
+  ['note', 'Notizzettel'], ['calendar', 'Kalender'], ['deals', 'Gratis-Spiele'], ['quote', 'Tageszitat']];
+const W_EL = { clock: ['#greet', '#clock', '#date'], info: ['#widgets'], search: ['#search'], tiles: ['#tiles'], todo: ['#todo'], note: ['#note'], calendar: ['#cal'], deals: ['#deals'], quote: ['#quote'] };
+function layout() {
+  const p = widgetPrefs || {}, ids = WIDGETS.map(w => w[0]);
+  const saved = Array.isArray(p.ntLayout) ? p.ntLayout.map(String).filter(x => ids.includes(x.replace(/^!/, ''))) : [];
+  if (saved.length) { // fehlende (neue) Widgets ausgeblendet anhängen
+    const seen = new Set(saved.map(x => x.replace(/^!/, '')));
+    return saved.concat(ids.filter(id => !seen.has(id)).map(id => '!' + id));
+  }
+  // Noch nie angepasst: aus den alten Schaltern
+  const def = { info: p.ntWidgets !== false, quote: p.ntWidgets !== false, todo: p.ntTodo !== false, deals: !!p.gameDeals, note: false, calendar: false };
+  return ids.map(id => (id in def && !def[id] ? '!' : '') + id);
+}
+const isOn = id => layout().includes(id);
+function applyLayout() {
+  const l = layout();
+  l.forEach((x, i) => {
+    const id = x.replace(/^!/, ''), off = x.startsWith('!');
+    (W_EL[id] || []).forEach((sel, k) => { const el = $(sel); if (el) { el.style.order = i * 4 + k; el.classList.toggle('w-off', off); } });
+  });
+  // Wetterleiste sitzt dicht unter der Uhr – nur wenn sie direkt darauf folgt
+  const shown = l.filter(x => !x.startsWith('!'));
+  $('#widgets').style.margin = shown[shown.indexOf('info') - 1] === 'clock' ? '' : '0 0 20px 4px';
+}
+async function saveLayout(l) {
+  const on = id => l.includes(id);
+  const patch = { ntLayout: l, ntWidgets: on('info') || on('quote'), ntTodo: on('todo'), gameDeals: on('deals') };
+  Object.assign(widgetPrefs, patch);
+  renderAll();
+  await api.call('setWidgetPrefs', patch);
+}
+function setWidget(id, show) { saveLayout(layout().map(x => x.replace(/^!/, '') === id ? (show ? id : '!' + id) : x)); }
+function renderAll() { applyLayout(); renderWidgets(); renderTodo(); renderDeals(); renderNote(); renderCal(); if (!$('#drawer').hidden) paintDrawer(); setTimeout(fitMain, 300); }
+// Viele Widgets: Zitat nicht mehr unten anheften, sonst überdeckt es Kacheln
+function fitMain() { const m = $('main'); m.classList.remove('tall'); if (m.scrollHeight > m.clientHeight + 4) m.classList.add('tall'); }
+addEventListener('resize', () => setTimeout(fitMain, 150));
+
+// Notizzettel (wird mit den anderen Geräten abgeglichen)
+let noteT = null;
+function renderNote() {
+  const box = $('#note');
+  box.hidden = !isOn('note');
+  const ta = $('#note-in');
+  if (document.activeElement !== ta) ta.value = String((widgetPrefs && widgetPrefs.ntNote) || '');
+}
+$('#note-in').addEventListener('input', () => {
+  clearTimeout(noteT);
+  noteT = setTimeout(() => { const v = $('#note-in').value.slice(0, 2000); widgetPrefs.ntNote = v; api.call('setWidgetPrefs', { ntNote: v }); }, 600);
+});
+// Kalender: aktueller Monat, heute hervorgehoben
+function renderCal() {
+  const box = $('#cal');
+  box.hidden = !isOn('calendar');
+  if (box.hidden) return;
+  const now = new Date(), y = now.getFullYear(), m = now.getMonth();
+  const first = (new Date(y, m, 1).getDay() + 6) % 7, days = new Date(y, m + 1, 0).getDate();
+  const h = document.createElement('h2'); h.textContent = now.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
+  const g = document.createElement('div'); g.className = 'cal-box';
+  for (const d of ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']) { const b = document.createElement('b'); b.textContent = d; g.append(b); }
+  for (let i = 0; i < first; i++) g.append(document.createElement('i'));
+  for (let d = 1; d <= days; d++) {
+    const s = document.createElement('span'); s.textContent = d;
+    const wd = (first + d - 1) % 7;
+    if (wd >= 5) s.classList.add('we');
+    if (d === now.getDate()) s.classList.add('today');
+    g.append(s);
+  }
+  box.replaceChildren(h, g);
+}
+// Anpassen-Leiste: Design wählen, Widgets ein-/ausschalten und umsortieren
+function paintDrawer() {
+  const cur = (widgetPrefs && widgetPrefs.theme) || 'sakura';
+  const th = $('#d-themes'); th.replaceChildren();
+  for (const t of (window.SakuraThemes ? SakuraThemes.list : [])) {
+    const b = document.createElement('button'); b.className = 'th' + (t.id === cur ? ' on' : ''); b.title = t.label;
+    const i = document.createElement('i'); i.style.background = `linear-gradient(135deg, ${t.yoru} 0 55%, ${t.accent} 55%)`;
+    const l = document.createElement('span'); l.textContent = t.label.split(' – ')[0];
+    b.append(i, l);
+    b.onclick = async () => { widgetPrefs.theme = t.id; await api.call('setWidgetPrefs', { theme: t.id }); await applyTheme(); startPhotos(widgetPrefs); paintDrawer(); };
+    th.append(b);
+  }
+  const l = layout(), box = $('#d-widgets'); box.replaceChildren();
+  l.forEach((x, i) => {
+    const id = x.replace(/^!/, ''), off = x.startsWith('!');
+    const row = document.createElement('div'); row.className = 'wrow' + (off ? ' off' : '');
+    const name = document.createElement('span'); name.textContent = (WIDGETS.find(w => w[0] === id) || [id, id])[1];
+    const up = document.createElement('button'); up.className = 'mv'; up.textContent = '↑'; up.title = 'Nach oben'; up.disabled = i === 0;
+    const dn = document.createElement('button'); dn.className = 'mv'; dn.textContent = '↓'; dn.title = 'Nach unten'; dn.disabled = i === l.length - 1;
+    const sw = document.createElement('button'); sw.className = 'sw'; sw.setAttribute('role', 'switch'); sw.setAttribute('aria-checked', String(!off)); sw.setAttribute('aria-label', name.textContent + ' zeigen');
+    const move = d => { const n = l.slice(); [n[i], n[i + d]] = [n[i + d], n[i]]; saveLayout(n); };
+    up.onclick = () => move(-1); dn.onclick = () => move(1);
+    sw.onclick = () => setWidget(id, off);
+    row.append(name, up, dn, sw);
+    box.append(row);
+  });
+}
+$('#customize').onclick = () => { const d = $('#drawer'); d.hidden = !d.hidden; if (!d.hidden) paintDrawer(); };
+$('#drawer-x').onclick = () => { $('#drawer').hidden = true; };
+$('#d-reset').onclick = () => saveLayout(WIDGETS.map(w => (['note', 'calendar', 'deals'].includes(w[0]) ? '!' : '') + w[0]));
+addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#drawer').hidden) $('#drawer').hidden = true; });
 
 // ---------- Aufgabenliste (wird zwischen PC und Handy abgeglichen)
 let todoList = [];
 async function renderTodo(list) {
   const box = $('#todo');
-  if (!widgetPrefs || widgetPrefs.ntTodo === false || (await api.call('isPrivate'))) { box.hidden = true; return; }
+  if (!widgetPrefs || !isOn('todo') || (await api.call('isPrivate'))) { box.hidden = true; return; }
   todoList = Array.isArray(list) ? list : ((await api.call('todo', { cmd: 'list' })) || []);
   const done = todoList.filter(t => t.done).length;
   box.innerHTML = `<h2>Aufgaben${done ? `<button id="td-clear">Erledigte entfernen (${done})</button>` : ''}</h2><div class="todo-box">` +
@@ -294,7 +454,7 @@ async function renderTodo(list) {
 // ---------- Gaming-Deals: aktuelle Gratis-Spiele
 async function renderDeals() {
   const box = $('#deals');
-  if (!widgetPrefs || !widgetPrefs.gameDeals) { box.hidden = true; return; }
+  if (!widgetPrefs || !isOn('deals')) { box.hidden = true; return; }
   const list = await api.call('gameDeals');
   if (!Array.isArray(list) || !list.length) { box.hidden = true; return; }
   const left = end => { if (!end) return ''; const d = Math.ceil((end - Date.now()) / 864e5); return d <= 1 ? 'nur noch heute' : `noch ${d} Tage`; };
@@ -303,7 +463,7 @@ async function renderDeals() {
       <div><b>${esc(g.title)}</b><small>${esc(g.store)}${g.worth ? ` · <s>${esc(g.worth)}</s>` : ''}${g.end ? ' · ' + esc(left(g.end)) : ''}</small></div></a>`).join('') + '</div>';
   box.hidden = false;
   box.querySelectorAll('img').forEach(i => i.onerror = () => i.remove());
-  $('#deals-off').onclick = async () => { await api.call('setWidgetPrefs', { gameDeals: false }); widgetPrefs.gameDeals = false; box.hidden = true; };
+  $('#deals-off').onclick = () => setWidget('deals', false);
 }
 
 // ---------- Suche
@@ -559,7 +719,7 @@ if (window.sakura && window.sakura.onTheme) window.sakura.onTheme(() => applyThe
   if (await api.call('isPrivate')) $('#private').hidden = false;
 })();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) loadTiles(); });
-window.sakuraRefresh = () => { loadTiles(); applyTheme().then(startPhotos); api.call('prefs').then(p => { widgetPrefs = p || {}; renderWidgets(); }); }; // Android ruft das nach einer Synchronisation auf
+window.sakuraRefresh = () => { loadTiles(); applyTheme().then(startPhotos); api.call('prefs').then(p => { widgetPrefs = p || {}; renderAll(); }); }; // Android ruft das nach einer Synchronisation auf
 </script>
 </body>
 </html>

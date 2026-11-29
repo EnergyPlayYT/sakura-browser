@@ -27,6 +27,11 @@ setTimeout(async()=>{
   let sc = await page('saveShortcut',{title:'',url:'netflix.com'}); assert(sc.some(s=>s.title==='netflix.com'));
   const bad = await page('saveShortcut',{title:'x',url:'kein link'}); assert(bad.error);
   assert(Array.isArray(await page('builtinBackgrounds')), 'Liste der mitgelieferten Hintergrundbilder');
+  // Startseite anpassen: Reihenfolge, Notiz, Design – nur gültige Werte
+  { await page('setWidgetPrefs', { ntLayout: ['clock', '!info', 'x<y', 'note'], ntNote: 'a'.repeat(3000), theme: 'umi' });
+    let pr = await call('prefs'); assert.deepEqual(pr.ntLayout, ['clock', '!info', 'note']); assert.equal(pr.ntNote.length, 2000); assert.equal(pr.theme, 'umi');
+    await page('setWidgetPrefs', { theme: 'gibtsnicht' }); pr = await call('prefs'); assert.equal(pr.theme, 'umi', 'unbekanntes Design abgelehnt');
+    await page('setWidgetPrefs', { theme: 'sakura', ntLayout: [] }); }
   // Multistream: nur von sakura://multistream, Kanalnamen werden geprüft
   { const mp=(url, list)=>mock._handlers.page({sender:tabWc,senderFrame:{url, parent:null}},'multistream',list);
     assert.equal(await mp('sakura://newtab/', ['a1']), null);

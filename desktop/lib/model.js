@@ -30,6 +30,8 @@ const DEFAULT_PREFS = {
   ntWidgets: true,     // Startseite: Uhrzeit in Japan, Wetter, Tageszitat
   weatherCity: '',
   ntTodo: true,        // Startseite: Aufgabenliste
+  ntLayout: [],       // Startseite: Reihenfolge der Widgets, '!' = ausgeblendet (leer = Standard)
+  ntNote: '',         // Startseite: Notizzettel
   gameDeals: false,    // Startseite: aktuelle Gratis-Spiele (Epic, Steam, GOG …)     // Ort für das Wetter auf der Startseite
   phishWarn: true,     // vor bekannten Betrugsseiten warnen
   mouseGestures: true,

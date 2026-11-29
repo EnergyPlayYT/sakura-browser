@@ -1046,6 +1046,13 @@ class MainActivity : ComponentActivity() {
                 if (obj.has("ntWidgets")) p.put("ntWidgets", obj.optBoolean("ntWidgets"))
                 if (obj.has("gameDeals")) p.put("gameDeals", obj.optBoolean("gameDeals"))
                 if (obj.has("ntTodo")) p.put("ntTodo", obj.optBoolean("ntTodo"))
+                obj.optJSONArray("ntLayout")?.let { a ->
+                    val l = JSONArray()
+                    for (i in 0 until minOf(a.length(), 20)) { val x = a.optString(i); if (Regex("^!?[a-z]{2,12}$").matches(x)) l.put(x) }
+                    p.put("ntLayout", l)
+                }
+                if (obj.has("ntNote")) p.put("ntNote", obj.optString("ntNote").take(2000))
+                if (obj.has("theme") && Regex("^[a-z]{2,12}$").matches(obj.optString("theme"))) p.put("theme", obj.optString("theme"))
                 store.setPrefs(p)
                 send(JSONObject().put("ok", true))
             }

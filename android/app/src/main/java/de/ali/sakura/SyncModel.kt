@@ -45,6 +45,8 @@ object SyncModel {
         .put("weatherCity", "")
         .put("gameDeals", false)
         .put("ntTodo", true)
+        .put("ntLayout", JSONArray())
+        .put("ntNote", "")
         .put("readerSize", 20)
         .put("readerTheme", "sepia")
         .put("steamInfo", true)

@@ -3668,7 +3668,11 @@ const pageCommands = {
     if ('ntWidgets' in arg) patch.ntWidgets = !!arg.ntWidgets;
     if ('gameDeals' in arg) patch.gameDeals = !!arg.gameDeals;
     if ('ntTodo' in arg) patch.ntTodo = !!arg.ntTodo;
+    if (Array.isArray(arg.ntLayout)) patch.ntLayout = arg.ntLayout.map(String).filter(x => /^!?[a-z]{2,12}$/.test(x)).slice(0, 20);
+    if ('ntNote' in arg) patch.ntNote = String(arg.ntNote || '').slice(0, 2000);
+    if ('theme' in arg && Themes.list.some(t => t.id === arg.theme)) patch.theme = arg.theme;
     store.setPrefs(patch);
+    if (patch.theme) broadcastState();
     return { ok: true };
   },
   // Startseite: Aufgabenliste (wird abgeglichen)
