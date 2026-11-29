@@ -33,11 +33,18 @@ class TempMail {
   }
   /** Neue Adresse anlegen (ersetzt die alte) */
   async create(avoid) {
-    let last = null;
+    // Zugang, der zuletzt nicht antwortete, nur noch als letzten Versuch
+    avoid = avoid || (this.down && Date.now() - this.down.at < 30 * 60e3 ? this.down.api : null);
+    const errs = [];
     for (const api of APIS.filter(x => x !== avoid).concat(avoid ? [avoid] : [])) {
-      try { return await this.createAt(api); } catch (e) { last = e; }
+      try { return await this.createAt(api); } catch (e) {
+        if (/^Keine Verbindung/.test(e.message)) this.down = { api, at: Date.now() };
+        errs.push(e);
+      }
     }
-    throw last;
+    // alle Gründe nennen, nicht nur den letzten
+    if (errs.length > 1) throw new Error(errs.map(e => e.message).filter((m, i, a) => a.indexOf(m) === i).join(' · '));
+    throw errs[0];
   }
   async createAt(api) {
     const d = await this.json('/domains', { api });
@@ -69,6 +76,8 @@ class TempMail {
       // über den anderen Zugang anmelden (Post bleibt), sonst neue Adresse beim anderen Dienst
       if (/^Keine Verbindung/.test(e.message)) {
         const dead = a.api || APIS[0];
+        this.down = { api: dead, at: Date.now() };
+        const tries = [];
         for (const api of APIS.filter(x => x !== dead)) {
           try {
             const t = await this.json('/token', { method: 'POST', body: { address: a.address, password: a.password }, retry: false, api });
@@ -77,14 +86,14 @@ class TempMail {
               d = await this.json('/messages', { token: a.token });
               return this.list(d);
             }
-          } catch (x) { /* weiter versuchen */ }
+          } catch (x) { tries.push(new URL(api).host + ': ' + x.message); }
         }
         const prev = this.store.data.tempMail;
         let why = '';
         try { await this.create(dead); } catch (e2) { why = e2.message; }
         if (this.acc && this.acc.api !== dead) { this.renewed = 'down'; return []; }
         this.store.data.tempMail = prev; this.store.save();
-        if (why && why !== e.message) throw new Error(e.message + ' – ' + why);
+        throw new Error([e.message, ...tries, why].filter((m, i, l) => m && l.indexOf(m) === i).join(' · '));
       }
       throw e;
     }
