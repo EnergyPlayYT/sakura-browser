@@ -92,6 +92,9 @@ const GROUP_COLORS = ['sakura', 'sora', 'matcha', 'yamabuki', 'fuji', 'momiji', 
 let groupCounter = 0;
 const PANEL_URLS = /^(?:chrome|sakura|about):\/?\/?(extensions|downloads|history|bookmarks|settings|scripts)\b/i;
 
+// Windows-Taskleiste: gleiche Kennung wie die Verknüpfung vom Installer (appId in package.json). Ohne sie zeigt
+// Windows neben dem angehefteten Symbol ein zweites. Die Store-Version bekommt ihre Kennung vom Paket.
+if (process.platform === 'win32' && !process.windowsStore) { try { app.setAppUserModelId('de.ali.sakura'); } catch {} }
 // Profile: --sakura-profile=<id> startet Sakura mit eigenem Datenordner (muss vor allem anderen passieren)
 const ProfilesLib = require('./lib/profiles');
 const PROFILE_BASE = app.getPath('userData');
