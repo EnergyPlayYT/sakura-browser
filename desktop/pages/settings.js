@@ -744,7 +744,9 @@ function tagSections() {
   for (const sec of document.querySelectorAll('#content section.set')) {
     const h = sec.querySelector('h3');
     const title = h ? h.textContent.trim() : '';
-    const cat = CATS.find(c => c[2].includes(title));
+    // Überschriften können schon übersetzt sein (pages/i18n.js) – deutsch und übersetzt vergleichen
+    const tr = t => (window.SakuraI18n ? SakuraI18n.t(t) : t);
+    const cat = CATS.find(c => c[2].some(t => t === title || tr(t) === title));
     sec.dataset.cat = cat ? cat[0] : 'privacy';
   }
 }
