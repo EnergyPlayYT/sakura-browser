@@ -69,6 +69,24 @@
   .trust li { display: flex; align-items: center; gap: 7px; }
   .trust li::before { content: ""; width: 15px; height: 15px; flex: none; border-radius: 50%; background: rgba(var(--sakura-rgb), .18) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8.2l2.2 2.2 4.8-4.8' fill='none' stroke='%23F2B3C5' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/100% no-repeat; }
   .note { margin-top: 12px; font-size: 14px; color: var(--usuzumi); }
+  /* Einzigartiges */
+  .sig { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  .sig .card { padding: 22px; }
+  .sig .tag { display: inline-block; margin-bottom: 12px; padding: 3px 10px; border-radius: 99px; font-size: 12px; color: var(--fukai); background: var(--sakura); font-weight: 600; }
+  .tabs { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0 auto 22px; }
+  .tabs button { border: 0; cursor: pointer; padding: 10px 18px; border-radius: 99px; font: 600 15px var(--gothic); color: var(--usuzumi); background: var(--glass); box-shadow: var(--rim); transition: background .2s, color .2s; }
+  .tabs button[aria-selected="true"] { background: var(--sakura); color: var(--fukai); }
+  .pane { max-width: 900px; margin: 0 auto; display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px 26px; padding: 26px 30px; border-radius: 24px; background: var(--glass); box-shadow: var(--rim); }
+  .pane[hidden] { display: none; }
+  .pane div b { display: block; font-weight: 600; }
+  .pane div span { color: var(--usuzumi); font-size: 14.5px; }
+  .all { max-width: 900px; margin: 26px auto 0; }
+  .all summary { cursor: pointer; list-style: none; text-align: center; padding: 14px; border-radius: 18px; font-weight: 600; background: var(--glass); box-shadow: var(--rim); }
+  .all summary::-webkit-details-marker { display: none; }
+  .all .cols { columns: 3 240px; column-gap: 28px; padding: 26px 8px 0; }
+  .all h4 { margin: 0 0 6px; font: 400 18px var(--mincho); color: var(--sakura); break-after: avoid; }
+  .all ul { margin: 0 0 18px; padding-left: 18px; color: var(--usuzumi); font-size: 14.5px; break-inside: avoid-column; }
+  .all li { margin: 3px 0; }
   /* Vergleich */
   .cmp { max-width: 820px; margin: 0 auto; border-radius: 24px; overflow: hidden; background: var(--glass); box-shadow: var(--rim); }
   .cmp table { width: 100%; border-collapse: collapse; font-size: 15.5px; }
@@ -127,6 +145,10 @@
   .reveal { opacity: 0; transform: translateY(24px); transition: opacity .9s var(--ease), transform .9s var(--ease); }
   .reveal.in { opacity: 1; transform: none; }
   @media (max-width: 900px) {
+    .sig { grid-template-columns: 1fr 1fr; } .pane { grid-template-columns: 1fr; padding: 20px; }
+  }
+  @media (max-width: 560px) {
+    .sig { grid-template-columns: 1fr; }
     .cmp th, .cmp td { padding: 11px 10px; font-size: 14px; } .cmp td:nth-child(n+2), .cmp th:nth-child(n+2) { width: 74px; }
     .hero { grid-template-columns: 1fr; padding-top: 44px; } .grid, .steps { grid-template-columns: 1fr; } nav .links a:not(.cta) { display: none; }
     .shot { transform: none; } .shot .phone { display: none; } .gallery { grid-template-columns: 1fr; } .gallery figure:first-child { grid-row: auto; }
@@ -138,7 +160,7 @@
 <canvas id="petals" aria-hidden="true"></canvas>
 <nav class="wrap" aria-label="Hauptmenü">
   <a class="logo" href="#"><span class="seal">桜</span>Sakura</a>
-  <div class="links"><a href="#funktionen">Funktionen</a><a href="#vergleich">Vergleich</a><a href="#bilder">Bilder</a><a href="#fragen">Fragen</a><a class="cta" href="#download">Herunterladen</a></div>
+  <div class="links"><a href="#funktionen">Funktionen</a><a href="#ideen">Ideen</a><a href="#vergleich">Vergleich</a><a href="#bilder">Bilder</a><a href="#fragen">Fragen</a><a class="cta" href="#download">Herunterladen</a></div>
 </nav>
 
 <main>
@@ -183,6 +205,36 @@
       <div class="card reveal"><div class="ico"><svg viewBox="0 0 24 24"><path d="M4 6h16v12H4z"/><path d="M4 7l8 6 8-6"/></svg></div><h3>Wegwerf-E-Mail</h3><p>Eine Adresse für Anmeldungen und Gewinnspiele – mit einem Rechtsklick ins Formular. Dein echtes Postfach bleibt sauber.</p></div>
       <div class="card reveal"><div class="ico"><svg viewBox="0 0 24 24"><path d="M3 12l9-9h7v7l-9 9z"/><circle cx="15.5" cy="8.5" r="1.5"/></svg></div><h3>Preiswecker</h3><p>Ein Klick auf das Preisschild – Sakura meldet sich, wenn ein Produkt günstiger wird oder wieder lieferbar ist.</p></div>
     </div>
+  </div>
+</section>
+
+<section id="ideen">
+  <div class="wrap">
+    <div class="center reveal"><h2>Das gibt es so kaum woanders</h2>
+    <p class="sub">Kleine Ideen, die den Alltag im Netz schöner machen – alle eingebaut, ohne Erweiterung.</p></div>
+    <div class="sig">
+      <div class="card reveal"><span class="tag">Sakura-Idee</span><h3>Tab-Garten</h3><p>Lange nicht genutzte Tabs verblühen sichtbar wie Blumen – ein Klick räumt sie ins Tab-Archiv.</p></div>
+      <div class="card reveal"><span class="tag">Sakura-Idee</span><h3>Gemeinsam schauen</h3><p>Ein Video mit Freunden gleichzeitig schauen: Play, Pause und Spulen gelten für alle – über einen Raum-Code.</p></div>
+      <div class="card reveal"><span class="tag">Sakura-Idee</span><h3>Zeitreise</h3><p>Sakura hebt auf Wunsch frühere Stände besuchter Seiten auf. Was letzte Woche dort stand, siehst du später noch.</p></div>
+      <div class="card reveal"><span class="tag">Sakura-Idee</span><h3>Spiele-Overlay</h3><p>Ein Tab schwebt durchsichtig über deinem Spiel – Guide oder Stream, per Taste ein- und ausblenden, Klicks gehen durch.</p></div>
+      <div class="card reveal"><span class="tag">Sakura-Idee</span><h3>Clip der letzten 30 Sekunden</h3><p>Lustiger Moment im Stream? Ein Klick speichert die letzten 30 Sekunden als Video.</p></div>
+      <div class="card reveal"><span class="tag">Sakura-Idee</span><h3>Preiswecker</h3><p>Klick aufs Preisschild in der Adressleiste – Sakura meldet sich, wenn es günstiger wird oder wieder lieferbar ist.</p></div>
+      <div class="card reveal"><span class="tag">Sakura-Idee</span><h3>Wegwerf-E-Mail</h3><p>Rechtsklick ins E-Mail-Feld, und eine anonyme Adresse ist eingetragen. Die Post kommt direkt in Sakura an.</p></div>
+      <div class="card reveal"><span class="tag">Sakura-Idee</span><h3>Jahreszeiten-Design</h3><p>Die Startseite wechselt mit dem Jahr: Kirschblüten im Frühling, Glühwürmchen im Sommer, Blätter im Herbst, Schnee im Winter.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="fuer-dich">
+  <div class="wrap">
+    <div class="center reveal"><h2>Was suchst du?</h2><p class="sub">Wähl aus, was dir wichtig ist – Sakura hat für fast jeden etwas dabei.</p></div>
+    <div class="tabs reveal" role="tablist"><button role="tab" aria-selected="true" data-pane="0">Gaming</button><button role="tab" aria-selected="false" data-pane="1">Serien und Streams</button><button role="tab" aria-selected="false" data-pane="2">Shopping</button><button role="tab" aria-selected="false" data-pane="3">Lernen und Fokus</button><button role="tab" aria-selected="false" data-pane="4">Privatsphäre</button></div>
+      <div class="pane" role="tabpanel" data-pane="0"><div><b>Gaming-Modus</b><span>Erkennt laufende Spiele und bremst Sakura, damit das Spiel flüssig läuft.</span></div><div><b>Spiele-Overlay</b><span>Guides oder Streams durchsichtig über dem Spiel.</span></div><div><b>Gratis-Spiele</b><span>Aktuelle Gratis-Spiele von Epic, Steam, GOG und Prime auf der Startseite.</span></div><div><b>Steam-Infos</b><span>Spieler online, Spielzeit und Preisvergleich direkt auf Steam-Seiten.</span></div><div><b>Discord-Anzeige</b><span>„Surft mit Sakura“ im Discord-Profil – nur wenn du willst.</span></div><div><b>RAM- und CPU-Grenzen</b><span>Hintergrund-Tabs schlafen, bevor der PC ins Schwitzen kommt.</span></div></div>
+      <div class="pane" role="tabpanel" data-pane="1" hidden><div><b>YouTube ohne Werbung</b><span>Werbung überspringen, Sponsor-Abschnitte auslassen, Wunsch-Qualität.</span></div><div><b>Weiterschauen</b><span>Merkt sich auf jeder Seite, wo du im Video warst – auch bei Netflix & Co.</span></div><div><b>Intro überspringen</b><span>Und nächste Folge automatisch – plus Sleep-Timer zum Einschlafen.</span></div><div><b>Twitch-Extras</b><span>7TV-, BTTV- und FFZ-Emotes, Nur-Ton im Hintergrund, Multistream mit bis zu vier Streams.</span></div><div><b>Live-Meldung</b><span>Sakura sagt Bescheid, wenn dein Streamer oder YouTuber live geht.</span></div><div><b>AniList</b><span>Geschaute Anime-Folgen trägt Sakura automatisch in deine Liste ein.</span></div><div><b>Kino-Modus und Ton</b><span>Alles außer dem Video abdunkeln, Bass- und Dialog-Verstärker, Lautstärke pro Tab.</span></div><div><b>Streamer-Modus</b><span>Läuft OBS, werden private Daten im Browser unscharf.</span></div></div>
+      <div class="pane" role="tabpanel" data-pane="2" hidden><div><b>Preiswecker</b><span>Meldung bei Preissenkung, mit Preisverlauf.</span></div><div><b>Wieder verfügbar</b><span>Meldung, wenn Ausverkauftes wieder lieferbar ist.</span></div><div><b>Wegwerf-E-Mail</b><span>Für Gutscheine und Newsletter, ohne Spam im echten Postfach.</span></div><div><b>Cookie-Banner weg</b><span>Sakura lehnt Zustimmungsfenster automatisch ab.</span></div><div><b>Betrugswarnung</b><span>Warnt vor bekannten Fake-Shops und Phishing-Seiten.</span></div></div>
+      <div class="pane" role="tabpanel" data-pane="3" hidden><div><b>Fokus-Modus</b><span>Sperrt ablenkende Seiten zu festen Zeiten.</span></div><div><b>Bildschirmzeit</b><span>Wie lange warst du heute wo? Bleibt nur auf deinem PC.</span></div><div><b>Lesemodus und Vorlesen</b><span>Artikel ohne Ablenkung – und auf Wunsch mit natürlicher Stimme vorgelesen.</span></div><div><b>Notizen und Textmarker</b><span>Notizen und farbige Markierungen bleiben an der Webseite hängen.</span></div><div><b>KI-Seitenleiste</b><span>Seite zusammenfassen oder Begriffe erklären lassen – mit ChatGPT, Gemini oder Mistral.</span></div><div><b>Aufgaben und Notizzettel</b><span>Direkt auf der Startseite, abgeglichen mit dem Handy.</span></div><div><b>Arbeitsbereiche</b><span>Getrennte Tab-Sammlungen für Schule, Arbeit und Freizeit.</span></div><div><b>Ruhemodus</b><span>Zu festen Zeiten keine Benachrichtigungen und ruhigere Farben.</span></div></div>
+      <div class="pane" role="tabpanel" data-pane="4" hidden><div><b>Werbe- und Trackerblocker</b><span>Eingebaut, mit Zählung, was blockiert wurde.</span></div><div><b>Sync ohne Konto</b><span>PC und Handy verschlüsselt abgleichen – nur mit einem Code, kein Google-Konto.</span></div><div><b>Passwortmanager</b><span>Mit Leck-Prüfung, Passwort-Generator und PIN-Sperre.</span></div><div><b>Konto-Tabs</b><span>Bis zu fünf Konten gleichzeitig, z. B. zwei Google-Konten nebeneinander.</span></div><div><b>Profile</b><span>Mehrere Nutzer auf einem PC mit getrennten Daten.</span></div><div><b>Daten pro Seite löschen</b><span>Cache oder alle Daten nur einer Seite – per Klick aufs Schloss.</span></div></div>
+    <details class="all reveal"><summary>Alle 88 Funktionen anzeigen</summary><div class="cols"><div><h4>Tabs und Fenster</h4><ul><li>Arbeitsbereiche mit Farben</li><li>Tab-Gruppen</li><li>Vertikale Tabs</li><li>Geteilter Bildschirm</li><li>Tab-Suche über alle Fenster</li><li>Tab-Vorschau beim Überfahren</li><li>Tab-Garten und Tab-Archiv</li><li>Tabs schlafen legen</li><li>Sitzungen speichern</li><li>Geschlossene Tabs wieder öffnen</li><li>Tab ans Handy schicken</li><li>Befehlssuche (Strg+K)</li><li>Mausgesten</li><li>Link-Vorschau</li><li>Webseite als eigene App</li></ul></div><div><h4>Schutz und Privatsphäre</h4><ul><li>Werbe- und Trackerblocker</li><li>Cookie-Banner ablehnen</li><li>Popup-Blocker gegen Klickfallen</li><li>Warnung vor Betrugsseiten</li><li>Passwortmanager mit Leck-Prüfung</li><li>Passwort-Generator</li><li>PIN-Sperre für Verlauf und Passwörter</li><li>Konto-Tabs (bis zu 5 Konten)</li><li>Profile für mehrere Nutzer</li><li>Wegwerf-E-Mail</li><li>Daten pro Seite löschen</li><li>Berechtigungen merken und zurücksetzen</li><li>Streamer-Modus</li></ul></div><div><h4>Video, Musik und Streams</h4><ul><li>YouTube-Werbung überspringen</li><li>SponsorBlock</li><li>Wunsch-Videoqualität</li><li>Weiterschauen auf jeder Seite</li><li>Intro überspringen, nächste Folge</li><li>Sleep-Timer</li><li>Kino-Modus, Helligkeit, Equalizer</li><li>Lautstärke pro Tab</li><li>Bild-in-Bild und schwebendes Video</li><li>Medien-Leiste für alle Tabs</li><li>Clip der letzten 30 Sekunden</li><li>Gemeinsam schauen</li><li>Twitch-Emotes, Nur-Ton, Multistream</li><li>Live-Meldungen</li><li>AniList-Eintrag</li></ul></div><div><h4>Gaming</h4><ul><li>Gaming-Modus</li><li>Spiele-Overlay</li><li>Gratis-Spiele auf der Startseite</li><li>Steam-Infos und Preisvergleich</li><li>Discord-Anzeige</li><li>RAM- und CPU-Grenzen</li><li>Akku-Sparmodus</li></ul></div><div><h4>Lesen, Lernen, Arbeiten</h4><ul><li>Lesemodus</li><li>Vorlesen</li><li>Leseliste (offline)</li><li>Notizen an Webseiten</li><li>Textmarker</li><li>Übersetzen-Leiste</li><li>KI-Seitenleiste</li><li>Fokus-Modus</li><li>Bildschirmzeit</li><li>Ruhemodus und Benachrichtigungs-Zentrale</li><li>Ganze Seite als Bild</li><li>QR-Code der Seite</li><li>Bilder rückwärts suchen</li><li>Zeitreise</li><li>Seitenüberwachung</li></ul></div><div><h4>Shopping</h4><ul><li>Preiswecker mit Preisverlauf</li><li>Wieder-verfügbar-Meldung</li></ul></div><div><h4>Aussehen</h4><ul><li>18 Designs und eigene Akzentfarbe</li><li>Jahreszeiten-Design</li><li>Glas-Oberfläche</li><li>Startseite mit Widgets</li><li>Eigene Hintergrundbilder</li><li>Dunkelmodus pro Seite</li><li>Zoom pro Seite merken</li><li>8 Sprachen</li></ul></div><div><h4>Sync und Handy</h4><ul><li>Sync per Code, Ende-zu-Ende verschlüsselt</li><li>Sync per QR-Code</li><li>Passwörter abgleichen</li><li>Android-App mit Glas-Look</li><li>Wischgesten am Handy</li><li>Datensparmodus</li><li>Startbildschirm-Widget</li></ul></div><div><h4>Für Bastler</h4><ul><li>Chrome-Erweiterungen</li><li>Eigene Skripte</li><li>Import aus Chrome, Edge, Firefox (auch Cookies)</li><li>Lesezeichen aufräumen</li><li>Fernsteuerung für KI-Programme – mit Anzeige, was sie tut</li><li>Automatische Updates</li></ul></div></div></details>
   </div>
 </section>
 
@@ -301,6 +353,12 @@
     const when = ago < 1 ? 'gerade eben' : ago < 24 ? `vor ${ago} Stunde${ago === 1 ? '' : 'n'}` : new Date(rel.published_at).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
     verEls.forEach(v => v.textContent = `Version ${String(rel.tag_name).replace(/^v/, '')} · erschienen ${when} · aktualisiert sich von selbst`);
   }).catch(() => document.querySelectorAll('[data-ver]').forEach(v => v.textContent = 'Alle Versionen findest du auf GitHub.'));
+
+  // Reiter „Was suchst du?“
+  document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('.tabs button').forEach(x => x.setAttribute('aria-selected', String(x === b)));
+    document.querySelectorAll('.pane').forEach(p => p.hidden = p.dataset.pane !== b.dataset.pane);
+  }));
 
   // Sanftes Einblenden beim Scrollen
   const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: .12 });
