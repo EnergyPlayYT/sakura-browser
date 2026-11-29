@@ -213,11 +213,40 @@ function shim() {
   def('cookies', { onChanged: ev(), get(d, cb) { return ret(null, cb); }, getAll(d, cb) { return ret([], cb); }, set(d, cb) { return ret(null, cb); }, remove(d, cb) { return ret(null, cb); }, getAllCookieStores(cb) { return ret([{ id: '0', tabIds: [] }], cb); } });
 
   try { console.warn('[Sakura] Ersatzteile für Chrome-Funktionen aktiv (' + (typeof window !== 'undefined' ? 'Fenster' : 'Hintergrund') + ')'); } catch (x) {}
-  // Namen, die sich am chrome-Objekt nicht setzen ließen: chrome durch einen Stellvertreter ersetzen, der sie ergänzt
-  if (Object.keys(extra).length) {
-    const proxy = new Proxy(c, { get: (t, k) => (k in extra ? extra[k] : t[k]), has: (t, k) => k in extra || k in t });
-    try { Object.defineProperty(globalThis, 'chrome', { value: proxy, configurable: true, writable: true }); } catch (x) { try { globalThis.chrome = proxy; } catch (y) {} }
-  }
+  // Sicherheitsnetz: chrome durch einen Stellvertreter ersetzen. Fehlt ein Ereignis (on…) in einem Namensraum oder ein ganzer
+  // Namensraum, bekommt die Erweiterung einen harmlosen Ersatz statt abzustürzen – und das Fehlerprotokoll nennt ihn.
+  const said = new Set(), warn = n => { if (!said.has(n)) { said.add(n); try { console.warn('[Sakura] nachgebildet: chrome.' + n); } catch (x) {} } };
+  const evs = {}, nss = {};
+  const isEvent = p => typeof p === 'string' && /^on[A-Z]/.test(p);
+  const wrapNs = (name, ns) => new Proxy(ns, {
+    get(t, p) {
+      const v = t[p];
+      if (v !== undefined) return typeof v === 'function' ? v.bind(t) : v; // eigene Funktionen am echten Objekt aufrufen
+      if (isEvent(p)) { const k = name + '.' + p; if (!evs[k]) { evs[k] = ev(); warn(k); } return evs[k]; }
+      return v;
+    }
+  });
+  const stubNs = name => new Proxy({}, {
+    get(t, p) {
+      if (typeof p !== 'string' || p === 'then' || p === 'toJSON') return undefined;
+      if (isEvent(p)) return evs[name + '.' + p] || (evs[name + '.' + p] = ev());
+      if (/^[A-Z][A-Z0-9_]*$/.test(p)) return undefined; // Konstanten
+      return (...a) => ret(undefined, a.find(x => typeof x === 'function'));
+    }
+  });
+  const root = new Proxy(c, {
+    get(t, k) {
+      if (typeof k !== 'string') return t[k];
+      if (nss[k]) return nss[k];
+      const v = k in extra ? extra[k] : t[k];
+      if (v && typeof v === 'object' && !Array.isArray(v)) return (nss[k] = wrapNs(k, v));
+      if (v !== undefined) return v;
+      if (/^[a-z][a-zA-Z0-9]+$/.test(k) && k !== 'then' && k !== 'toJSON' && !k.startsWith('__')) { warn(k); return (nss[k] = stubNs(k)); }
+      return v;
+    },
+    has: (t, k) => k in extra || k in t
+  });
+  try { Object.defineProperty(globalThis, 'chrome', { value: root, configurable: true, writable: true }); } catch (x) { try { globalThis.chrome = root; } catch (y) {} }
 }
 
 // In Erweiterungs-Seiten (Fenster, Einstellungen): als Preload; shim() prüft selbst, ob es eine Erweiterung ist (chrome.runtime.id).
