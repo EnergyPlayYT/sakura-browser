@@ -622,7 +622,7 @@ function petals() {
   const c = $('#petals'), g = c.getContext('2d');
   let W, H, list = [];
   const kind = () => SC().fall || 'petals';
-  const size = () => { const dpr = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; c.width = W * dpr; c.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0); };
+  const size = () => { const dpr = 1; W = innerWidth; H = innerHeight; c.width = W * dpr; c.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0); };
   size(); addEventListener('resize', size);
   const make = y => {
     const k = kind();
@@ -635,16 +635,23 @@ function petals() {
   for (let i = 0; i < count(); i++) list.push(make(Math.random() * H));
   // Ahornblatt mit fünf Spitzen
   const leaf = s => { g.beginPath(); for (let i = 0; i < 10; i++) { const r = i % 2 ? s * .45 : s, a = -Math.PI / 2 + i * Math.PI / 5; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.closePath(); g.fill(); };
-  let last = performance.now();
-  (function frame(t) {
-    const dt = Math.min(3, (t - last) / 16.7); last = t;
+  // Sparsam: 30 Bilder pro Sekunde; nach 30 s ohne Maus und Tastatur fallen die letzten Blätter zu Ende und die Seite ruht
+  let last = performance.now(), active = performance.now(), sleeping = false, run = null;
+  const wake = () => { active = performance.now(); if (sleeping && !document.hidden) { sleeping = false; last = performance.now(); requestAnimationFrame(run); } };
+  for (const ev of ['mousemove', 'pointerdown', 'keydown', 'wheel', 'focus']) addEventListener(ev, wake, { passive: true });
+  document.addEventListener('visibilitychange', wake);
+  (run = function frame(t) {
+    if (t - last < 30) { requestAnimationFrame(frame); return; }
+    const dt = Math.min(4, (t - last) / 16.7); last = t;
+    const resting = t - active > 30000;
     if (kind() !== curKind) { curKind = kind(); list = []; for (let i = 0; i < count(); i++) list.push(make(Math.random() * H)); }
     g.clearRect(0, 0, W, H);
     const sc = SC();
     for (const p of list) {
       p.w += .02 * dt; p.a += p.va * dt;
       p.x += (p.vx + Math.sin(p.w) * (curKind === 'fireflies' ? .25 : .35)) * dt; p.y += p.vy * dt;
-      if (p.y > H + 20 || p.y < -30 || p.x < -30 || p.x > W + 40) Object.assign(p, make());
+      if (p.y > H + 20 || p.y < -30 || p.x < -30 || p.x > W + 40) { if (resting) { p.gone = true; continue; } Object.assign(p, make()); }
+      if (p.gone) { if (resting) continue; Object.assign(p, make()); p.gone = false; }
       g.save(); g.translate(p.x, p.y);
       if (curKind === 'snow') { g.globalAlpha = .75; g.fillStyle = '#FFFFFF'; g.beginPath(); g.arc(0, 0, p.s, 0, 7); g.fill(); }
       else if (curKind === 'fireflies') {
@@ -658,7 +665,8 @@ function petals() {
       g.restore();
     }
     g.globalAlpha = 1;
-    if (!document.hidden) requestAnimationFrame(frame); else document.addEventListener('visibilitychange', () => { last = performance.now(); requestAnimationFrame(frame); }, { once: true });
+    if (resting && list.every(p => p.gone)) { g.clearRect(0, 0, W, H); sleeping = true; return; }
+    if (!document.hidden) requestAnimationFrame(frame); else sleeping = true;
   })(last);
 }
 
