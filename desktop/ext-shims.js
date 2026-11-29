@@ -224,9 +224,11 @@ function shim() {
       if (v !== undefined) return typeof v === 'function' ? v.bind(t) : v; // eigene Funktionen am echten Objekt aufrufen
       if (isEvent(p)) { const k = name + '.' + p; if (!evs[k]) { evs[k] = ev(); warn(k); } return evs[k]; }
       return v;
-    }
+    },
+    has: (t, p) => p in t || isEvent(p) // Hilfsbibliotheken (z. B. webextension-polyfill) fragen erst „gibt es das?“
   });
   const stubNs = name => new Proxy({}, {
+    has: (t, p) => typeof p === 'string' && p !== 'then',
     get(t, p) {
       if (typeof p !== 'string' || p === 'then' || p === 'toJSON') return undefined;
       if (isEvent(p)) return evs[name + '.' + p] || (evs[name + '.' + p] = ev());
@@ -244,8 +246,15 @@ function shim() {
       if (/^[a-z][a-zA-Z0-9]+$/.test(k) && k !== 'then' && k !== 'toJSON' && !k.startsWith('__')) { warn(k); return (nss[k] = stubNs(k)); }
       return v;
     },
-    has: (t, k) => k in extra || k in t
+    has: (t, k) => k in extra || k in t || (typeof k === 'string' && /^[a-z][a-zA-Z0-9]+$/.test(k) && k !== 'then')
   });
+  // Absturz im Hintergrund: genaue Stelle (Zeile:Spalte) ins Protokoll, damit Sakura den Code dort nachschlagen kann
+  try {
+    if (typeof window === 'undefined' && typeof self !== 'undefined' && self.addEventListener) {
+      self.addEventListener('error', e => { try { console.warn('[Sakura] Fehlerstelle: ' + String(e.error && e.error.stack || e.message).split('\n').slice(0, 4).join(' | ')); } catch (x) {} });
+      self.addEventListener('unhandledrejection', e => { try { console.warn('[Sakura] Fehlerstelle (Promise): ' + String(e.reason && e.reason.stack || e.reason).split('\n').slice(0, 4).join(' | ')); } catch (x) {} });
+    }
+  } catch (x) {}
   try { Object.defineProperty(globalThis, 'chrome', { value: root, configurable: true, writable: true }); } catch (x) { try { globalThis.chrome = root; } catch (y) {} }
 }
 

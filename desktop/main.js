@@ -155,8 +155,21 @@ function theme() { return Themes.resolve({ ...store.prefs(), quietNight: quietAc
 const extLog = new Map(); // Erweiterungs-ID → [{ at, level, text }]
 function extLogAdd(id, level, text, where) {
   if (!id) return;
+  // „Fehlerstelle: … at …/datei.js:Zeile:Spalte“ → den Code an dieser Stelle aus der Erweiterung lesen
+  const m = /chrome-extension:\/\/[a-p]{32}\/([\w./-]+\.js):(\d+):(\d+)/.exec(String(text || ''));
+  if (m && extensions) {
+    try {
+      const e = (extensions.entries || []).find(x => x.id === id);
+      const file = e && path.join(e.path, m[1]);
+      if (file && file.startsWith(e.path) && fs.existsSync(file)) {
+        const line = fs.readFileSync(file, 'utf8').split('\n')[Number(m[2]) - 1] || '';
+        const col = Number(m[3]) - 1;
+        text += '  ⟶ Code: …' + line.slice(Math.max(0, col - 160), col + 60).replace(/\s+/g, ' ') + '…';
+      }
+    } catch {}
+  }
   const l = extLog.get(id) || [];
-  const line = String(text || '').slice(0, 500) + (where ? ` (${where})` : '');
+  const line = String(text || '').slice(0, 900) + (where ? ` (${where})` : '');
   if (l.length && l[l.length - 1].text === line) return;
   l.push({ at: Date.now(), level, text: line });
   if (l.length > 60) l.shift();
