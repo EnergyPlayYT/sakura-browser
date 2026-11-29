@@ -2,6 +2,8 @@
 // Zugangsdaten der Adresse bleiben nur auf diesem PC (store.data.tempMail).
 // Zwei baugleiche Dienste: lehnt einer ab, nimmt Sakura den anderen
 const APIS = ['https://api.mail.tm', 'https://api.mail.gw'];
+// Dritter Dienst, wenn beide nicht wollen: Guerrilla Mail – Adresse ohne Konto, nur mit Sitzungsschlüssel
+const GM = 'https://api.guerrillamail.com/ajax.php';
 const crypto = require('crypto');
 const rnd = (n, abc) => Array.from(crypto.randomBytes(n), b => abc[b % abc.length]).join('');
 
@@ -36,17 +38,39 @@ class TempMail {
     // Zugang, der zuletzt nicht antwortete, nur noch als letzten Versuch
     avoid = avoid || (this.down && Date.now() - this.down.at < 30 * 60e3 ? this.down.api : null);
     const errs = [];
-    for (const api of APIS.filter(x => x !== avoid).concat(avoid ? [avoid] : [])) {
+    for (const api of APIS.filter(x => x !== avoid).concat(avoid ? [avoid] : [], [GM])) {
       try { return await this.createAt(api); } catch (e) {
         if (/^Keine Verbindung/.test(e.message)) this.down = { api, at: Date.now() };
-        errs.push(e);
+        // bei welchem Dienst es hakt, steht vorne dran
+        errs.push(/^Keine Verbindung/.test(e.message) ? e : new Error(new URL(api).host + ': ' + e.message));
       }
     }
     // alle Gründe nennen, nicht nur den letzten
     if (errs.length > 1) throw new Error(errs.map(e => e.message).filter((m, i, a) => a.indexOf(m) === i).join(' · '));
     throw errs[0];
   }
+  /** Guerrilla Mail: einfache Abrufe mit Sitzungsschlüssel (sid_token) */
+  async gm(params) {
+    const url = GM + '?' + new URLSearchParams({ ...params, agent: 'Sakura' });
+    let r;
+    try { r = await this.fetch(url, { headers: { Accept: 'application/json' } }); } catch (e) {
+      await new Promise(res => setTimeout(res, this.fast ? 1 : 800));
+      try { r = await this.fetch(url, { headers: { Accept: 'application/json' } }); } catch (e2) {
+        throw new Error('Keine Verbindung zum E-Mail-Dienst – prüf dein Internet und versuch es gleich noch einmal. (api.guerrillamail.com: ' + String(e2 && e2.message || e2).slice(0, 120) + ')');
+      }
+    }
+    if (!r.ok) throw new Error('Der E-Mail-Dienst antwortet gerade nicht (' + r.status + ').');
+    return r.json();
+  }
+  async createGuerrilla() {
+    const d = await this.gm({ f: 'get_email_address', lang: 'de' });
+    if (!d || !d.email_addr || !d.sid_token) throw new Error('Der E-Mail-Dienst hat gerade keine Adressen frei.');
+    this.store.data.tempMail = { address: String(d.email_addr), kind: 'guerrilla', api: GM, sid: String(d.sid_token), createdAt: Date.now() };
+    this.store.save();
+    return this.info();
+  }
   async createAt(api) {
+    if (api === GM) return this.createGuerrilla();
     const d = await this.json('/domains', { api });
     const list = (d && (d['hydra:member'] || d.member || d)) || [];
     const ok = (Array.isArray(list) ? list : []).filter(x => x && x.domain && x.isActive !== false && x.isPrivate !== true);
@@ -71,6 +95,17 @@ class TempMail {
   async inbox() {
     const a = this.acc;
     if (!a) return [];
+    if (a.kind === 'guerrilla') {
+      const g = await this.gm({ f: 'get_email_list', offset: 0, sid_token: a.sid });
+      if (g && g.sid_token) a.sid = String(g.sid_token);
+      // Sitzung abgelaufen → Guerrilla vergibt eine neue Adresse
+      if (g && g.email && g.email !== a.address) { a.address = String(g.email); this.renewed = 'expired'; }
+      this.store.save();
+      return (Array.isArray(g && g.list) ? g.list : []).slice(0, 50).map(m => ({
+        id: String(m.mail_id || ''), from: String(m.mail_from || ''), subject: String(m.mail_subject || '(ohne Betreff)'),
+        intro: String(m.mail_excerpt || ''), at: Number(m.mail_timestamp) * 1000 || 0, seen: String(m.mail_read) === '1'
+      }));
+    }
     let d;
     try {
       if (!a.token) await this.login();
@@ -114,6 +149,15 @@ class TempMail {
   }
   async message(id) {
     if (!this.acc || !/^[\w-]{1,64}$/.test(String(id))) return null;
+    if (this.acc.kind === 'guerrilla') {
+      const g = await this.gm({ f: 'fetch_email', email_id: String(id), sid_token: this.acc.sid });
+      if (!g || !g.mail_id) return null;
+      const html = String(g.mail_body || '');
+      const text = html.replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>/gi, '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/[ \t]+/g, ' ').trim();
+      const hrefs = [...html.matchAll(/href="(https?:\/\/[^"]+)"/gi)].map(x => x[1].replace(/&amp;/g, '&'));
+      const links = [...new Set([...hrefs, ...(text.match(/https?:\/\/[^\s<>"')\]]+/g) || [])])].slice(0, 20);
+      return { id: String(g.mail_id), from: String(g.mail_from || ''), subject: String(g.mail_subject || ''), text: text.slice(0, 20000), links };
+    }
     const m = await this.json('/messages/' + id, { token: this.acc.token });
     // nur Text – HTML-Mails werden nicht als Seite angezeigt
     const text = String(m.text || '').trim() || String((m.html && m.html.join ? m.html.join('\n') : m.html) || '').replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>/gi, '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/[ \t]+/g, ' ').trim();

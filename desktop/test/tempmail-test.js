@@ -85,5 +85,23 @@ const fetch = async (url, o) => {
       return res(200, []);
     } }); tm8.fast = true;
     const i8 = await tm8.create(); assert.match(i8.address, /@euploading\.com$/); assert.equal(st.data.tempMail.token, 'OK'); assert.equal(n, 3); }
+  // mail.tm lehnt ab (401), mail.gw antwortet nicht → Guerrilla Mail
+  { const st = { data: {}, save() {} }; const seen = [];
+    const tm9 = new TempMail({ store: st, fetch: async (u, o) => {
+      const res = (status, body) => ({ ok: status < 300, status, json: async () => body });
+      if (u.startsWith('https://api.mail.gw')) throw new TypeError('net::ERR_CONNECTION_REFUSED');
+      if (u.startsWith('https://api.mail.tm')) return u.endsWith('/domains') ? res(200, [{ domain: 'euploading.com', isActive: true }]) : res(401, {});
+      const q = new URL(u).searchParams; seen.push(q.get('f'));
+      if (q.get('f') === 'get_email_address') return res(200, { email_addr: 'abc@sharklasers.com', sid_token: 'S1' });
+      if (q.get('f') === 'get_email_list') { assert.equal(q.get('sid_token'), 'S1'); return res(200, { email: 'abc@sharklasers.com', sid_token: 'S2', list: [{ mail_id: '7', mail_from: 'shop@x.de', mail_subject: 'Code 1234', mail_excerpt: 'Dein Code', mail_timestamp: '1700000000', mail_read: '0' }] }); }
+      if (q.get('f') === 'fetch_email') return res(200, { mail_id: '7', mail_from: 'shop@x.de', mail_subject: 'Code 1234', mail_body: '<p>Dein Code: 1234</p><a href="https://x.de/ok">Bestätigen</a>' });
+      return res(404, {});
+    } }); tm9.fast = true;
+    const i9 = await tm9.create(); assert.equal(i9.address, 'abc@sharklasers.com');
+    const l9 = await tm9.inbox(); assert.equal(l9[0].subject, 'Code 1234'); assert.equal(st.data.tempMail.sid, 'S2', 'Sitzungsschlüssel wird erneuert');
+    const m9 = await tm9.message('7'); assert(m9.text.includes('Dein Code: 1234')); assert.deepEqual(m9.links, ['https://x.de/ok']);
+    // Fehlermeldung nennt den Dienst
+    const tm10 = new TempMail({ store: { data: {}, save() {} }, fetch: async u => { if (u.includes('guerrilla') || u.includes('mail.gw')) throw new TypeError('weg'); return { ok: u.endsWith('/domains'), status: u.endsWith('/domains') ? 200 : 401, json: async () => [{ domain: 'e.com', isActive: true }] }; } }); tm10.fast = true;
+    await assert.rejects(tm10.create(), /api\.mail\.tm: Der E-Mail-Dienst antwortet gerade nicht \(401\)/); }
   console.log('Wegwerf-E-Mail ok');
 })().catch(e => { console.error(e); process.exit(1); });
