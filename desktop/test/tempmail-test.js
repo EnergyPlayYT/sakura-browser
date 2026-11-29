@@ -41,5 +41,11 @@ const fetch = async (url, o) => {
   } });
   const i3 = await tm2.create();
   assert.match(i3.address, /@gw\.example$/, 'Ausweichdienst, keine private Domain'); assert.equal(st2.data.tempMail.api, 'https://api.mail.gw');
+  // Netz-Aussetzer („fetch failed“): einmal wiederholen, dann verständliche Meldung
+  let fails = 1;
+  const tm3 = new TempMail({ store: st2, fetch: async u => { if (fails-- > 0) throw new TypeError('fetch failed'); return { ok: true, status: 200, json: async () => ({ 'hydra:member': [] }) }; } });
+  assert.deepEqual(await tm3.inbox(), [], 'zweiter Versuch klappt');
+  const tm4 = new TempMail({ store: st2, fetch: async () => { throw new TypeError('fetch failed'); } });
+  await assert.rejects(tm4.inbox(), /Keine Verbindung zum E-Mail-Dienst/);
   console.log('Wegwerf-E-Mail ok');
 })().catch(e => { console.error(e); process.exit(1); });

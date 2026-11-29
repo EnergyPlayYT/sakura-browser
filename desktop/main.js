@@ -3910,7 +3910,8 @@ app.whenReady().then(async () => {
   setInterval(discordTick, 15000); setTimeout(discordTick, 5000);
   try { for (const ev of ['on-battery', 'on-ac']) powerMonitor.on(ev, () => broadcastState()); } catch {}
   // Node-fetch statt net.fetch: Chromium gibt den Anmelde-Kopf (Authorization) an mail.tm nicht zuverlässig weiter
-  tempMail = new TempMail({ store, fetch: (u, o) => (globalThis.fetch || net.fetch)(u, o) });
+  // Über Chromiums Netz (wie Webseiten: Proxy, Zertifikate, IPv4/IPv6) – Nodes eigenes fetch scheitert auf manchen PCs mit „fetch failed“
+  tempMail = new TempMail({ store, fetch: async (u, o) => { try { return await net.fetch(u, o); } catch (e) { if (!globalThis.fetch) throw e; return globalThis.fetch(u, o); } } });
   setInterval(() => { try { archiveTick(); } catch {} }, 10 * 60e3);
   setInterval(seasonTick, 5 * 60e3); seasonTick();
   setInterval(broadcastState, 20 * 60e3); // Tab-Garten: Tabs welken auch ohne Klicks weiter

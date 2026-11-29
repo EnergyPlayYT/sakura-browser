@@ -11,7 +11,13 @@ class TempMail {
   async json(path, opt = {}) {
     const headers = { Accept: 'application/json', 'Content-Type': 'application/json', ...(opt.token ? { Authorization: 'Bearer ' + opt.token } : {}) };
     const api = opt.api || (this.acc && this.acc.api) || APIS[0];
-    const r = await this.fetch(api + path, { method: opt.method || 'GET', headers, body: opt.body ? JSON.stringify(opt.body) : undefined });
+    const req = () => this.fetch(api + path, { method: opt.method || 'GET', headers, body: opt.body ? JSON.stringify(opt.body) : undefined });
+    let r;
+    try { r = await req(); } catch (e) {
+      // Netz-Aussetzer: einmal kurz warten und noch einmal versuchen, dann verständlich melden
+      await new Promise(res => setTimeout(res, 800));
+      try { r = await req(); } catch (e2) { throw new Error('Keine Verbindung zum E-Mail-Dienst – prüf dein Internet und versuch es gleich noch einmal.'); }
+    }
     if (r.status === 401 && opt.retry !== false && this.acc) { await this.login(); return this.json(path, { ...opt, token: this.acc.token, retry: false }); }
     if (!r.ok) throw new Error(r.status === 429 ? 'Zu viele Anfragen – warte kurz und versuch es noch einmal.' : 'Der E-Mail-Dienst antwortet gerade nicht (' + r.status + ').');
     return r.status === 204 ? null : r.json();
