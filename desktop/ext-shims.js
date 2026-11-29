@@ -245,6 +245,14 @@ function shim() {
   });
   def('cookies', { onChanged: ev(), get(d, cb) { return ret(null, cb); }, getAll(d, cb) { return ret([], cb); }, set(d, cb) { return ret(null, cb); }, remove(d, cb) { return ret(null, cb); }, getAllCookieStores(cb) { return ret([{ id: '0', tabIds: [] }], cb); } });
 
+  // Fenster der Erweiterung schließt sich selbst (z. B. gleich nach „Anmeldung im Tab öffnen“): kurz warten,
+  // damit Sakura den Tab-Wunsch noch bekommt
+  try {
+    if (typeof window !== 'undefined' && typeof window.close === 'function') {
+      const close = window.close.bind(window); let closing = false;
+      window.close = () => { if (closing) return; closing = true; try { console.warn('[Sakura] Fenster schließt sich selbst'); } catch (x) {} setTimeout(close, 400); };
+    }
+  } catch (x) {}
   try { console.warn('[Sakura] Ersatzteile für Chrome-Funktionen aktiv (' + (typeof window !== 'undefined' ? 'Fenster' : 'Hintergrund') + ')'); } catch (x) {}
   // Sicherheitsnetz: chrome durch einen Stellvertreter ersetzen. Fehlt ein Ereignis (on…) in einem Namensraum oder ein ganzer
   // Namensraum, bekommt die Erweiterung einen harmlosen Ersatz statt abzustürzen – und das Fehlerprotokoll nennt ihn.

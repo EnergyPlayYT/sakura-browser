@@ -184,6 +184,7 @@ function extOpenTab(id, msg, w) {
   const url = String(o && o.url || '');
   if (!/^https?:\/\//i.test(url) && !url.startsWith(`chrome-extension://${id}/`)) return true;
   const win = w && !w.win.isDestroyed() ? w : [...windows].find(x => !x.win.isDestroyed() && x.win.isFocused()) || [...windows].find(x => !x.win.isDestroyed());
+  extLogAdd(id, 'Hinweis', 'Öffnet Tab: ' + url.slice(0, 200), w ? 'Fenster' : 'Hintergrund');
   if (win) { win.newTab(url); if (win.popup && !win.popup.isDestroyed() && o.active !== false) win.closePopup(); }
   return true;
 }
@@ -1332,7 +1333,7 @@ class SakuraWindow {
       }, 7000);
     });
     wc.on('before-input-event', (e, i) => { if (i.type === 'keyDown' && i.key === 'Escape') this.closePopup(); });
-    pop.on('blur', () => setTimeout(() => { if (this.popup === pop && !pop.isDestroyed() && !pop.webContents.isDevToolsOpened()) this.closePopup(); }, 50));
+    pop.on('blur', () => setTimeout(() => { if (this.popup === pop && !pop.isDestroyed() && !pop.webContents.isDevToolsOpened()) { extLogAdd(id, 'Hinweis', 'Fenster geschlossen, weil woanders hingeklickt wurde'); this.closePopup(); } }, 50));
     pop.on('closed', () => { if (this.popup === pop) this.popup = null; });
     wc.loadURL(url).catch(() => this.closePopup());
   }
