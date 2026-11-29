@@ -187,13 +187,13 @@ setTimeout(async()=>{
   // Wegwerf-E-Mail: ohne Netz eine verständliche Meldung statt Absturz
   { assert.equal(await call('tempMail'), null); const r = await call('tempMailCreate'); assert(r && r.error); }
   // KI-Seitenleiste: öffnen, Anbieter wechseln, Frage per Adresse
-  { const ks = await call('kiState'); assert.deepEqual(ks.providers.map(p=>p.id), ['claude','chatgpt','gemini','mistral']); assert.equal(ks.open, false);
+  { const ks = await call('kiState'); assert.deepEqual(ks.providers.map(p=>p.id), ['chatgpt','gemini','mistral']); assert.equal(ks.open, false);
     assert.equal(await call('kiToggle', true), true); assert.equal((await call('state')).kiOpen, true);
-    const kv = () => mock._all.filter(x=>x.view && !x.destroyed && /claude\.ai|chatgpt|mistral/.test(x.url)).pop();
-    assert(kv() && kv().url.startsWith('https://claude.ai/new'));
+    const kv = () => mock._all.filter(x=>x.view && !x.destroyed && /chatgpt|mistral/.test(x.url)).pop();
+    assert(kv() && kv().url.startsWith('https://chatgpt.com/'));
+    await call('kiProvider', 'mistral'); assert.equal((await call('kiState')).provider, 'mistral');
     await call('kiProvider', 'chatgpt'); assert.equal((await call('kiState')).provider, 'chatgpt');
     await call('kiAsk', 'Kirschblüte'); assert(kv().url.startsWith('https://chatgpt.com/?q=') && decodeURIComponent(kv().url).includes('Kirschblüte'));
-    await call('kiProvider', 'claude');
     assert.equal(await call('kiToggle', false), false); assert.equal((await call('state')).kiOpen, false); }
   // Arbeitsbereiche: anlegen, wechseln (eigene Tabs), merken, löschen
   { let s1 = await call('state'); const home = s1.spaceId, n0 = s1.tabs.length;

@@ -79,7 +79,6 @@ const SIDE_W = 244; // vertikale Tabs: Breite der Seitenleiste
 const KI_W = 420, KI_HEAD = 44; // KI-Seitenleiste rechts
 // KI-Seitenleiste wie in Firefox: die Webseite des Anbieters, angemeldet mit dem eigenen Konto (Reihenfolge wie bei Firefox)
 const KI_PROVIDERS = [
-  { id: 'claude', label: 'Anthropic Claude', url: 'https://claude.ai/new', q: 'https://claude.ai/new?q=' },
   { id: 'chatgpt', label: 'ChatGPT', url: 'https://chatgpt.com/', q: 'https://chatgpt.com/?q=' },
   { id: 'gemini', label: 'Google Gemini', url: 'https://gemini.google.com/app', q: null },
   { id: 'mistral', label: 'Mistral', url: 'https://chat.mistral.ai/chat', q: 'https://chat.mistral.ai/chat?q=' }
@@ -2108,7 +2107,7 @@ const MEDIA_JS = `(function (act) {
 })`;
 
 // KI-Seitenleiste: Frage oder Zusammenfassung an den gewählten Anbieter geben.
-// Claude, ChatGPT und Mistral nehmen den Text über die Adresse (?q=), bei Gemini kommt er in die Zwischenablage.
+// ChatGPT und Mistral nehmen den Text über die Adresse (?q=), bei Gemini kommt er in die Zwischenablage.
 async function kiAsk(w, kind, text) {
   const t = w.active;
   const url = t ? w.displayUrl(t.pending || t.url) : '';

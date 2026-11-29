@@ -458,7 +458,7 @@ async function bindFocus(note = '') {
   $('#f-from').onchange = save; $('#f-to').onchange = save; $('#f-sites').onchange = save;
 }
 
-// Fernsteuerung: Programme auf diesem PC (z. B. Claude über „Chrome DevTools MCP“) dürfen Sakura bedienen
+// Fernsteuerung: Programme auf diesem PC (z. B. KI-Programme über „Chrome DevTools MCP“) dürfen Sakura bedienen
 async function bindRemote() {
   const sec = $('#remote-sec');
   if (!sec) return;
@@ -470,11 +470,11 @@ async function bindRemote() {
     <p class="msg-error">Achtung: Solange das an ist, kann jedes Programm auf deinem PC Sakura bedienen – auch deine eingeloggten Konten, Cookies und Seiten. Aus dem Internet geht das nicht. Schalte es nur ein, wenn du es gerade brauchst.</p>
     <p>${st.active ? `Die Fernsteuerung ist offen unter <code>${esc(url)}</code>. Oben in der Tab-Leiste steht dann „Fernsteuerung an“.` : 'Die Fernsteuerung ist geschlossen.'}</p>
     <div class="row" id="remote-restart"${st.enabled !== st.active ? '' : ' hidden'}><p style="margin:0;flex:1">Wird nach einem Neustart aktiv.</p><button class="btn primary" id="remote-relaunch">Jetzt neu starten</button></div>
-    <details><summary>So steuert Claude Sakura</summary>
-      <p>1. Schalter oben einschalten und Sakura neu starten.<br>2. In der Claude-Desktop-App: Einstellungen → Entwickler → Konfiguration bearbeiten, und diesen Text in die Datei einfügen (Node.js muss installiert sein):</p>
+    <details><summary>So steuert ein KI-Programm Sakura</summary>
+      <p>1. Schalter oben einschalten und Sakura neu starten.<br>2. In deinem KI-Programm (es muss „MCP-Server“ unterstützen) diesen Text in die MCP-Einstellungen einfügen (Node.js muss installiert sein):</p>
       <pre class="cfg">${esc(cfg)}</pre>
       <div class="row"><button class="btn" id="remote-copy">Text kopieren</button></div>
-      <p>3. Claude-Desktop neu starten. Danach kann Claude Seiten in Sakura öffnen, klicken, tippen und Bildschirmfotos machen.</p>
+      <p>3. Das Programm neu starten. Danach kann es Seiten in Sakura öffnen, klicken, tippen und Bildschirmfotos machen.</p>
     </details>`;
   $('#remote-on').onchange = async e => {
     const r = await api.call('remoteSet', e.target.checked);

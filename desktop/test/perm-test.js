@@ -19,7 +19,7 @@ setTimeout(async()=>{
   await call('permRemove',null); assert.deepEqual(await call('permList'),[]);
   // KI-Seitenleiste: Standort still blockiert
   await call('kiToggle',true); await wait(20);
-  const w=[...mock._all].map(x=>x).find(x=>x.url&&/claude\.ai|chatgpt|gemini|mistral/.test(x.url));
+  const w=[...mock._all].map(x=>x).find(x=>x.url&&/chatgpt|gemini|mistral/.test(x.url));
   if (w) { const r=await new Promise(res=>h(w,'geolocation',res,{requestingUrl:w.url})); assert.equal(r,false); assert.equal(asked,2,'KI fragt nicht'); }
   else console.log('  (KI-Ansicht im Mock nicht gefunden – übersprungen)');
   console.log('Berechtigungen ok'); process.exit(0);

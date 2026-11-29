@@ -925,7 +925,7 @@ async function renderExtensions() {
     if (a === 'unpacked') api.call('extLoadUnpacked');
     if (a === 'options') { api.call('extOptions', id); closeOverlay(); }
     if (a === 'reload') api.call('extReload', id);
-    if (a === 'logcopy') { await api.call('extLogCopy', id); b.textContent = 'Kopiert – schick es Claude'; }
+    if (a === 'logcopy') { await api.call('extLogCopy', id); b.textContent = 'Kopiert'; }
     if (a === 'log') {
       const l = (await api.call('extLog', id)) || [];
       const box = document.createElement('pre'); box.className = 'ext-log';

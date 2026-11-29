@@ -61,7 +61,7 @@ Vorbild ist der „Beta Browser“ (https://beta-browser.de/). Jede Etappe wird 
 - [x] Startseiten-Widgets: Wetter, Uhrzeit in Japan, Tageszitat (PC und Android).
 - [x] Tab ans Handy schicken und umgekehrt (über den Sync).
 - [x] Oberfläche im Liquid-Glass-Stil: Glas-Flächen mit durchscheinender Seite, runde Kapseln, federnde Animationen.
-- [x] Fernsteuerung (abschaltbar, standardmäßig aus): Programme auf diesem PC, z. B. Claude über Chrome DevTools MCP, dürfen Sakura bedienen.
+- [x] Fernsteuerung (abschaltbar, standardmäßig aus): Programme auf diesem PC, z. B. KI-Programme über Chrome DevTools MCP, dürfen Sakura bedienen.
 
 ## Etappe 8 – Bedienung, Fokus und neue Nutzer
 - [x] Passwort-Generator: starkes Passwort bei der Registrierung vorschlagen und speichern.
@@ -86,7 +86,7 @@ Vorbild ist der „Beta Browser“ (https://beta-browser.de/). Jede Etappe wird 
 - [x] Android: Widget für den Startbildschirm (Suchfeld, öffnet Sakura).
 
 ## Etappe 10 – Das große Update
-- [x] KI-Seitenleiste wie in Firefox: Anthropic Claude, ChatGPT, Google Gemini, Mistral (eigenes Konto), „Seite zusammenfassen“.
+- [x] KI-Seitenleiste wie in Firefox: ChatGPT, Google Gemini, Mistral (eigenes Konto), „Seite zusammenfassen“.
 - [x] Medien-Leiste: Musik und Videos aller Tabs oben steuern.
 - [x] Arbeitsbereiche: getrennte Tab-Sammlungen (z. B. Schule, Gaming, Privat) mit eigener Farbe.
 - [x] Linux-Version (AppImage, aktualisiert sich selbst).

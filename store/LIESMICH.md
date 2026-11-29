@@ -23,7 +23,7 @@ Sakura ist ein ruhiger, schneller Browser im japanischen Kirschblüten-Stil – 
 
 Werbe- und Trackerblocker, Schutz vor Betrugsseiten und automatisches Ablehnen von Cookie-Bannern sind eingebaut. Der Passwortmanager speichert Zugangsdaten verschlüsselt, schlägt starke Passwörter vor und warnt bei Datenlecks.
 
-Neben jeder Seite öffnest du auf Wunsch die KI-Seitenleiste mit Claude, ChatGPT, Gemini oder Mistral – mit deinem eigenen Konto. Arbeitsbereiche trennen deine Tabs für Schule, Gaming oder Privat. Mit dem Sync-Code gleichst du Lesezeichen, Verlauf und offene Tabs Ende-zu-Ende-verschlüsselt mit deinem Handy ab.
+Neben jeder Seite öffnest du auf Wunsch die KI-Seitenleiste mit ChatGPT, Gemini oder Mistral – mit deinem eigenen Konto. Arbeitsbereiche trennen deine Tabs für Schule, Gaming oder Privat. Mit dem Sync-Code gleichst du Lesezeichen, Verlauf und offene Tabs Ende-zu-Ende-verschlüsselt mit deinem Handy ab.
 
 Für Videos und Streams: YouTube-Werbung überspringen, Sponsor-Abschnitte auslassen, Twitch-Emotes von 7TV, BTTV und FFZ, Bild-in-Bild, Clips der letzten 30 Sekunden, Lautstärke pro Tab und eine Medien-Leiste für Musik im Hintergrund.
 
@@ -36,7 +36,7 @@ KI-Seitenleiste, Arbeitsbereiche, Medien-Leiste und flüssigere Animationen.
 **Funktionen (je eine Zeile)**
 
 - Werbe-, Tracker- und Cookie-Banner-Blocker
-- KI-Seitenleiste mit Claude, ChatGPT, Gemini und Mistral
+- KI-Seitenleiste mit ChatGPT, Gemini und Mistral
 - Passwortmanager mit Passwort-Generator und Leck-Prüfung
 - Verschlüsselter Sync mit dem Handy – ohne Konto
 - Arbeitsbereiche und vertikale Tabs

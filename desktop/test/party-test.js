@@ -40,7 +40,7 @@ assert.deepEqual(P.plan({ playing: true, time: 30 }, { playing: false, time: 12,
   assert.equal(got.b.length, 1); assert.equal(got.b[0].time, 42); assert.equal(got.b[0].url, 'https://video.example/v/1');
   assert.equal(got.a.length, 0, 'eigene Nachricht nicht zurück');
   assert.equal(b.people, 2, 'zwei im Raum');
-  assert(!posted.some(x => x.includes('video.example') || x.includes('42')), 'ntfy sieht nur Verschlüsseltes');
+  assert(posted.length && !posted.some(x => x.includes('video.example') || !x.startsWith('w1:')), 'ntfy sieht nur Verschlüsseltes');
   a.close(); await new Promise(r => setTimeout(r, 20));
   assert.equal(b.people, 1, 'nach dem Verlassen wieder allein');
   b.close();
