@@ -191,6 +191,7 @@
 "Deine Wegwerf-Adresse": "Your disposable address",
 "Deine gespeicherten Passwörter sind noch da.": "Your saved passwords are still there.",
 "Der Code ist leer.": "The code is empty.",
+"Der E-Mail-Dienst der alten Adresse ist gerade nicht erreichbar – hier ist eine neue Adresse bei einem anderen Dienst.": "The e-mail service of the old address can’t be reached right now – here is a new address at another service.",
 "Der Frosch im Brunnen kennt das Meer nicht.": "The frog in the well knows nothing of the sea.",
 "Der Passwortmanager ist ausgeschaltet. Sakura fragt nicht nach dem Speichern und füllt nichts aus.{0}": "The password manager is turned off. Sakura won’t offer to save or fill anything.{0}",
 "Der Pfahl, der heraussteht, wird eingeschlagen.": "The nail that sticks out gets hammered down.",

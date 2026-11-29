@@ -47,5 +47,22 @@ const fetch = async (url, o) => {
   assert.deepEqual(await tm3.inbox(), [], 'zweiter Versuch klappt');
   const tm4 = new TempMail({ store: st2, fetch: async () => { throw new TypeError('fetch failed'); } });
   await assert.rejects(tm4.inbox(), /Keine Verbindung zum E-Mail-Dienst/);
+  // Dienst der Adresse antwortet nicht (mail.gw weg): automatisch neue Adresse bei mail.tm
+  { const st = { data: { tempMail: { address: 'a@gw.example', password: 'p', token: 'T', api: 'https://api.mail.gw' } }, save() {} };
+    const tm5 = new TempMail({ store: st, fetch: async (u, o) => {
+      if (u.startsWith('https://api.mail.gw')) throw new TypeError('net::ERR_CONNECTION_REFUSED');
+      const p = u.replace('https://api.mail.tm', '');
+      const res = (status, body) => ({ ok: status < 300, status, json: async () => body });
+      if (p === '/domains') return res(200, { 'hydra:member': [{ domain: 'tm.example', isActive: true }] });
+      if (p === '/accounts') return res(201, {});
+      if (p === '/token') return res(200, { token: 'N' });
+      return res(200, { 'hydra:member': [] });
+    } });
+    assert.deepEqual(await tm5.inbox(), []); assert.equal(tm5.renewed, 'down'); assert.match(tm5.info().address, /@tm\.example$/);
+    assert.equal(st.data.tempMail.api, 'https://api.mail.tm');
+    // beide weg: Fehler bleibt sichtbar, alte Adresse bleibt
+    const st2b = { data: { tempMail: { address: 'b@gw.example', password: 'p', token: 'T', api: 'https://api.mail.gw' } }, save() {} };
+    const tm6 = new TempMail({ store: st2b, fetch: async () => { throw new TypeError('down'); } });
+    await assert.rejects(tm6.inbox(), /Keine Verbindung/); assert.equal(st2b.data.tempMail.address, 'b@gw.example'); }
   console.log('Wegwerf-E-Mail ok');
 })().catch(e => { console.error(e); process.exit(1); });

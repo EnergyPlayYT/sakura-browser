@@ -191,6 +191,7 @@
 "Deine Wegwerf-Adresse": "Ваш одноразовый адрес",
 "Deine gespeicherten Passwörter sind noch da.": "Сохранённые пароли на месте.",
 "Der Code ist leer.": "Код пуст.",
+"Der E-Mail-Dienst der alten Adresse ist gerade nicht erreichbar – hier ist eine neue Adresse bei einem anderen Dienst.": "Почтовый сервис старого адреса сейчас недоступен — вот новый адрес в другом сервисе.",
 "Der Frosch im Brunnen kennt das Meer nicht.": "Лягушка в колодце не знает моря.",
 "Der Passwortmanager ist ausgeschaltet. Sakura fragt nicht nach dem Speichern und füllt nichts aus.{0}": "Менеджер паролей выключен. Sakura не предлагает сохранять и ничего не заполняет.{0}",
 "Der Pfahl, der heraussteht, wird eingeschlagen.": "Торчащий гвоздь забивают.",

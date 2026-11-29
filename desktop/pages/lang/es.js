@@ -191,6 +191,7 @@
 "Deine Wegwerf-Adresse": "Tu dirección desechable",
 "Deine gespeicherten Passwörter sind noch da.": "Tus contraseñas guardadas siguen ahí.",
 "Der Code ist leer.": "El código está vacío.",
+"Der E-Mail-Dienst der alten Adresse ist gerade nicht erreichbar – hier ist eine neue Adresse bei einem anderen Dienst.": "El servicio de correo de la dirección antigua no está disponible ahora: aquí tienes una dirección nueva en otro servicio.",
 "Der Frosch im Brunnen kennt das Meer nicht.": "La rana del pozo no conoce el mar.",
 "Der Passwortmanager ist ausgeschaltet. Sakura fragt nicht nach dem Speichern und füllt nichts aus.{0}": "El gestor de contraseñas está desactivado. Sakura no ofrecerá guardar ni rellenar nada.{0}",
 "Der Pfahl, der heraussteht, wird eingeschlagen.": "El clavo que sobresale recibe el martillazo.",

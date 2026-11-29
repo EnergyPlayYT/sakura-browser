@@ -191,6 +191,7 @@
 "Deine Wegwerf-Adresse": "Geçici adresiniz",
 "Deine gespeicherten Passwörter sind noch da.": "Kayıtlı şifreleriniz hâlâ duruyor.",
 "Der Code ist leer.": "Kod boş.",
+"Der E-Mail-Dienst der alten Adresse ist gerade nicht erreichbar – hier ist eine neue Adresse bei einem anderen Dienst.": "Eski adresin e-posta hizmetine şu an ulaşılamıyor – işte başka bir hizmette yeni bir adres.",
 "Der Frosch im Brunnen kennt das Meer nicht.": "Kuyudaki kurbağa denizi bilmez.",
 "Der Passwortmanager ist ausgeschaltet. Sakura fragt nicht nach dem Speichern und füllt nichts aus.{0}": "Şifre yöneticisi kapalı. Sakura kaydetmeyi önermez ve hiçbir şey doldurmaz.{0}",
 "Der Pfahl, der heraussteht, wird eingeschlagen.": "Dışarı çıkan çivi çakılır.",

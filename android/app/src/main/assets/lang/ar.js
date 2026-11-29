@@ -191,6 +191,7 @@
 "Deine Wegwerf-Adresse": "عنوانك المؤقت",
 "Deine gespeicherten Passwörter sind noch da.": "كلمات مرورك المحفوظة ما زالت موجودة.",
 "Der Code ist leer.": "الرمز فارغ.",
+"Der E-Mail-Dienst der alten Adresse ist gerade nicht erreichbar – hier ist eine neue Adresse bei einem anderen Dienst.": "خدمة البريد للعنوان القديم غير متاحة الآن – هذا عنوان جديد لدى خدمة أخرى.",
 "Der Frosch im Brunnen kennt das Meer nicht.": "الضفدع في البئر لا يعرف البحر.",
 "Der Passwortmanager ist ausgeschaltet. Sakura fragt nicht nach dem Speichern und füllt nichts aus.{0}": "مدير كلمات المرور متوقف. لن يعرض Sakura الحفظ أو الملء.{0}",
 "Der Pfahl, der heraussteht, wird eingeschlagen.": "المسمار البارز يُطرق.",

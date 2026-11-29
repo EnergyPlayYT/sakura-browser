@@ -3259,7 +3259,7 @@ const uiCommands = {
   tempMailInbox: async () => {
     try {
       const list = await tempMail.inbox();
-      if (tempMail.renewed) { tempMail.renewed = false; return { renewed: true }; }
+      if (tempMail.renewed) { const reason = tempMail.renewed; tempMail.renewed = false; return { renewed: true, reason }; }
       return list;
     } catch (e) { return { error: e.message }; }
   },

@@ -32,9 +32,9 @@ class TempMail {
     this.store.save();
   }
   /** Neue Adresse anlegen (ersetzt die alte) */
-  async create() {
+  async create(avoid) {
     let last = null;
-    for (const api of APIS) {
+    for (const api of APIS.filter(x => x !== avoid).concat(avoid ? [avoid] : [])) {
       try { return await this.createAt(api); } catch (e) { last = e; }
     }
     throw last;
@@ -64,10 +64,16 @@ class TempMail {
       d = await this.json('/messages', { token: this.acc.token });
     } catch (e) {
       // Adresse gibt es beim Dienst nicht mehr (Anmeldung abgelehnt): neue anlegen statt Fehler zeigen
-      if (!/\(401\)/.test(e.message)) throw e;
-      await this.create();
-      this.renewed = true;
-      return [];
+      if (/\(401\)/.test(e.message)) { await this.create(); this.renewed = 'expired'; return []; }
+      // Dienst der Adresse nicht erreichbar: neue Adresse beim anderen Dienst (wenn der antwortet)
+      if (/^Keine Verbindung/.test(e.message)) {
+        const dead = a.api || APIS[0];
+        const prev = this.store.data.tempMail;
+        try { await this.create(dead); } catch (e2) { this.store.data.tempMail = prev; throw e; }
+        if (this.acc && this.acc.api !== dead) { this.renewed = 'down'; return []; }
+        this.store.data.tempMail = prev; this.store.save();
+      }
+      throw e;
     }
     const list = (d && (d['hydra:member'] || d.member || d)) || [];
     return (Array.isArray(list) ? list : []).slice(0, 50).map(m => ({

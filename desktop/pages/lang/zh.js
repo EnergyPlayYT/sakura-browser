@@ -191,6 +191,7 @@
 "Deine Wegwerf-Adresse": "你的临时邮箱地址",
 "Deine gespeicherten Passwörter sind noch da.": "你已保存的密码仍然在。",
 "Der Code ist leer.": "代码为空。",
+"Der E-Mail-Dienst der alten Adresse ist gerade nicht erreichbar – hier ist eine neue Adresse bei einem anderen Dienst.": "旧地址的邮件服务当前无法访问——这是另一个服务的新地址。",
 "Der Frosch im Brunnen kennt das Meer nicht.": "井底之蛙，不知大海。",
 "Der Passwortmanager ist ausgeschaltet. Sakura fragt nicht nach dem Speichern und füllt nichts aus.{0}": "密码管理器已关闭。Sakura 不会提示保存，也不会自动填写。{0}",
 "Der Pfahl, der heraussteht, wird eingeschlagen.": "出头的钉子先挨打。",

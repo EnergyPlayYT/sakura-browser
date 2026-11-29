@@ -1087,7 +1087,7 @@ async function renderTempMail(note = '') {
     const list = await api.call('tempMailInbox');
     const box = $('#tm-list');
     if (panelKind !== 'tempmail' || !box) return;
-    if (list && list.renewed) { renderTempMail('Die alte Adresse war beim E-Mail-Dienst abgelaufen – hier ist eine neue.'); return; }
+    if (list && list.renewed) { renderTempMail(list.reason === 'down' ? 'Der E-Mail-Dienst der alten Adresse ist gerade nicht erreichbar – hier ist eine neue Adresse bei einem anderen Dienst.' : 'Die alte Adresse war beim E-Mail-Dienst abgelaufen – hier ist eine neue.'); return; }
     if (list && list.error) box.innerHTML = `<p class="p-empty">${esc(list.error)}</p>`;
     else box.innerHTML = (list || []).length ? list.map(m => `<div class="p-item tm-mail${m.seen ? '' : ' new'}" data-id="${esc(m.id)}"><span class="fav">${esc(letterOf(m.from))}</span>
         <div class="txt"><div>${esc(m.subject)}</div><small>${esc(m.from)} · ${esc(timeAgo(m.at))}</small></div></div>`).join('')

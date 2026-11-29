@@ -191,6 +191,7 @@
 "Deine Wegwerf-Adresse": "Votre adresse jetable",
 "Deine gespeicherten Passwörter sind noch da.": "Vos mots de passe enregistrés sont toujours là.",
 "Der Code ist leer.": "Le code est vide.",
+"Der E-Mail-Dienst der alten Adresse ist gerade nicht erreichbar – hier ist eine neue Adresse bei einem anderen Dienst.": "Le service e-mail de l’ancienne adresse est injoignable pour le moment – voici une nouvelle adresse chez un autre service.",
 "Der Frosch im Brunnen kennt das Meer nicht.": "La grenouille au fond du puits ne connaît pas la mer.",
 "Der Passwortmanager ist ausgeschaltet. Sakura fragt nicht nach dem Speichern und füllt nichts aus.{0}": "Le gestionnaire de mots de passe est désactivé. Sakura ne propose ni d’enregistrer ni de remplir.{0}",
 "Der Pfahl, der heraussteht, wird eingeschlagen.": "Le clou qui dépasse se fait enfoncer.",
