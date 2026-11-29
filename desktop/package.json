@@ -26,6 +26,7 @@
       "main.js",
       "preload-ui.js",
       "preload-page.js",
+      "ext-shims.js",
       "lib/**",
       "ui/**",
       "pages/**",

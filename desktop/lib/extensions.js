@@ -55,6 +55,37 @@ function readManifest(dir) {
   return JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8').replace(/^﻿/, ''));
 }
 
+/**
+ * Ersatzteile (ext-shims.js) in den Hintergrund einer Erweiterung einhängen: Electron startet dort keine Preloads.
+ * MV3: ein kleiner Service Worker lädt erst die Ersatzteile, dann den eigentlichen. MV2: Ersatzteile als erstes Hintergrund-Skript.
+ */
+function patchBackground(dir) {
+  let mf;
+  try { mf = readManifest(dir); } catch { return false; }
+  const bg = mf.background;
+  if (!bg) return false;
+  const { shim } = require('../ext-shims');
+  fs.writeFileSync(path.join(dir, 'sakura-shims.js'), `/* Sakura: Ersatzteile für fehlende Chrome-Funktionen */\n(${shim.toString()})();\n`);
+  if (bg.service_worker) {
+    const orig = bg.sakura_original || (bg.service_worker !== 'sakura-sw.js' ? bg.service_worker : null);
+    if (!orig) return false;
+    const rel = '/' + String(orig).replace(/^\/+/, '');
+    const code = bg.type === 'module' ? `import '/sakura-shims.js';\nimport '${rel}';\n` : `importScripts('/sakura-shims.js', '${rel}');\n`;
+    fs.writeFileSync(path.join(dir, 'sakura-sw.js'), code);
+    if (bg.service_worker !== 'sakura-sw.js') {
+      mf.background = { ...bg, service_worker: 'sakura-sw.js', sakura_original: orig };
+      fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify(mf, null, 2));
+    }
+    return true;
+  }
+  if (Array.isArray(bg.scripts) && bg.scripts[0] !== 'sakura-shims.js') {
+    mf.background = { ...bg, scripts: ['sakura-shims.js', ...bg.scripts] };
+    fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify(mf, null, 2));
+    return true;
+  }
+  return false;
+}
+
 function describe(dir) {
   const mf = readManifest(dir);
   const action = mf.action || mf.browser_action || mf.page_action || null;
@@ -148,6 +179,7 @@ class Extensions extends EventEmitter {
 
   async _load(e) {
     try {
+      if (e.source !== 'unpacked') patchBackground(e.path);
       const ext = await this.api.loadExtension(e.path, { allowFileAccess: true });
       // Bei entpackten Erweiterungen ohne Schlüssel vergibt Electron die ID selbst
       if (ext.id !== e.id) {
@@ -347,4 +379,4 @@ class Extensions extends EventEmitter {
   }
 }
 
-module.exports = { Extensions, webstoreIdFromUrl, describe, permissionList, crxUrl };
+module.exports = { Extensions, webstoreIdFromUrl, describe, permissionList, crxUrl, patchBackground };

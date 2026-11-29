@@ -255,6 +255,8 @@ const LOGIN_UA = process.platform === 'win32'
 function prepareSession(ses, isPrivate) {
   if (preparedSessions.has(ses)) return;
   preparedSessions.add(ses);
+  // Erweiterungs-Seiten (Fenster, Einstellungen): Ersatzteile für fehlende Chrome-Funktionen (ext-shims.js)
+  try { if (ses.registerPreloadScript) ses.registerPreloadScript({ type: 'frame', id: 'sakura-ext-shims', filePath: path.join(__dirname, 'ext-shims.js') }); } catch {}
   ses.webRequest.onBeforeSendHeaders({ urls: ['https://accounts.google.com/*'] }, (d, cb) => {
     const h = d.requestHeaders;
     h['User-Agent'] = LOGIN_UA;

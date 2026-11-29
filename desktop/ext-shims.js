@@ -1,0 +1,196 @@
+// Ersatzteile für Chrome-Funktionen, die Electron Erweiterungen nicht anbietet (alarms, contextMenus, notifications,
+// offscreen, idle, windows, webNavigation, identity, permissions, storage.sync/session, nativeMessaging …).
+// Viele Erweiterungen (z. B. Passwortmanager) rufen diese beim Start auf und brechen sonst komplett ab.
+// Wird von main.js für die Sitzung als Preload für Service Worker und Seiten eingetragen – wirkt nur in chrome-extension://.
+let contextBridge = null;
+try { ({ contextBridge } = require('electron')); } catch (e) { /* in Tests ohne Electron */ }
+
+function shim() {
+  const c = globalThis.chrome;
+  if (!c || !c.runtime || !c.runtime.id || c.__sakuraShim) return;
+  try { Object.defineProperty(c, '__sakuraShim', { value: true }); } catch (e) { return; }
+  const ev = () => {
+    const ls = new Set();
+    return { addListener: f => { ls.add(f); }, removeListener: f => { ls.delete(f); }, hasListener: f => ls.has(f), hasListeners: () => ls.size > 0,
+      _emit: (...a) => ls.forEach(f => { try { f(...a); } catch (x) { console.error(x); } }) };
+  };
+  // Rückgabe wie Chrome: mit Callback → Callback, sonst Promise
+  const ret = (v, cb) => { if (typeof cb === 'function') { setTimeout(() => cb(v), 0); return undefined; } return Promise.resolve(v); };
+  const def = (name, obj) => {
+    const cur = c[name];
+    if (!cur) {
+      try { c[name] = obj; } catch (x) {}
+      // Manche Namen hat Electron als leere Eigenschaft angelegt – dann still ignoriert, also fest setzen
+      if (c[name] !== obj) { try { Object.defineProperty(c, name, { value: obj, configurable: true, writable: true, enumerable: true }); } catch (y) {} }
+      if (c[name] !== obj) extra[name] = obj; // ganz gesperrt: kommt über den Stellvertreter unten
+      return;
+    }
+    for (const k of Object.keys(obj)) if (!(k in cur)) { try { cur[k] = obj[k]; } catch (x) {} }
+  };
+  const extra = {};
+  const enumOf = keys => Object.fromEntries(keys.map(k => [k, k]));
+
+  // ---- alarms: über Timer (laufen, solange der Hintergrund der Erweiterung lebt)
+  const alarms = new Map(), onAlarm = ev();
+  const info = a => ({ name: a.name, scheduledTime: a.scheduledTime, ...(a.periodInMinutes ? { periodInMinutes: a.periodInMinutes } : {}) });
+  const clearOne = name => { const a = alarms.get(name); if (a) { clearTimeout(a.t); alarms.delete(name); return true; } return false; };
+  def('alarms', {
+    onAlarm,
+    create(name, o, cb) {
+      if (typeof name === 'object') { cb = o; o = name; name = ''; }
+      name = name || ''; o = o || {};
+      clearOne(name);
+      const period = o.periodInMinutes ? Math.max(0.5, o.periodInMinutes) * 60000 : 0;
+      const delay = o.when ? Math.max(0, o.when - Date.now()) : (o.delayInMinutes != null ? o.delayInMinutes * 60000 : period);
+      const a = { name, scheduledTime: Date.now() + delay, periodInMinutes: o.periodInMinutes };
+      const fire = () => { onAlarm._emit(info(a)); if (period) { a.scheduledTime = Date.now() + period; a.t = setTimeout(fire, period); } else alarms.delete(name); };
+      a.t = setTimeout(fire, delay);
+      alarms.set(name, a);
+      return ret(undefined, cb);
+    },
+    get(name, cb) { if (typeof name === 'function') { cb = name; name = ''; } const a = alarms.get(name || ''); return ret(a ? info(a) : undefined, cb); },
+    getAll(cb) { return ret([...alarms.values()].map(info), cb); },
+    clear(name, cb) { if (typeof name === 'function') { cb = name; name = ''; } return ret(clearOne(name || ''), cb); },
+    clearAll(cb) { const had = alarms.size > 0; [...alarms.keys()].forEach(clearOne); return ret(had, cb); }
+  });
+
+  // ---- contextMenus / menus: werden angenommen (Sakura zeigt sie nicht an)
+  let menuId = 0;
+  const menus = {
+    onClicked: ev(), onShown: ev(), onHidden: ev(), ContextType: enumOf(['ALL', 'PAGE', 'FRAME', 'SELECTION', 'LINK', 'EDITABLE', 'IMAGE', 'VIDEO', 'AUDIO', 'ACTION']),
+    create(p, cb) { const id = (p && p.id) || ++menuId; if (typeof cb === 'function') setTimeout(cb, 0); return id; },
+    update(id, p, cb) { return ret(undefined, cb); }, remove(id, cb) { return ret(undefined, cb); }, removeAll(cb) { return ret(undefined, cb); }, refresh() {}
+  };
+  def('contextMenus', menus); def('menus', menus);
+
+  // ---- notifications: als Webseiten-Benachrichtigung (läuft durch Sakuras Benachrichtigungs-Zentrale)
+  let nId = 0;
+  def('notifications', {
+    onClicked: ev(), onClosed: ev(), onButtonClicked: ev(), onPermissionLevelChanged: ev(),
+    TemplateType: enumOf(['BASIC', 'IMAGE', 'LIST', 'PROGRESS']),
+    create(id, o, cb) {
+      if (typeof id === 'object') { cb = o; o = id; id = 'n' + (++nId); }
+      try {
+        if (globalThis.registration && registration.showNotification) registration.showNotification(String(o.title || ''), { body: String(o.message || ''), icon: o.iconUrl, tag: String(id) });
+        else if (typeof Notification === 'function') new Notification(String(o.title || ''), { body: String(o.message || ''), icon: o.iconUrl, tag: String(id) });
+      } catch (x) {}
+      return ret(id, cb);
+    },
+    update(id, o, cb) { return ret(true, cb); }, clear(id, cb) { return ret(true, cb); }, getAll(cb) { return ret({}, cb); }, getPermissionLevel(cb) { return ret('granted', cb); }
+  });
+
+  // ---- idle
+  def('idle', { onStateChanged: ev(), queryState(s, cb) { return ret('active', cb); }, setDetectionInterval() {}, getAutoLockDelay(cb) { return ret(0, cb); }, IdleState: enumOf(['ACTIVE', 'IDLE', 'LOCKED']) });
+
+  // ---- offscreen: Hintergrund-Dokument wird als vorhanden gemeldet (Erweiterungen fallen dann auf ihren Hauptteil zurück)
+  def('offscreen', {
+    Reason: new Proxy({}, { get: (t, k) => String(k) }),
+    createDocument(p, cb) { return ret(undefined, cb); }, closeDocument(cb) { return ret(undefined, cb); }, hasDocument(cb) { return ret(false, cb); }
+  });
+
+  // ---- action / browserAction: Abzeichen, Symbol, Titel
+  const badge = { text: '', color: [0, 0, 0, 0] };
+  const action = {
+    onClicked: ev(), onUserSettingsChanged: ev(),
+    setBadgeText(d, cb) { badge.text = (d && d.text) || ''; return ret(undefined, cb); }, getBadgeText(d, cb) { return ret(badge.text, cb); },
+    setBadgeBackgroundColor(d, cb) { return ret(undefined, cb); }, getBadgeBackgroundColor(d, cb) { return ret(badge.color, cb); },
+    setBadgeTextColor(d, cb) { return ret(undefined, cb); }, getBadgeTextColor(d, cb) { return ret([255, 255, 255, 255], cb); },
+    setIcon(d, cb) { return ret(undefined, cb); }, setTitle(d, cb) { return ret(undefined, cb); }, getTitle(d, cb) { return ret('', cb); },
+    setPopup(d, cb) { return ret(undefined, cb); }, getPopup(d, cb) { return ret('', cb); }, enable(t, cb) { return ret(undefined, cb); }, disable(t, cb) { return ret(undefined, cb); },
+    isEnabled(t, cb) { return ret(true, cb); }, openPopup(o, cb) { return ret(undefined, cb); }, getUserSettings(cb) { return ret({ isOnToolbar: true }, cb); }
+  };
+  def('action', action); def('browserAction', action);
+
+  // ---- windows: ein Fenster
+  const win = { id: 1, focused: true, top: 0, left: 0, width: 1280, height: 800, incognito: false, type: 'normal', state: 'normal', alwaysOnTop: false };
+  def('windows', {
+    WINDOW_ID_NONE: -1, WINDOW_ID_CURRENT: -2, onCreated: ev(), onRemoved: ev(), onFocusChanged: ev(), onBoundsChanged: ev(),
+    get(id, o, cb) { if (typeof o === 'function') cb = o; return ret(win, cb); }, getCurrent(o, cb) { if (typeof o === 'function') cb = o; return ret(win, cb); },
+    getLastFocused(o, cb) { if (typeof o === 'function') cb = o; return ret(win, cb); }, getAll(o, cb) { if (typeof o === 'function') cb = o; return ret([win], cb); },
+    create(o, cb) {
+      try { if (o && o.url && c.tabs && c.tabs.create) [].concat(o.url).forEach(u => c.tabs.create({ url: u })); } catch (x) {}
+      return ret(win, cb);
+    },
+    update(id, o, cb) { return ret(win, cb); }, remove(id, cb) { return ret(undefined, cb); }
+  });
+
+  // ---- webNavigation: Ereignisse ohne Auslöser
+  def('webNavigation', Object.fromEntries(['onBeforeNavigate', 'onCommitted', 'onDOMContentLoaded', 'onCompleted', 'onErrorOccurred', 'onCreatedNavigationTarget', 'onReferenceFragmentUpdated', 'onTabReplaced', 'onHistoryStateUpdated']
+    .map(k => [k, ev()]).concat([['getFrame', (d, cb) => ret(null, cb)], ['getAllFrames', (d, cb) => ret([], cb)]])));
+
+  // ---- identity: nur die Rückleit-Adresse; Google-Anmeldung über Chrome gibt es nicht
+  def('identity', {
+    onSignInChanged: ev(),
+    getRedirectURL(p) { return `https://${c.runtime.id}.chromiumapp.org/${p || ''}`; },
+    getProfileUserInfo(o, cb) { if (typeof o === 'function') cb = o; return ret({ email: '', id: '' }, cb); },
+    launchWebAuthFlow(o, cb) { const e = new Error('Anmeldung über den Browser wird in Sakura nicht unterstützt.'); if (typeof cb === 'function') { setTimeout(() => cb(undefined), 0); return undefined; } return Promise.reject(e); },
+    getAuthToken(o, cb) { if (typeof cb === 'function') { setTimeout(() => cb(undefined), 0); return undefined; } return Promise.reject(new Error('Nicht verfügbar')); },
+    removeCachedAuthToken(o, cb) { return ret(undefined, cb); }, clearAllCachedAuthTokens(cb) { return ret(undefined, cb); }
+  });
+
+  // ---- permissions: alles, was im Manifest steht, gilt als erteilt
+  def('permissions', {
+    onAdded: ev(), onRemoved: ev(),
+    contains(p, cb) { return ret(true, cb); }, request(p, cb) { return ret(true, cb); }, remove(p, cb) { return ret(false, cb); },
+    getAll(cb) { let m = {}; try { m = c.runtime.getManifest(); } catch (x) {} return ret({ permissions: m.permissions || [], origins: m.host_permissions || [] }, cb); }
+  });
+
+  // ---- storage.sync / session / managed
+  if (c.storage && c.storage.local) {
+    const mem = new Map(), memEv = ev();
+    const area = {
+      get(keys, cb) {
+        if (typeof keys === 'function') { cb = keys; keys = null; }
+        const out = {};
+        if (keys == null) mem.forEach((v, k) => { out[k] = v; });
+        else if (typeof keys === 'string') { if (mem.has(keys)) out[keys] = mem.get(keys); }
+        else if (Array.isArray(keys)) keys.forEach(k => { if (mem.has(k)) out[k] = mem.get(k); });
+        else Object.keys(keys).forEach(k => { out[k] = mem.has(k) ? mem.get(k) : keys[k]; });
+        return ret(JSON.parse(JSON.stringify(out)), cb);
+      },
+      set(items, cb) { const ch = {}; Object.keys(items || {}).forEach(k => { ch[k] = { oldValue: mem.get(k), newValue: items[k] }; mem.set(k, items[k]); }); memEv._emit(ch, 'session'); return ret(undefined, cb); },
+      remove(keys, cb) { [].concat(keys).forEach(k => mem.delete(k)); return ret(undefined, cb); },
+      clear(cb) { mem.clear(); return ret(undefined, cb); },
+      getBytesInUse(k, cb) { if (typeof k === 'function') cb = k; return ret(0, cb); },
+      setAccessLevel(o, cb) { return ret(undefined, cb); }, onChanged: memEv
+    };
+    if (!c.storage.session) try { c.storage.session = area; } catch (x) {}
+    if (!c.storage.sync) try { c.storage.sync = c.storage.local; } catch (x) {}
+    if (!c.storage.managed) try { c.storage.managed = { get: (k, cb) => ret({}, typeof k === 'function' ? k : cb), onChanged: ev() }; } catch (x) {}
+  }
+
+  // ---- nativeMessaging: keine Verbindung zu Programmen auf dem PC
+  if (c.runtime) {
+    if (!c.runtime.connectNative) try {
+      c.runtime.connectNative = () => { const p = { name: 'native', onMessage: ev(), onDisconnect: ev(), postMessage() {}, disconnect() {} }; setTimeout(() => p.onDisconnect._emit(p), 0); return p; };
+    } catch (x) {}
+    if (!c.runtime.sendNativeMessage) try { c.runtime.sendNativeMessage = (app, msg, cb) => { if (typeof cb === 'function') { setTimeout(() => cb(undefined), 0); return undefined; } return Promise.reject(new Error('Kein Programm verbunden')); }; } catch (x) {}
+    if (!c.runtime.getPlatformInfo) try { c.runtime.getPlatformInfo = cb => ret({ os: 'win', arch: 'x86-64', nacl_arch: 'x86-64' }, cb); } catch (x) {}
+  }
+
+  // ---- kleinere: downloads, tabGroups, sidePanel, declarativeNetRequest, cookies
+  def('downloads', { onChanged: ev(), onCreated: ev(), onErased: ev(), download(o, cb) { try { if (c.tabs && c.tabs.create) c.tabs.create({ url: o.url }); } catch (x) {} return ret(0, cb); }, search(q, cb) { return ret([], cb); }, setUiOptions(o, cb) { return ret(undefined, cb); } });
+  def('tabGroups', { TAB_GROUP_ID_NONE: -1, onCreated: ev(), onUpdated: ev(), onRemoved: ev(), onMoved: ev(), get(id, cb) { return ret(null, cb); }, query(q, cb) { return ret([], cb); }, update(id, p, cb) { return ret(null, cb); } });
+  def('sidePanel', { setOptions(o, cb) { return ret(undefined, cb); }, getOptions(o, cb) { return ret({}, cb); }, setPanelBehavior(o, cb) { return ret(undefined, cb); }, getPanelBehavior(cb) { return ret({}, cb); }, open(o, cb) { return ret(undefined, cb); } });
+  def('declarativeNetRequest', {
+    MAX_NUMBER_OF_DYNAMIC_RULES: 30000, MAX_NUMBER_OF_SESSION_RULES: 5000, onRuleMatchedDebug: ev(),
+    updateDynamicRules(o, cb) { return ret(undefined, cb); }, getDynamicRules(o, cb) { if (typeof o === 'function') cb = o; return ret([], cb); },
+    updateSessionRules(o, cb) { return ret(undefined, cb); }, getSessionRules(o, cb) { if (typeof o === 'function') cb = o; return ret([], cb); },
+    updateEnabledRulesets(o, cb) { return ret(undefined, cb); }, getEnabledRulesets(cb) { return ret([], cb); }, getMatchedRules(o, cb) { if (typeof o === 'function') cb = o; return ret({ rulesMatchedInfo: [] }, cb); },
+    isRegexSupported(o, cb) { return ret({ isSupported: true }, cb); }, setExtensionActionOptions(o, cb) { return ret(undefined, cb); }
+  });
+  def('cookies', { onChanged: ev(), get(d, cb) { return ret(null, cb); }, getAll(d, cb) { return ret([], cb); }, set(d, cb) { return ret(null, cb); }, remove(d, cb) { return ret(null, cb); }, getAllCookieStores(cb) { return ret([{ id: '0', tabIds: [] }], cb); } });
+
+  // Namen, die sich am chrome-Objekt nicht setzen ließen: chrome durch einen Stellvertreter ersetzen, der sie ergänzt
+  if (Object.keys(extra).length) {
+    const proxy = new Proxy(c, { get: (t, k) => (k in extra && !t[k] ? extra[k] : t[k]), has: (t, k) => k in extra || k in t });
+    try { Object.defineProperty(globalThis, 'chrome', { value: proxy, configurable: true, writable: true }); } catch (x) { try { globalThis.chrome = proxy; } catch (y) {} }
+  }
+}
+
+// In Erweiterungs-Seiten (Fenster, Einstellungen): als Preload; shim() prüft selbst, ob es eine Erweiterung ist (chrome.runtime.id).
+// Im Hintergrund (Service Worker) startet Electron keine Preloads – dort legt lib/extensions.js die Ersatzteile als Datei dazu.
+try {
+  if (contextBridge && typeof contextBridge.executeInMainWorld === 'function' && typeof process !== 'undefined' && process.type === 'renderer') contextBridge.executeInMainWorld({ func: shim });
+} catch (e) { /* ältere Electron-Version: ohne Ersatzteile */ }
+if (typeof module !== 'undefined' && module.exports) module.exports = { shim };
