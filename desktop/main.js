@@ -38,6 +38,7 @@ const { Extensions } = require('./lib/extensions');
 const { Downloads } = require('./lib/downloads');
 const Updater = require('./lib/updater');
 const { Favicons } = require('./lib/favicons');
+const { RemoteWatch } = require('./lib/remotewatch');
 const Importer = require('./lib/importer');
 const CookieImport = require('./lib/cookie-import');
 const Themes = require('./pages/themes');
@@ -127,10 +128,10 @@ const startTheme = store.prefs().siteTheme;
 if (store.prefs().animations !== false) app.commandLine.appendSwitch('enable-smooth-scrolling');
 // Fernsteuerung (Einstellungen → Fernsteuerung): nur wenn ausdrücklich eingeschaltet, nur für Programme auf diesem PC.
 // Wird nicht synchronisiert – gilt nur für dieses Gerät.
-const REMOTE_PORT = 9222;
+const REMOTE_PORT = 9222, REMOTE_INTERNAL = 9333; // Programme nutzen 9222; Sakura liest mit und reicht an Chromium (9333) weiter
 const remoteControl = store.data.remoteControl === true && !PROFILE; // nur im Hauptprofil (ein Anschluss pro PC)
 if (remoteControl) {
-  app.commandLine.appendSwitch('remote-debugging-port', String(REMOTE_PORT));
+  app.commandLine.appendSwitch('remote-debugging-port', String(REMOTE_INTERNAL));
   app.commandLine.appendSwitch('remote-debugging-address', '127.0.0.1');
 }
 app.commandLine.appendSwitch('enable-features', ['HardwareMediaKeyHandling', ...(startTheme === 'force' ? ['WebContentsForceDark'] : [])].join(','));
@@ -199,7 +200,7 @@ function glassMenu(w, items, wc) {
   const acts = [];
   const conv = list => (list || []).filter(x => x && x.visible !== false).map(x => {
     if (x.type === 'separator') return { sep: true };
-    const o = { label: String(x.label || ''), enabled: x.enabled !== false, accel: x.accelerator ? accelText(x.accelerator) : '' };
+    const o = { label: String(x.label || ''), enabled: x.enabled !== false, accel: x.accelerator ? accelText(x.accelerator) : '', ...(x.info ? { info: true } : {}) };
     if (x.type === 'checkbox' || x.type === 'radio') o.check = !!x.checked;
     if (x.submenu) o.sub = conv(x.submenu); else { o.act = acts.length; acts.push(x); }
     return o;
@@ -221,6 +222,28 @@ function glassPick(w, { id, act } = {}) {
   if (it.role) { const f = { cut: 'cut', copy: 'copy', paste: 'paste', selectAll: 'selectAll', undo: 'undo', redo: 'redo', delete: 'delete' }[it.role]; if (f && wc && !wc.isDestroyed()) wc[f](); }
   else if (typeof it.click === 'function') { try { it.click({ checked: !it.checked }, w.win); } catch (e) { console.error(e); } }
   return true;
+}
+
+// Fernsteuerung sichtbar machen (lib/remotewatch.js): was das verbundene Programm gerade tut, steht oben in der Leiste
+let remoteWatch = null, remoteClients = 0;
+function startRemoteWatch() {
+  remoteWatch = new RemoteWatch({
+    publicPort: REMOTE_PORT, internalPort: REMOTE_INTERNAL,
+    onAction: e => { for (const w of windows) if (!w.win.isDestroyed()) w.ui.webContents.send('remote-activity', e); },
+    onClients: n => { remoteClients = n; broadcastState(); }
+  });
+  remoteWatch.start().catch(e => console.error('Fernsteuerung: Anschluss belegt', e && e.message));
+}
+function remoteMenu(w) {
+  const log = remoteWatch ? remoteWatch.log.slice(-12).reverse() : [];
+  const ago = t => { const s = Math.round((Date.now() - t) / 1000); return s < 60 ? `vor ${s} s` : `vor ${Math.round(s / 60)} min`; };
+  glassMenu(w, [
+    { label: remoteClients ? `Fernsteuerung an – ${remoteClients === 1 ? 'ein Programm' : remoteClients + ' Programme'} verbunden` : 'Fernsteuerung an – nichts verbunden', enabled: false },
+    { type: 'separator' },
+    ...(log.length ? log.map(e => ({ label: `${e.text}${e.n > 1 ? ` (${e.n}×)` : ''}  ·  ${ago(e.at)}`, enabled: false, info: !e.low })) : [{ label: 'Noch keine Aktionen', enabled: false }]),
+    { type: 'separator' },
+    { label: 'Einstellungen der Fernsteuerung', click: () => uiCommands.openSettings(w, 'remote') }
+  ]);
 }
 
 /** Daten einer Seite löschen: nur Cache, oder alles (Cookies, Speicher, Service Worker …) */
@@ -1294,7 +1317,7 @@ class SakuraWindow {
       note: !this.isPrivate && !!noteFor(realUrl),
       translate: a && a.translateOffer ? { lang: a.translateOffer.lang, name: LANGS[a.translateOffer.lang], target: translateTo(), langs: LANGS } : null,
       darkSite: !!(host && Array.isArray(store.data.darkSites) && store.data.darkSites.includes(host)),
-      remote: remoteControl,
+      remote: remoteControl, remoteClients,
       vertical: !!this.side,
       kiOpen: !!this.ki,
       spaceId: this.spaceId,
@@ -2908,6 +2931,7 @@ const uiCommands = {
   },
   tabMenu: (w, id) => w.tabMenu(id),
   menuPick: (w, d) => glassPick(w, d),
+  remoteMenu: w => remoteMenu(w),
   siteMenu: w => w.siteMenu(),
   toggleMute: (w, id) => w.toggleMute(id),
   groupNew: (w, tabId) => w.newGroup(tabId),
@@ -3870,6 +3894,7 @@ app.on('second-instance', (e, argv) => {
 
 app.whenReady().then(async () => {
   const userDir = app.getPath('userData');
+  if (remoteControl) startRemoteWatch();
   applySiteTheme();
   blocker = new AdBlocker({ store, baseDir: path.join(__dirname, 'assets'), userDir });
   blocker.onCount = (() => {

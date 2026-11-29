@@ -123,6 +123,7 @@ function render() {
     $('#mb-play').title = mb.playing ? 'Pause' : 'Weiter';
   }
   $('#remote-tag').hidden = !S.remote;
+  if (S.remote && !$('#remote-tag').classList.contains('busy')) $('#remote-tag').textContent = S.remoteClients ? 'KI verbunden' : 'Fernsteuerung an';
   $('#focus-tag').hidden = !S.focusUntil;
   $('#profile-tag').hidden = !S.profile;
   $('#party-tag').hidden = !S.party;
@@ -1864,7 +1865,19 @@ async function openQr() {
 }
 $('#qr-copy').onclick = async () => { await api.call('copyUrl'); $('#qr-copy').textContent = 'Kopiert'; };
 $('#qr-ok').onclick = () => closeOverlay();
-$('#remote-tag').onclick = () => api.call('openSettings', 'remote');
+$('#remote-tag').onclick = () => api.call('remoteMenu');
+// Fernsteuerung: was das Programm (z. B. eine KI) gerade tut, kurz im Schild zeigen
+let remoteT = null, remoteMain = 0;
+api.on('remote-activity', e => {
+  const tag = $('#remote-tag');
+  if (!e || tag.hidden) return;
+  const now = Date.now();
+  if (!e.low || now - remoteMain > 3000) tag.textContent = 'KI · ' + String(e.text || '');
+  if (!e.low) remoteMain = now;
+  tag.classList.add('busy');
+  clearTimeout(remoteT);
+  remoteT = setTimeout(() => { tag.classList.remove('busy'); tag.textContent = S.remoteClients ? 'KI verbunden' : 'Fernsteuerung an'; }, 5000);
+});
 $('#focus-tag').onclick = () => api.call('openSettings', 'focus');
 $('#note-text').oninput = () => { clearTimeout(noteT); noteT = setTimeout(saveNote, 600); $('#note-del').hidden = !$('#note-text').value; };
 $('#note-ok').onclick = () => closeOverlay();
@@ -1896,6 +1909,7 @@ function ctxBuild(items, id, level = 0) {
     if (it.sep) { box.append(document.createElement('hr')); continue; }
     const b = document.createElement('button');
     b.type = 'button'; b.disabled = !it.enabled; b.setAttribute('role', 'menuitem');
+    if (it.info) b.classList.add('info'); // nur Anzeige, aber gut lesbar
     const mark = document.createElement('i'); mark.className = 'ck'; mark.textContent = it.check ? '✓' : '';
     const l = document.createElement('span'); l.textContent = it.label;
     b.append(mark, l);
