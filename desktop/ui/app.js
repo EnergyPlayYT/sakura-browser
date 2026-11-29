@@ -1951,12 +1951,20 @@ api.on('glass-menu', d => {
   const box = $('#ctx');
   box.replaceChildren(...ctxBuild(d.items, d.id).childNodes);
   box.hidden = false;
-  box.style.left = '0px'; box.style.top = '0px';
-  const w = box.offsetWidth, h = box.offsetHeight;
-  let x = Number(d.x) || 0, y = Number(d.y) || 0;
-  if (x + w > innerWidth - 6) x = Math.max(6, x - w);
-  if (y + h > innerHeight - 6) y = Math.max(6, innerHeight - 6 - h);
-  box.style.left = x + 'px'; box.style.top = y + 'px';
+  // Die Oberfläche dehnt sich erst gleich über die Seite aus – bis dahin ist sie nur so hoch wie die Leiste.
+  // Deshalb nach dem Ausdehnen (resize) noch einmal an die Maus setzen.
+  const place = () => {
+    box.style.left = '0px'; box.style.top = '0px';
+    const w = box.offsetWidth, h = box.offsetHeight;
+    let x = Number(d.x) || 0, y = Number(d.y) || 0;
+    if (x + w > innerWidth - 6) x = Math.max(6, x - w);
+    if (y + h > innerHeight - 6) y = Math.max(6, innerHeight - 6 - h);
+    box.style.left = x + 'px'; box.style.top = y + 'px';
+  };
+  place();
+  const again = () => { if (!box.hidden && ctxId === d.id) place(); };
+  addEventListener('resize', again, { once: true });
+  setTimeout(() => { removeEventListener('resize', again); again(); }, 250);
   const first = box.querySelector('button:not([disabled])'); if (first) first.focus({ preventScroll: true });
 });
 $('#ctx').addEventListener('keydown', e => {
