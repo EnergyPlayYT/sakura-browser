@@ -571,7 +571,7 @@ async function fillShieldDetails() {
   const on = S.adblock && !S.allowed && d.hosts.length;
   ul.hidden = !on;
   ul.innerHTML = on ? d.hosts.map(h => `<li><span>${esc(h.host)}</span><b>${h.n}</b></li>`).join('') : '';
-  $('#shield-total').textContent = d.total ? `Insgesamt hat Sakura schon ${d.total.toLocaleString('de-DE')} Werbe- und Tracker-Anfragen blockiert.` : '';
+  $('#shield-total').textContent = d.total ? `Insgesamt hat Sakura schon ${d.total.toLocaleString(document.documentElement.lang || 'de')} Werbe- und Tracker-Anfragen blockiert.` : '';
 }
 function fillShield() {
   fillShieldDetails();
@@ -789,7 +789,7 @@ function dayLabel(ts) {
   const diff = Math.round((today - new Date(d).setHours(0, 0, 0, 0)) / 864e5);
   if (diff === 0) return 'Heute';
   if (diff === 1) return 'Gestern';
-  return d.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
+  return d.toLocaleDateString(document.documentElement.lang || 'de', { weekday: 'long', day: 'numeric', month: 'long' });
 }
 // PIN-Sperre: statt des Inhalts ein Eingabefeld zeigen
 function pinGate(kind, what) {
@@ -822,7 +822,7 @@ async function renderHistory(filter = '') {
   for (const h of list) {
     const day = dayLabel(h.visitedAt);
     if (day !== last) { html += `<div class="p-day">${esc(day)}</div>`; last = day; }
-    const time = new Date(h.visitedAt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+    const time = new Date(h.visitedAt).toLocaleTimeString(document.documentElement.lang || 'de', { hour: '2-digit', minute: '2-digit' });
     html += itemHtml(h, `<time>${time}</time><button class="icon small" data-act="del" title="Aus dem Verlauf entfernen"><svg><use href="#i-x"/></svg></button>`);
   }
   if (!list.length) html += `<p class="p-empty">${filter ? 'Keine Treffer.' : 'Der Verlauf ist leer.'}</p>`;
@@ -937,7 +937,7 @@ async function renderExtensions() {
     if (a === 'log') {
       const l = (await api.call('extLog', id)) || [];
       const box = document.createElement('pre'); box.className = 'ext-log';
-      box.textContent = l.map(x => `${new Date(x.at).toLocaleTimeString('de-DE')} ${x.level}: ${x.text}`).join('\n') || '(keine Meldungen)';
+      box.textContent = l.map(x => `${new Date(x.at).toLocaleTimeString(document.documentElement.lang || 'de')} ${x.level}: ${x.text}`).join('\n') || '(keine Meldungen)';
       const old = b.closest('.ext').querySelector('.ext-log'); if (old) old.remove(); else b.closest('.ext').appendChild(box);
     }
     if (a === 'remove') api.call('extRemove', id);
@@ -1230,7 +1230,7 @@ $('#garden').onclick = async () => {
 function paintFocusTag() {
   if (!S || !S.focusUntil) return;
   const left = Math.max(0, Math.ceil((S.focusUntil - Date.now()) / 60000));
-  const end = new Date(S.focusUntil).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  const end = new Date(S.focusUntil).toLocaleTimeString(document.documentElement.lang || 'de', { hour: '2-digit', minute: '2-digit' });
   $('#focus-tag').textContent = left > 90 ? `Fokus bis ${end}` : `Fokus: noch ${left} Min.`;
   $('#focus-tag').title = `Fokus-Modus bis ${end} Uhr – Klick öffnet die Einstellung`;
 }
@@ -1335,7 +1335,7 @@ async function renderNotifications() {
   const d = await api.call('notifyList');
   if (panelKind !== 'notifications' || !d) return;
   const q = d.quiet;
-  const when = at => { const m = Math.round((Date.now() - at) / 60000); return m < 1 ? 'gerade eben' : m < 60 ? `vor ${m} Min.` : new Date(at).toLocaleString('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); };
+  const when = at => { const m = Math.round((Date.now() - at) / 60000); return m < 1 ? 'gerade eben' : m < 60 ? `vor ${m} Min.` : new Date(at).toLocaleString(document.documentElement.lang || 'de', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); };
   const hosts = [...new Set(d.log.map(x => x.host))];
   body.innerHTML = `<div class="quiet-box">
       <label class="switch"><input type="checkbox" id="q-on"${q.on ? ' checked' : ''}><span>Ruhemodus${d.quietNow ? ' – <b>gerade aktiv</b>' : ''}</span></label>
@@ -1359,7 +1359,7 @@ async function renderNotifications() {
 api.on('notify-changed', () => { if (panelKind === 'notifications') renderNotifications(); });
 
 // ------------------------------------------------------------ Zeitreise
-const fmtWhen = at => new Date(at).toLocaleString('de-DE', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const fmtWhen = at => new Date(at).toLocaleString(document.documentElement.lang || 'de', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 async function renderTimeTravel() {
   const body = $('#panel-body');
   const d = await api.call('ttList');
@@ -1682,8 +1682,8 @@ async function openMedia() {
 }
 
 // ------------------------------------------------------------ Leistung
-const fmtMB = b => b >= 1024 ** 3 ? (b / 1024 ** 3).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' GB' : Math.round(b / 1024 ** 2).toLocaleString('de-DE') + ' MB';
-const fmtPct = v => v == null ? '–' : Math.round(v).toLocaleString('de-DE') + ' %';
+const fmtMB = b => b >= 1024 ** 3 ? (b / 1024 ** 3).toLocaleString(document.documentElement.lang || 'de', { maximumFractionDigits: 1 }) + ' GB' : Math.round(b / 1024 ** 2).toLocaleString(document.documentElement.lang || 'de') + ' MB';
+const fmtPct = v => v == null ? '–' : Math.round(v).toLocaleString(document.documentElement.lang || 'de') + ' %';
 let perfTimer = null;
 async function renderPerformance() {
   clearTimeout(perfTimer);
@@ -1891,7 +1891,7 @@ function timeAgo(ts) {
   const m = Math.round((Date.now() - ts) / 60000);
   if (m < 1) return 'gerade eben';
   if (m < 60) return `vor ${m} Min.`;
-  return new Date(ts).toLocaleString('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  return new Date(ts).toLocaleString(document.documentElement.lang || 'de', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
 

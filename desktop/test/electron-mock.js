@@ -18,7 +18,7 @@ class BaseWindow extends EventEmitter { constructor(o){super(); this.o=o; this.b
 const handlers={};
 const loadedExt=[];
 const ses={ on(){}, cookies:{ jar:[], async set(c){ if(!c.url) throw new Error('url'); this.jar.push(c); }, async flushStore(){} }, extensions:{loadExtension:async p=>{loadedExt.push(p);return {id:'x',path:p}},removeExtension(){}}, protocol:{handle(){}}, webRequest:{onBeforeRequest(){}, onBeforeSendHeaders(f,h){ ses._sendHeaders=h; }}, setPermissionRequestHandler(h){ this._perm=h; }, clearStorageData:async()=>{}, clearCache:async()=>{}, clearData:async o=>{ (ses._cleared=ses._cleared||[]).push(o); } };
-const app=new EventEmitter();
+const app=new EventEmitter(); app.getLocale=()=>"de-DE";
 Object.assign(app,{ commandLine:{appendSwitch(){}}, relaunch(){}, setName(){}, userAgentFallback:'Mozilla/5.0 Chrome/140 Electron/45.2.1 Safari/537.36 sakura-browser/1.0.0', getPath:()=>userData,
   requestSingleInstanceLock:()=>true, whenReady:()=>Promise.resolve(), quit(){} });
 class BrowserWindow extends BaseWindow { constructor(o){super(o); this.webContents=new WC();} }

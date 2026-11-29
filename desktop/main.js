@@ -42,6 +42,7 @@ const { RemoteWatch } = require('./lib/remotewatch');
 const Importer = require('./lib/importer');
 const CookieImport = require('./lib/cookie-import');
 const Themes = require('./pages/themes');
+const I18n = require('./pages/i18n');
 const SB = require('./lib/sponsorblock');
 const { pickTabsToSleep } = require('./lib/sleeper');
 const Gaming = require('./lib/gaming');
@@ -191,6 +192,16 @@ function extOpenTab(id, msg, w) {
   if (win) { win.newTab(url); if (win.popup && !win.popup.isDestroyed() && o.active !== false) win.closePopup(); }
   return true;
 }
+// ---------------------------------------------------------------- Sprache (pages/i18n.js)
+// Wird beim Start festgelegt; ein Wechsel gilt nach dem Neustart. Nur dieses Gerät (nicht synchronisiert).
+const uiLang = () => I18n.pick(store.data.language && store.data.language !== 'auto' ? store.data.language : null, app.getLocale());
+let startLang = 'de';
+ipcMain.on('sakura-lang', e => { e.returnValue = startLang; });
+function loadLang() {
+  startLang = uiLang();
+  try { I18n.use(startLang, startLang === 'de' ? null : require('./pages/lang/' + startLang + '.js')); } catch { I18n.use('de'); }
+}
+
 // ---------------------------------------------------------------- Glas-Menüs (statt Windows-Menüs)
 // Gleiche Vorlage wie Menu.buildFromTemplate; die Oberfläche zeichnet das Menü im Liquid-Glass-Stil an der Maus.
 let glassCur = null, glassSeq = 0;
@@ -392,7 +403,7 @@ function prepareSession(ses, isPrivate) {
   ses.protocol.handle('sakura', req => {
     const u = new URL(req.url);
     if (u.hostname === 'favicon') return favicons.respond(u.searchParams.get('u') || '');
-    if (u.pathname === '/themes.js' || (u.hostname === 'settings' && u.pathname === '/settings.js')) {
+    if (/^\/(themes|i18n)\.js$|^\/lang\/[a-z]{2}\.js$/.test(u.pathname) || (u.hostname === 'settings' && u.pathname === '/settings.js')) {
       return net.fetch(pathToFileURL(path.join(__dirname, 'pages', u.pathname.slice(1))).toString());
     }
     // Mitgelieferte Hintergrundbilder: sakura://newtab/backgrounds/<datei>
@@ -2077,7 +2088,7 @@ function liveNotify(c) {
   if (quietActive() || (streamerActive() && streamCfg().mute)) return;
   try {
     if (!Notification || !Notification.isSupported()) return;
-    const n = new Notification({ title: `${c.name} ist jetzt live`, body: c.title || (c.kind === 'twitch' ? 'Auf Twitch' : 'Auf YouTube'), icon: ICON });
+    const n = new Notification({ title: I18n.t('{0} ist jetzt live', c.name), body: c.title || I18n.t(c.kind === 'twitch' ? 'Auf Twitch' : 'Auf YouTube'), icon: ICON });
     n.on('click', () => {
       const win = [...windows].find(x => !x.isPrivate) || new SakuraWindow();
       win.newTab(liveWatch.liveUrl(c)); win.win.focus();
@@ -2225,8 +2236,8 @@ async function kiAsk(w, kind, text) {
     if (!/^https?:/i.test(url)) { w.ui.webContents.send('toast', 'Öffne zuerst eine Webseite.'); return false; }
     let body = '';
     try { body = await t.view.webContents.executeJavaScriptInIsolatedWorld(READER_WORLD, [{ code: '(document.body ? document.body.innerText : "").replace(/\\s+/g, " ").trim().slice(0, 3500)' }]); } catch {}
-    prompt = `Fasse diese Webseite kurz auf Deutsch zusammen (Stichpunkte):\n${t.title || ''}\n${url}\n\n${body || ''}`;
-  } else prompt = `Erkläre mir das bitte kurz auf Deutsch:\n\n${String(text || '').slice(0, 3500)}\n\n(Quelle: ${url})`;
+    prompt = I18n.t('Fasse diese Webseite kurz auf Deutsch zusammen (Stichpunkte):\n{0}\n{1}\n\n{2}', t.title || '', url, body || '');
+  } else prompt = I18n.t('Erkläre mir das bitte kurz auf Deutsch:\n\n{0}\n\n(Quelle: {1})', String(text || '').slice(0, 3500), url);
   const p = kiProvider();
   if (p.q) w.toggleKi(true, p.q + encodeURIComponent(prompt));
   else {
@@ -2262,7 +2273,7 @@ function deliverInbox() {
     w.newTab(it.url, { background: true, title: it.title });
     try {
       if (Notification && Notification.isSupported()) {
-        const n = new Notification({ title: `Tab von ${it.from}`, body: it.title, icon: ICON, silent: true });
+        const n = new Notification({ title: I18n.t('Tab von {0}', it.from), body: it.title, icon: ICON, silent: true });
         n.on('click', () => { const t = w.tabs.find(x => w.displayUrl(x.pending || x.url) === it.url); if (t) w.activate(t.id); w.win.focus(); });
         n.show();
       }
@@ -2931,6 +2942,12 @@ const uiCommands = {
   },
   tabMenu: (w, id) => w.tabMenu(id),
   menuPick: (w, d) => glassPick(w, d),
+  langGet: () => ({ choice: store.data.language || 'auto', current: uiLang(), langs: I18n.LANGS }),
+  langSet: (w, code) => {
+    if (code !== 'auto' && !I18n.CODES.includes(code)) return null;
+    store.data.language = code; store.save();
+    return { ok: true, restart: I18n.pick(code === 'auto' ? null : code, app.getLocale()) !== startLang };
+  },
   remoteMenu: w => remoteMenu(w),
   siteMenu: w => w.siteMenu(),
   toggleMute: (w, id) => w.toggleMute(id),
@@ -3768,7 +3785,7 @@ const SETTINGS_COMMANDS = new Set([
   'prefs', 'setPrefs', 'relaunch', 'clearHistory', 'openDataFolder', 'devices', 'copyText', 'openPanel', 'updateInfo',
   'syncInfo', 'syncLogin', 'syncLogout', 'syncUnlock', 'syncChangePassword', 'syncNow', 'syncCreateCode', 'syncConnectCode', 'syncRenewCode', 'syncDeleteCode', 'syncQr',
   'importSources', 'importRun', 'importHtml', 'containers', 'clearContainer', 'itadKey', 'setItadKey',
-  'pinStatus', 'pinSet', 'pinRemove', 'remoteStatus', 'remoteSet', 'updateCheck', 'updateInstall', 'focusGet', 'focusSet', 'focusStart', 'focusStop', 'welcomeOpen', 'webApps', 'webAppOpen', 'webAppRemove', 'discordGet', 'discordSet', 'permList', 'permRemove', 'ttInfo', 'ttSet', 'ttClear', 'quietGet', 'quietSet', 'streamerGet', 'streamerSet', 'anilistInfo', 'anilistConnect', 'anilistLogout'
+  'langGet', 'langSet', 'pinStatus', 'pinSet', 'pinRemove', 'remoteStatus', 'remoteSet', 'updateCheck', 'updateInstall', 'focusGet', 'focusSet', 'focusStart', 'focusStop', 'welcomeOpen', 'webApps', 'webAppOpen', 'webAppRemove', 'discordGet', 'discordSet', 'permList', 'permRemove', 'ttInfo', 'ttSet', 'ttClear', 'quietGet', 'quietSet', 'streamerGet', 'streamerSet', 'anilistInfo', 'anilistConnect', 'anilistLogout'
 ]);
 
 // PIN-Sperre: diese Befehle liefern nur { locked: true }, solange gesperrt ist
@@ -3894,6 +3911,7 @@ app.on('second-instance', (e, argv) => {
 
 app.whenReady().then(async () => {
   const userDir = app.getPath('userData');
+  loadLang();
   if (remoteControl) startRemoteWatch();
   applySiteTheme();
   blocker = new AdBlocker({ store, baseDir: path.join(__dirname, 'assets'), userDir });

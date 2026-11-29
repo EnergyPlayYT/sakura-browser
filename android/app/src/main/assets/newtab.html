@@ -221,6 +221,7 @@
   </form>
 </dialog>
 
+<script src="i18n.js"></script>
 <script src="themes.js"></script>
 <script>
 // ---------- Verbindung zum Browser (Windows: window.sakura, Android: window.SakuraAndroid)
@@ -243,7 +244,7 @@ function tick() {
   $('#clock').innerHTML = `${h}<span class="sep">:</span>${m}`;
   const hr = d.getHours();
   $('#greet').textContent = hr < 5 ? 'こんばんは' : hr < 11 ? 'おはよう' : hr < 18 ? 'こんにちは' : 'こんばんは';
-  $('#date').textContent = d.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }) + '  ' + DAYS_JP[d.getDay()] + '曜日';
+  $('#date').textContent = d.toLocaleDateString(document.documentElement.lang || 'de', { weekday: 'long', day: 'numeric', month: 'long' }) + '  ' + DAYS_JP[d.getDay()] + '曜日';
   setTimeout(tick, 1000 - d.getMilliseconds() + 5);
 }
 tick();
@@ -293,7 +294,7 @@ async function weather(city) {
   cacheSet(key, data);
   return data;
 }
-function tokyoTime() { return new Date().toLocaleTimeString('de-DE', { timeZone: 'Asia/Tokyo', hour: '2-digit', minute: '2-digit' }); }
+function tokyoTime() { return new Date().toLocaleTimeString(document.documentElement.lang || 'de', { timeZone: 'Asia/Tokyo', hour: '2-digit', minute: '2-digit' }); }
 async function renderWidgets() {
   const box = $('#widgets');
   if (!widgetPrefs || (!isOn('info') && !isOn('quote'))) { box.hidden = true; $('#quote').hidden = true; return; }
@@ -387,7 +388,7 @@ function renderCal() {
   if (box.hidden) return;
   const now = new Date(), y = now.getFullYear(), m = now.getMonth();
   const first = (new Date(y, m, 1).getDay() + 6) % 7, days = new Date(y, m + 1, 0).getDate();
-  const h = document.createElement('h2'); h.textContent = now.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
+  const h = document.createElement('h2'); h.textContent = now.toLocaleDateString(document.documentElement.lang || 'de', { month: 'long', year: 'numeric' });
   const g = document.createElement('div'); g.className = 'cal-box';
   for (const d of ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']) { const b = document.createElement('b'); b.textContent = d; g.append(b); }
   for (let i = 0; i < first; i++) g.append(document.createElement('i'));

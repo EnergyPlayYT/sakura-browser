@@ -10,7 +10,7 @@ function timeAgo(ts) {
   const m = Math.round((Date.now() - ts) / 60000);
   if (m < 1) return 'gerade eben';
   if (m < 60) return `vor ${m} Min.`;
-  return new Date(ts).toLocaleString('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  return new Date(ts).toLocaleString(document.documentElement.lang || 'de', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
 const ENGINE_NAMES = { google: 'Google', duckduckgo: 'DuckDuckGo', ecosia: 'Ecosia', startpage: 'Startpage', bing: 'Bing' };
@@ -39,6 +39,9 @@ async function renderSettings() {
   </section>
   <section class="set">
     <h3>Darstellung und Start</h3>
+    <label class="field">Sprache
+      <select id="lang" data-no-i18n></select>
+    </label>
     <label class="field">Webseiten
       <select id="theme">
         <option value="system"${p.siteTheme === 'system' ? ' selected' : ''}>Wie Windows (hell oder dunkel)</option>
@@ -83,7 +86,7 @@ async function renderSettings() {
     <label class="switch"><input type="checkbox" id="ab-on"${p.adblock ? ' checked' : ''}><span>Werbung und Tracker blockieren</span></label>
     <label class="switch"><input type="checkbox" id="phish"${p.phishWarn !== false ? ' checked' : ''}><span>Vor bekannten Betrugs- und Phishing-Seiten warnen</span></label>
     <label class="switch"><input type="checkbox" id="ab-ext"${p.adblockExtended ? ' checked' : ''}><span>Erweiterte Liste verwenden (rund 80.000 Domains, wird wöchentlich geladen)</span></label>
-    <p id="ab-info">${p.blocklistSize.toLocaleString('de-DE')} Domains auf der Sperrliste.</p>
+    <p id="ab-info">${p.blocklistSize.toLocaleString(document.documentElement.lang || 'de')} Domains auf der Sperrliste.</p>
     <label class="field">Ausnahmen – auf diesen Seiten nichts blockieren (eine pro Zeile)
       <textarea id="ab-allow" spellcheck="false">${esc((p.adblockAllow || []).join('\n'))}</textarea>
     </label>
@@ -204,6 +207,20 @@ async function renderSettings() {
   </section>`;
 
   $('#engine').onchange = e => api.call('setPrefs', { searchEngine: e.target.value });
+  // Sprache: Namen in der jeweiligen Sprache; ein Wechsel gilt nach dem Neustart
+  api.call('langGet').then(L => {
+    const sel = $('#lang');
+    if (!sel || !L) return;
+    const auto = document.createElement('option'); auto.value = 'auto';
+    auto.textContent = (window.SakuraI18n ? SakuraI18n.t('Automatisch (Sprache des Systems)') : 'Automatisch (Sprache des Systems)');
+    sel.append(auto);
+    for (const [code, name] of L.langs) { const o = document.createElement('option'); o.value = code; o.textContent = name; sel.append(o); }
+    sel.value = L.choice;
+    sel.onchange = async () => {
+      const r = await api.call('langSet', sel.value);
+      if (r && r.restart && confirm(window.SakuraI18n ? SakuraI18n.t('Sakura startet neu, damit die neue Sprache überall gilt.') : 'Sakura startet neu, damit die neue Sprache überall gilt.')) api.call('relaunch');
+    };
+  });
   bindDesign(p);
   const showRestart = r => { $('#restart-row').hidden = !(r && r.restart); };
   showRestart({ restart: (p.siteTheme === 'force') !== (p.startTheme === 'force') });
@@ -224,7 +241,7 @@ async function renderSettings() {
   $('#ab-ext').onchange = async e => {
     $('#ab-info').textContent = e.target.checked ? 'Liste wird geladen …' : '';
     const r = await api.call('setPrefs', { adblockExtended: e.target.checked });
-    $('#ab-info').textContent = r.error ? r.error : `${r.blocklistSize.toLocaleString('de-DE')} Domains auf der Sperrliste.`;
+    $('#ab-info').textContent = r.error ? r.error : `${r.blocklistSize.toLocaleString(document.documentElement.lang || 'de')} Domains auf der Sperrliste.`;
   };
   const lines = v => v.split(/\n/).map(x => x.trim()).filter(Boolean);
   $('#ab-allow').onchange = e => api.call('setPrefs', { adblockAllow: lines(e.target.value).map(hostOf) });
@@ -436,7 +453,7 @@ async function bindFocus(note = '') {
   const sec = $('#focus-sec');
   if (!sec) return;
   const { cfg, until } = await api.call('focusGet');
-  const t = ts => new Date(ts).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  const t = ts => new Date(ts).toLocaleTimeString(document.documentElement.lang || 'de', { hour: '2-digit', minute: '2-digit' });
   sec.innerHTML = `<h3>Fokus-Modus</h3>
     <p>Sperrt ablenkende Seiten, damit du dich konzentrieren kannst – etwa beim Lernen oder Arbeiten.</p>
     <div class="status${until ? ' ok' : ''}"><i></i><span>${until ? `Fokus läuft noch ${Math.max(1, Math.ceil((until - Date.now()) / 60000))} Min. – bis ${esc(t(until))} Uhr.` : 'Gerade kein Fokus.'}</span></div>
