@@ -558,6 +558,13 @@ $('#menu').addEventListener('click', e => {
 api.on('open-panel', kind => openPanel(kind));
 
 // Werbeblocker
+$('#shield-report').onclick = async () => {
+  const b = $('#shield-report'); b.disabled = true;
+  const r = await api.call('cookieReport');
+  if (r && r.error) { b.disabled = false; showToast(r.error); return; }
+  b.textContent = 'Gemeldet – wird beim nächsten Update nachgebessert';
+  showToast(r && r.offline ? 'Gemerkt – Sakura arbeitet auf dieser Seite jetzt gründlicher. Die Meldung geht raus, sobald der Server erreichbar ist.' : 'Danke! Sakura arbeitet auf dieser Seite jetzt gründlicher und bessert sie beim nächsten wöchentlichen Update für alle nach.');
+};
 $('#shield').onclick = () => {
   if (overlay === 'shield') return closeOverlay();
   openOverlay('shield');
@@ -584,6 +591,10 @@ function fillShield() {
   $('#shield-site').disabled = !S.adblock || !S.host;
   $('#shield-global').checked = !!S.adblock;
   $('#shield-cookie').checked = S.cookieReject && !S.cookieAllowed;
+  const rep = $('#shield-report');
+  rep.hidden = !S.host || S.private || !S.cookieReject || S.cookieAllowed;
+  rep.disabled = !!S.cookieReported;
+  rep.textContent = S.cookieReported ? 'Gemeldet – wird beim nächsten Update nachgebessert' : 'Banner nicht weggegangen? Seite melden';
   $('#shield-cookie').disabled = !S.cookieReject || !S.host;
   $('#shield-cookie').parentElement.title = S.cookieReject ? '' : 'In den Einstellungen ausgeschaltet';
   $('#shield-popup').checked = S.popupBlock && !S.popupAllowed;

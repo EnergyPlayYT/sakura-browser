@@ -45,8 +45,14 @@
     'alles weigeren', 'weigeren', 'odrzuć wszystkie', 'reddet', 'tümünü reddet'
   ].join('|') + ')$', 'i');
 
+  // Gemeldete Seiten (Knopf „Seite melden“ im Schild): jede Woche automatisch ergänzt (.github/workflows/security-update.yml).
+  // Auf diesen Seiten arbeitet Sakura gründlicher: auch „Auswahl speichern“, notfalls Banner ausblenden.
+  const HARD = [/*HARD-START*/ /*HARD-END*/];
+  const SAVE = /^(auswahl (speichern|bestätigen)|einstellungen speichern|speichern und schließen|save( my)? (choices|preferences|settings|selection)|confirm( my)? (choices|selection)|enregistrer( mes choix)?|guardar( selección)?)$/i;
   const CONTAINER = /cookie|consent|gdpr|cmp|privacy|privatsph|datenschutz|brlbs|borlabs|onetrust|didomi|usercentrics|cookiebot|truste|sp_message|banner/i;
   const host = location.hostname;
+  const bare = host.replace(/^www\./, '');
+  const hard = window.__sakuraCookieHard === true || HARD.some(h => bare === h || bare.endsWith('.' + h));
   // Eigene Zustimmungsseiten (Google, YouTube) und eingebettete Zustimmungs-Rahmen: die ganze Seite ist der Banner
   const wholePage = /^consent\.(google|youtube)\./.test(host) || (window.top !== window && /consent|cmp|privacy|sourcepoint|cookie|sp-prod/.test(host));
 
@@ -78,7 +84,7 @@
     for (const el of els) {
       const t = norm(el.innerText || el.value || el.textContent);
       const label = norm(el.getAttribute('aria-label'));
-      if ((REJECT.test(t) || REJECT.test(label)) && t.length < 60 && clickable(el) && visible(el) && inBanner(el)) return el;
+      if ((REJECT.test(t) || REJECT.test(label) || (hard && (SAVE.test(t) || SAVE.test(label)))) && t.length < 60 && clickable(el) && visible(el) && inBanner(el)) return el;
     }
     return null;
   }
@@ -106,6 +112,27 @@
     return null;
   }
 
+  // Letzter Ausweg auf gemeldeten Seiten: Banner und dunkle Abdeckung ausblenden, Scrollen wieder erlauben
+  function hideBanner() {
+    const area = innerWidth * innerHeight;
+    const hits = [];
+    for (const el of document.querySelectorAll('body *')) {
+      const st = getComputedStyle(el);
+      if (st.position !== 'fixed' && st.position !== 'sticky') continue;
+      const r = el.getBoundingClientRect();
+      if (r.width * r.height < area * 0.06 || !visible(el)) continue;
+      const name = (el.id || '') + ' ' + (typeof el.className === 'string' ? el.className : '');
+      const txt = String(el.textContent || '').slice(0, 3000);
+      const banner = CONTAINER.test(name) || /cookie|datenschutz|consent|privacy|einwilligung|tracking/i.test(txt);
+      const cover = r.width * r.height > area * 0.5 && txt.trim().length < 20 && Number(st.zIndex) > 10; // leere Abdunklung
+      if (banner || cover) hits.push(el);
+    }
+    if (!hits.some(el => !(Number(getComputedStyle(el).zIndex) > 10 && String(el.textContent).trim().length < 20))) return false;
+    for (const el of hits) el.style.setProperty('display', 'none', 'important');
+    for (const e of [document.documentElement, document.body]) if (e) { e.style.setProperty('overflow', 'auto', 'important'); e.style.setProperty('position', 'static', 'important'); }
+    return true;
+  }
+
   let done = false, timer = null, observer = null;
   function attempt() {
     timer = null;
@@ -120,5 +147,6 @@
   if (done || !document.documentElement) return;
   observer = new MutationObserver(() => { if (!timer) timer = setTimeout(attempt, 250); });
   observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+  if (hard) setTimeout(() => { if (!done) { attempt(); if (!done && hideBanner()) { done = true; if (observer) observer.disconnect(); } } }, 3500);
   setTimeout(() => { if (observer) observer.disconnect(); clearTimeout(timer); }, 10000);
 })();

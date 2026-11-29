@@ -1328,7 +1328,7 @@ class SakuraWindow {
       note: !this.isPrivate && !!noteFor(realUrl),
       translate: a && a.translateOffer ? { lang: a.translateOffer.lang, name: LANGS[a.translateOffer.lang], target: translateTo(), langs: LANGS } : null,
       darkSite: !!(host && Array.isArray(store.data.darkSites) && store.data.darkSites.includes(host)),
-      remote: remoteControl, remoteClients,
+      remote: remoteControl, remoteClients, cookieReported: !!host && (store.data.cookieHard || []).includes(host),
       vertical: !!this.side,
       kiOpen: !!this.ki,
       spaceId: this.spaceId,
@@ -1677,6 +1677,20 @@ async function screenshot(w, full = false) {
 
 // Cookie-Banner automatisch ablehnen (assets/cookie-reject.js)
 let cookieScript = null;
+const REPORT_URL = 'https://sakura-sync.netlify.app/api/report';
+/** Gemeldete Seiten an den Sakura-Server schicken; was nicht ankam, bleibt für den nächsten Versuch liegen */
+async function flushCookieReports() {
+  const q = store.data.cookieReportQueue || [];
+  const left = [];
+  for (const host of q) {
+    try {
+      const r = await net.fetch(REPORT_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'cookie', host, v: app.getVersion() }) });
+      if (!r.ok && r.status >= 500) left.push(host); // 4xx: Meldung ungültig, nicht wiederholen
+    } catch { left.push(host); }
+  }
+  store.data.cookieReportQueue = left; store.save();
+  return left;
+}
 function cookieRejectOn(url) {
   const p = store.prefs();
   if (p.cookieReject === false) return false;
@@ -1690,7 +1704,10 @@ function runCookieReject(wc, pid, rid) {
   if (!cookieScript) return;
   try {
     const target = pid != null && webFrameMain ? webFrameMain.fromId(pid, rid) : wc;
-    if (target) target.executeJavaScript(cookieScript, false).catch(() => {});
+    // Selbst gemeldete Seite: sofort der gründlichere Modus (fest eingetragen wird sie beim wöchentlichen Update)
+    let top = ''; try { top = new URL(wc.getURL()).hostname.replace(/^www\./, ''); } catch {}
+    const hard = (store.data.cookieHard || []).some(h => top === h || top.endsWith('.' + h));
+    if (target) target.executeJavaScript((hard ? 'window.__sakuraCookieHard = true;\n' : '') + cookieScript, false).catch(() => {});
   } catch { /* Rahmen schon weg */ }
 }
 
@@ -2942,6 +2959,18 @@ const uiCommands = {
   },
   tabMenu: (w, id) => w.tabMenu(id),
   menuPick: (w, d) => glassPick(w, d),
+  // Cookie-Banner nicht abgelehnt: Seite melden (nur der Seitenname und die Version gehen raus)
+  cookieReport: async w => {
+    const t = w.active;
+    let host = '';
+    try { const u = new URL(w.displayUrl(t.pending || t.url)); if (/^https?:$/.test(u.protocol)) host = u.hostname.replace(/^www\./, ''); } catch {}
+    if (!host || w.isPrivate) return { error: 'Auf dieser Seite nicht möglich.' };
+    store.data.cookieHard = [...new Set([...(store.data.cookieHard || []), host])].slice(-500); store.save();
+    runCookieReject(t.view.webContents); // gleich noch einmal, jetzt gründlicher
+    store.data.cookieReportQueue = [...new Set([...(store.data.cookieReportQueue || []), host])].slice(-100); store.save();
+    const left = await flushCookieReports();
+    return left.includes(host) ? { ok: true, offline: true, host } : { ok: true, host };
+  },
   langGet: () => ({ choice: store.data.language || 'auto', current: uiLang(), langs: I18n.LANGS }),
   langSet: (w, code) => {
     if (code !== 'auto' && !I18n.CODES.includes(code)) return null;
@@ -3920,6 +3949,7 @@ app.whenReady().then(async () => {
   const userDir = app.getPath('userData');
   loadLang();
   if (remoteControl) startRemoteWatch();
+  setTimeout(() => { if ((store.data.cookieReportQueue || []).length) flushCookieReports().catch(() => {}); }, 60000); // liegen gebliebene Meldungen
   applySiteTheme();
   blocker = new AdBlocker({ store, baseDir: path.join(__dirname, 'assets'), userDir });
   blocker.onCount = (() => {

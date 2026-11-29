@@ -16,7 +16,7 @@ jobs:
     name: Electron prüfen
     runs-on: ubuntu-latest
     outputs:
-      changed: ${{ steps.check.outputs.changed }}
+      changed: ${{ steps.check.outputs.changed == 'true' || steps.cookies.outputs.changed == 'true' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -24,6 +24,27 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - id: cookies
+        name: Gemeldete Cookie-Banner nachbessern
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node .github/scripts/cookie-reports.js
+          if git diff --quiet -- desktop/assets/cookie-reject.js android/app/src/main/assets/cookie-reject.js; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            N=$(grep -c . neu.txt || true)
+            git config user.name "sakura-bot"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add desktop/assets/cookie-reject.js android/app/src/main/assets/cookie-reject.js
+            git commit -m "Cookie-Banner: $N gemeldete Seiten nachgebessert" -m "$(cat neu.txt)"
+            git push origin HEAD:main
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            # Liste zum Nachprüfen von Hand (hartnäckige Seiten bekommen eigene Regeln)
+            gh issue create --title "Gemeldete Cookie-Banner: $N neue Seiten" --body "Diese Seiten wurden gemeldet und laufen jetzt im gründlicheren Modus. Bitte stichprobenartig prüfen, ob der Banner verschwindet – sonst eigene Regel in desktop/assets/cookie-reject.js (KNOWN) ergänzen:
+
+          $(sed 's/^/- /' neu.txt)" || true
+          fi
       - id: check
         name: Neueste Version in der aktuellen Hauptversion suchen
         working-directory: desktop
