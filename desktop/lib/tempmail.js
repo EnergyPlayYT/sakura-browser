@@ -57,7 +57,13 @@ class TempMail {
     await this.json('/accounts', { method: 'POST', body: { address, password }, retry: false, api });
     const prev = this.store.data.tempMail;
     this.store.data.tempMail = { address, password, token: '', createdAt: Date.now(), api };
-    try { await this.login(); } catch (e) { this.store.data.tempMail = prev; throw e; }
+    // Ein frisch angelegtes Konto kennt der Dienst manchmal erst nach ein paar Sekunden (Anmeldung → 401): kurz warten, erneut
+    let err = null;
+    for (const wait of [0, 1500, 3000, 5000]) {
+      if (wait) await new Promise(r => setTimeout(r, this.fast ? 1 : wait));
+      try { await this.login(); err = null; break; } catch (e) { err = e; if (!/\(401\)/.test(e.message)) break; }
+    }
+    if (err) { this.store.data.tempMail = prev; throw err; }
     this.store.save();
     return this.info();
   }

@@ -75,5 +75,15 @@ const fetch = async (url, o) => {
     const st2b = { data: { tempMail: { address: 'b@gw.example', password: 'p', token: 'T', api: 'https://api.mail.gw' } }, save() {} };
     const tm6 = new TempMail({ store: st2b, fetch: async () => { throw new TypeError('down'); } });
     await assert.rejects(tm6.inbox(), /Keine Verbindung/); assert.equal(st2b.data.tempMail.address, 'b@gw.example'); }
+  // frisches Konto: Anmeldung erst beim dritten Versuch erfolgreich
+  { let n = 0; const st = { data: {}, save() {} };
+    const tm8 = new TempMail({ store: st, fetch: async (u, o) => {
+      const res = (status, body) => ({ ok: status < 300, status, json: async () => body });
+      if (u.endsWith('/domains')) return res(200, [{ domain: 'euploading.com', isActive: true }]);
+      if (u.endsWith('/accounts')) return res(201, {});
+      if (u.endsWith('/token')) return ++n < 3 ? res(401, {}) : res(200, { token: 'OK' });
+      return res(200, []);
+    } }); tm8.fast = true;
+    const i8 = await tm8.create(); assert.match(i8.address, /@euploading\.com$/); assert.equal(st.data.tempMail.token, 'OK'); assert.equal(n, 3); }
   console.log('Wegwerf-E-Mail ok');
 })().catch(e => { console.error(e); process.exit(1); });
