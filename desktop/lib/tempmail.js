@@ -16,7 +16,10 @@ class TempMail {
     try { r = await req(); } catch (e) {
       // Netz-Aussetzer: einmal kurz warten und noch einmal versuchen, dann verständlich melden
       await new Promise(res => setTimeout(res, 800));
-      try { r = await req(); } catch (e2) { throw new Error('Keine Verbindung zum E-Mail-Dienst – prüf dein Internet und versuch es gleich noch einmal.'); }
+      try { r = await req(); } catch (e2) {
+        const why = String((e2 && e2.message) || e2 || '').replace(/\s+/g, ' ').slice(0, 160);
+        throw new Error('Keine Verbindung zum E-Mail-Dienst – prüf dein Internet und versuch es gleich noch einmal.' + (why ? ` (${new URL(api).host}: ${why})` : ''));
+      }
     }
     if (r.status === 401 && opt.retry !== false && this.acc) { await this.login(); return this.json(path, { ...opt, token: this.acc.token, retry: false }); }
     if (!r.ok) throw new Error(r.status === 429 ? 'Zu viele Anfragen – warte kurz und versuch es noch einmal.' : 'Der E-Mail-Dienst antwortet gerade nicht (' + r.status + ').');

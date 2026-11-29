@@ -3929,7 +3929,14 @@ app.whenReady().then(async () => {
   try { for (const ev of ['on-battery', 'on-ac']) powerMonitor.on(ev, () => broadcastState()); } catch {}
   // Node-fetch statt net.fetch: Chromium gibt den Anmelde-Kopf (Authorization) an mail.tm nicht zuverlässig weiter
   // Über Chromiums Netz (wie Webseiten: Proxy, Zertifikate, IPv4/IPv6) – Nodes eigenes fetch scheitert auf manchen PCs mit „fetch failed“
-  tempMail = new TempMail({ store, fetch: async (u, o) => { try { return await net.fetch(u, o); } catch (e) { if (!globalThis.fetch) throw e; return globalThis.fetch(u, o); } } });
+  // Eigene Sitzung ohne Werbeblocker (die erweiterte Sperrliste darf den E-Mail-Dienst nicht treffen), Nodes fetch als Ersatz
+  const mailSes = session.fromPartition('sakura-tempmail');
+  tempMail = new TempMail({ store, fetch: async (u, o) => {
+    try { return await mailSes.fetch(u, o); } catch (e) {
+      if (!globalThis.fetch) throw e;
+      try { return await globalThis.fetch(u, o); } catch (e2) { const c = e2 && e2.cause && (e2.cause.code || e2.cause.message); throw new Error(`${e && e.message || e} / ${c || (e2 && e2.message)}`); }
+    }
+  } });
   setInterval(() => { try { archiveTick(); } catch {} }, 10 * 60e3);
   setInterval(seasonTick, 5 * 60e3); seasonTick();
   setInterval(broadcastState, 20 * 60e3); // Tab-Garten: Tabs welken auch ohne Klicks weiter

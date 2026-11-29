@@ -1077,7 +1077,7 @@ async function renderTempMail(note = '') {
     return;
   }
   body.innerHTML = `<div class="tm-addr"><small>Deine Wegwerf-Adresse</small><b>${esc(info.address)}</b>
-      <div class="row"><button class="btn primary" id="tm-copy">Kopieren</button><button class="btn" id="tm-renew">Neue Adresse</button></div></div>
+      <div class="row"><button class="btn primary" id="tm-copy">Kopieren</button><button class="btn" id="tm-reload" title="Posteingang jetzt abrufen">Neu laden</button><button class="btn" id="tm-renew">Neue Adresse</button></div></div>
     <p class="p-note">Tipp: Rechtsklick in ein E-Mail-Feld → „Wegwerf-E-Mail einfügen“.</p>
     <div class="p-day">Posteingang</div><div id="tm-list"><p class="p-empty">Lade …</p></div>
     ${note ? `<p class="msg-error" style="margin:0 8px">${esc(note)}</p>` : ''}`;
@@ -1094,6 +1094,7 @@ async function renderTempMail(note = '') {
       : '<p class="p-empty">Noch keine Post. Sakura schaut alle paar Sekunden nach.</p>';
     tmTimer = setTimeout(load, 8000);
   };
+  $('#tm-reload').onclick = () => { clearTimeout(tmTimer); const box = $('#tm-list'); if (box) box.innerHTML = '<p class="p-empty">Lade …</p>'; load(); };
   body.onclick = async e => {
     const row = e.target.closest('.tm-mail');
     if (!row) return;
