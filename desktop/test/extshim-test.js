@@ -37,5 +37,14 @@ shim();
   await new Promise(r => setTimeout(r, 10)); assert(gone, 'PC-Programm: Verbindung endet sauber');
   shim(); // zweimal: nichts doppelt
   delete globalThis.chrome;
+  // Gesperrter Name + „browser“ als zweiter Name (neuere Chromium-Versionen, NordPass nimmt den)
+  const c2 = { runtime: { id: 'def', getManifest: () => ({}) } };
+  Object.defineProperty(c2, 'windows', { value: undefined, writable: false, configurable: false });
+  globalThis.chrome = c2; globalThis.browser = c2;
+  shim();
+  assert.equal(typeof globalThis.browser.windows.onRemoved.addListener, 'function', 'browser.windows über Ersatzteile');
+  assert.equal(typeof globalThis.browser.tabs.onRemoved.addListener, 'function', 'fehlender Bereich über Sicherheitsnetz');
+  assert.equal(globalThis.browser.runtime.id, 'def');
+  delete globalThis.chrome; delete globalThis.browser;
   console.log('Erweiterungs-Ersatzteile ok');
 })().catch(e => { console.error(e); process.exit(1); });

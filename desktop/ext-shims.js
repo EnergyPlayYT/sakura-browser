@@ -31,9 +31,19 @@ function shim() {
       if (cur[k] === undefined) { try { Object.defineProperty(cur, k, { value: obj[k], configurable: true, writable: true }); } catch (y) {} }
     }
     // Gesperrtes Objekt: Namensraum über einen Stellvertreter ergänzen
-    if (missing.some(k => cur[k] === undefined)) extra[name] = new Proxy(cur, { get: (t, k) => (t[k] !== undefined ? t[k] : obj[k]), has: (t, k) => k in t || k in obj });
+    if (missing.some(k => cur[k] === undefined)) extra[name] = view(cur, k => (cur[k] !== undefined ? cur[k] : obj[k]), k => k in cur || k in obj);
   };
   const extra = {};
+  // Stellvertreter über einem leeren Ziel: gesperrte (nicht änderbare) Eigenschaften des echten Objekts würden
+  // bei einem direkten Proxy jede Ersatz-Antwort verbieten
+  const view = (real, get, has) => new Proxy(Object.create(null), {
+    get: (t, k) => get(k),
+    has: (t, k) => has(k),
+    ownKeys: () => { try { return Reflect.ownKeys(real); } catch (x) { return []; } },
+    getOwnPropertyDescriptor: (t, k) => (has(k) ? { value: get(k), writable: true, enumerable: true, configurable: true } : undefined),
+    set: (t, k, v) => { try { real[k] = v; } catch (x) {} return true; },
+    getPrototypeOf: () => Object.prototype
+  });
   const enumOf = keys => Object.fromEntries(keys.map(k => [k, k]));
 
   // ---- alarms: über Timer (laufen, solange der Hintergrund der Erweiterung lebt)
@@ -218,15 +228,12 @@ function shim() {
   const said = new Set(), warn = n => { if (!said.has(n)) { said.add(n); try { console.warn('[Sakura] nachgebildet: chrome.' + n); } catch (x) {} } };
   const evs = {}, nss = {};
   const isEvent = p => typeof p === 'string' && /^on[A-Z]/.test(p);
-  const wrapNs = (name, ns) => new Proxy(ns, {
-    get(t, p) {
-      const v = t[p];
-      if (v !== undefined) return typeof v === 'function' ? v.bind(t) : v; // eigene Funktionen am echten Objekt aufrufen
-      if (isEvent(p)) { const k = name + '.' + p; if (!evs[k]) { evs[k] = ev(); warn(k); } return evs[k]; }
-      return v;
-    },
-    has: (t, p) => p in t || isEvent(p) // Hilfsbibliotheken (z. B. webextension-polyfill) fragen erst „gibt es das?“
-  });
+  const wrapNs = (name, ns) => view(ns, p => {
+    const v = ns[p];
+    if (v !== undefined) return typeof v === 'function' ? v.bind(ns) : v; // eigene Funktionen am echten Objekt aufrufen
+    if (isEvent(p)) { const k = name + '.' + p; if (!evs[k]) { evs[k] = ev(); warn(k); } return evs[k]; }
+    return v;
+  }, p => p in ns || isEvent(p)); // Hilfsbibliotheken (z. B. webextension-polyfill) fragen erst „gibt es das?“
   const stubNs = name => new Proxy({}, {
     has: (t, p) => typeof p === 'string' && p !== 'then',
     get(t, p) {
@@ -236,18 +243,15 @@ function shim() {
       return (...a) => ret(undefined, a.find(x => typeof x === 'function'));
     }
   });
-  const root = new Proxy(c, {
-    get(t, k) {
-      if (typeof k !== 'string') return t[k];
-      if (nss[k]) return nss[k];
-      const v = k in extra ? extra[k] : t[k];
-      if (v && typeof v === 'object' && !Array.isArray(v)) return (nss[k] = wrapNs(k, v));
-      if (v !== undefined) return v;
-      if (/^[a-z][a-zA-Z0-9]+$/.test(k) && k !== 'then' && k !== 'toJSON' && !k.startsWith('__')) { warn(k); return (nss[k] = stubNs(k)); }
-      return v;
-    },
-    has: (t, k) => k in extra || k in t || (typeof k === 'string' && /^[a-z][a-zA-Z0-9]+$/.test(k) && k !== 'then')
-  });
+  const root = view(c, k => {
+    if (typeof k !== 'string') return c[k];
+    if (nss[k]) return nss[k];
+    const v = k in extra ? extra[k] : c[k];
+    if (v && typeof v === 'object' && !Array.isArray(v)) return (nss[k] = wrapNs(k, v));
+    if (v !== undefined) return v;
+    if (/^[a-z][a-zA-Z0-9]+$/.test(k) && k !== 'then' && k !== 'toJSON' && !k.startsWith('__')) { warn(k); return (nss[k] = stubNs(k)); }
+    return v;
+  }, k => k in extra || k in c || (typeof k === 'string' && /^[a-z][a-zA-Z0-9]+$/.test(k) && k !== 'then'));
   // Absturz im Hintergrund: genaue Stelle (Zeile:Spalte) ins Protokoll, damit Sakura den Code dort nachschlagen kann
   try {
     if (typeof window === 'undefined' && typeof self !== 'undefined' && self.addEventListener) {
@@ -256,6 +260,11 @@ function shim() {
     }
   } catch (x) {}
   try { Object.defineProperty(globalThis, 'chrome', { value: root, configurable: true, writable: true }); } catch (x) { try { globalThis.chrome = root; } catch (y) {} }
+  // Neuere Chromium-Versionen bieten dieselben Funktionen auch als „browser“ an – viele Erweiterungen (z. B. NordPass)
+  // nehmen bevorzugt diesen Namen. Ohne das gingen die Ersatzteile an ihnen vorbei.
+  if (globalThis.browser && globalThis.browser !== root) {
+    try { Object.defineProperty(globalThis, 'browser', { value: root, configurable: true, writable: true }); } catch (x) { try { globalThis.browser = root; } catch (y) {} }
+  }
 }
 
 // In Erweiterungs-Seiten (Fenster, Einstellungen): als Preload; shim() prüft selbst, ob es eine Erweiterung ist (chrome.runtime.id).
