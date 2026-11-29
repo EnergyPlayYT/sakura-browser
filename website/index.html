@@ -2,6 +2,17 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
+<script>
+  // Sprache: eigene Wahl, sonst die des Browsers; nicht unterstützt → Englisch
+  (function () {
+    var C = ['de', 'en', 'es', 'fr', 'ar', 'zh', 'ru', 'tr'], pick = 'en';
+    try { var own = localStorage.getItem('sakura-lang'); if (C.indexOf(own) >= 0) pick = own; else throw 0; }
+    catch (e) { var l = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'en'];
+      for (var i = 0; i < l.length; i++) { var c = String(l[i]).slice(0, 2).toLowerCase(); if (C.indexOf(c) >= 0) { pick = c; break; } } }
+    window.sakura = { lang: pick };
+  })();
+</script>
+<script src="i18n.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sakura – der ruhige Browser</title>
 <meta name="description" content="Sakura ist ein schneller, ruhiger Browser für Windows, Linux und Android – mit eingebautem Werbeblocker, Cookie-Banner-Ablehner, Passwortmanager und verschlüsseltem Sync ohne Konto. Kostenlos und quelloffen.">
@@ -139,6 +150,21 @@
 
   .final { text-align: center; padding: 64px 32px; border-radius: 32px; background: radial-gradient(600px 300px at 50% 0, rgba(var(--sakura-rgb), .22), transparent 70%), var(--glass); box-shadow: var(--rim); }
   .final .dl { justify-content: center; }
+  footer .lang { display: inline-flex; align-items: center; gap: 8px; }
+  footer select { font: inherit; color: var(--washi); background: rgba(var(--washi-rgb), .08); border: 1px solid rgba(var(--washi-rgb), .14); border-radius: 12px; padding: 6px 10px; }
+  footer select option { background: var(--fukai); color: var(--washi); }
+  /* Bild groß ansehen */
+  #zoom { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 56px 16px 24px;
+    background: rgba(var(--yoru-rgb), .86); backdrop-filter: blur(14px); opacity: 0; transition: opacity .22s ease; cursor: zoom-out; }
+  #zoom[hidden] { display: none; }
+  #zoom.open { opacity: 1; }
+  #zoom img { max-width: min(1400px, 100%); max-height: calc(100vh - 140px); width: auto; height: auto; border-radius: 14px; box-shadow: 0 30px 80px rgba(0, 0, 0, .55);
+    transform: scale(.96); transition: transform .3s cubic-bezier(.32, .72, 0, 1); cursor: default; }
+  #zoom.open img { transform: none; }
+  #zoom p { margin: 0; max-width: 760px; text-align: center; color: var(--washi); font-size: 15px; }
+  #zoom button { position: absolute; top: 14px; inset-inline-end: 16px; width: 42px; height: 42px; border-radius: 50%; border: 0; font: 26px/1 system-ui, sans-serif; color: var(--washi); background: rgba(var(--washi-rgb), .12); cursor: pointer; }
+  #zoom button:hover { background: rgba(var(--washi-rgb), .22); }
+  .gallery img:focus-visible, .shot img:focus-visible { outline: 2px solid var(--sakura); outline-offset: 3px; }
   footer { padding: 40px 0 60px; color: var(--usuzumi); font-size: 14px; display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
   footer a { color: var(--washi); }
 
@@ -319,10 +345,55 @@
 
 <footer class="wrap">
   <span>Sakura – freier Browser auf Chromium-Basis.</span>
+  <label class="lang"><span>Sprache</span><select id="lang-pick" data-no-i18n></select></label>
   <span><a href="https://github.com/EnergyPlayYT/sakura-browser">Quellcode auf GitHub</a> · <a href="https://github.com/EnergyPlayYT/sakura-browser/releases">Alle Versionen</a> · <a href="datenschutz.html">Datenschutz</a></span>
 </footer>
 
+<div id="zoom" hidden role="dialog" aria-modal="true"><button type="button" aria-label="Bild schließen">×</button><img alt=""><p></p></div>
+
 <script>
+// Erst wenn die Sprache geladen ist (sonst wären Bilder und Texte noch deutsch)
+(window.SakuraI18nReady || Promise.resolve()).then(() => {
+  const I = window.SakuraI18n, LANG = I ? I.lang() : 'de';
+  const T = (s, ...v) => (I ? I.t(s, ...v) : s.replace(/\{(\d)\}/g, (m, i) => v[i]));
+  // Sprachauswahl unten auf der Seite
+  (() => {
+    const sel = document.getElementById('lang-pick'); if (!sel || !I) return;
+    for (const [c, n] of I.LANGS) { const o = document.createElement('option'); o.value = c; o.textContent = n; sel.append(o); }
+    sel.value = LANG;
+    sel.onchange = () => { try { localStorage.setItem('sakura-lang', sel.value); } catch {} location.reload(); };
+  })();
+  // Bilder: Englisch ist Standard, deutsche Besucher sehen den Browser auf Deutsch
+  const DE_IMG = ['start-pc.png', 'start-handy.png', 'anpassen.jpg', 'glasmenue.jpg', 'ki.jpg', 'einstellungen.png', 'menue.png', 'arbeitsbereiche.png', 'bildschirmzeit.png'];
+  document.querySelectorAll('img').forEach(im => {
+    const f = (im.getAttribute('src') || '').replace(/^img\//, '');
+    if (LANG === 'de' && DE_IMG.includes(f)) im.src = 'img/de/' + f;
+    if (im.alt) im.alt = T(im.alt);
+  });
+  // Beschreibung für Suchmaschinen und Vorschauen
+  document.querySelectorAll('meta[name=description],meta[property="og:description"],meta[property="og:title"]').forEach(m => m.content = T(m.content));
+
+  // Bilder groß ansehen
+  (() => {
+    const z = document.getElementById('zoom'), zi = z.querySelector('img'), zp = z.querySelector('p');
+    let last = null;
+    const close = () => { z.classList.remove('open'); setTimeout(() => { z.hidden = true; }, 220); document.body.style.overflow = ''; if (last) last.focus(); };
+    document.querySelectorAll('.gallery img, .shot img').forEach(im => {
+      im.tabIndex = 0; im.title = T('Zum Vergrößern klicken'); im.style.cursor = 'zoom-in';
+      const open = () => {
+        last = im; zi.src = im.currentSrc || im.src; zi.alt = im.alt;
+        const cap = im.closest('figure') && im.closest('figure').querySelector('figcaption');
+        zp.textContent = cap ? cap.innerText.replace(/\s*\n\s*/g, ' – ') : '';
+        z.hidden = false; document.body.style.overflow = 'hidden';
+        requestAnimationFrame(() => z.classList.add('open')); z.querySelector('button').focus();
+      };
+      im.addEventListener('click', open);
+      im.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+    });
+    z.addEventListener('click', e => { if (e.target !== zi) close(); });
+    addEventListener('keydown', e => { if (e.key === 'Escape' && !z.hidden) close(); });
+  })();
+
   // Gerät erkennen: ein großer Knopf für das eigene System, die anderen klein darunter
   const ua = navigator.userAgent;
   const os = /Android/i.test(ua) ? 'and' : /iPhone|iPad|Macintosh/i.test(ua) ? 'mac' : /Linux/i.test(ua) ? 'lin' : 'win';
@@ -333,13 +404,13 @@
     const main = os === 'mac' ? 'win' : os;
     document.querySelectorAll('[data-dl]').forEach(box => {
       const a = box.querySelector('a'); a.dataset.os = main;
-      a.querySelector('[data-label]').textContent = `Für ${NAMES[main]} herunterladen`;
+      a.querySelector('[data-label]').textContent = T('Für {0} herunterladen', NAMES[main]);
       const f = files[main]; if (f) { a.href = f.browser_download_url; a.querySelector('[data-size]').textContent = '· ' + mb(f.size); }
     });
     document.querySelectorAll('[data-also]').forEach(p => {
       const others = Object.keys(NAMES).filter(k => k !== main);
-      p.replaceChildren('Auch für ');
-      others.forEach((k, i) => { const l = document.createElement('a'); l.textContent = NAMES[k]; l.href = files[k] ? files[k].browser_download_url : 'https://github.com/EnergyPlayYT/sakura-browser/releases/latest'; p.append(l, i < others.length - 1 ? ' und ' : ''); });
+      p.replaceChildren(T('Auch für') + ' ');
+      others.forEach((k, i) => { const l = document.createElement('a'); l.textContent = NAMES[k]; l.href = files[k] ? files[k].browser_download_url : 'https://github.com/EnergyPlayYT/sakura-browser/releases/latest'; p.append(l, i < others.length - 1 ? ' ' + T('und') + ' ' : ''); });
     });
     document.querySelectorAll('[data-mac]').forEach(n => n.hidden = os !== 'mac');
   }
@@ -348,15 +419,15 @@
   // Direkte Download-Links zur neuesten Version (GitHub-API, ohne Konto)
   fetch('https://api.github.com/repos/EnergyPlayYT/sakura-browser/releases/latest').then(r => r.ok ? r.json() : null).then(rel => {
     const verEls = document.querySelectorAll('[data-ver]');
-    if (!rel) { verEls.forEach(v => v.textContent = 'Alle Versionen findest du auf GitHub.'); return; }
+    if (!rel) { verEls.forEach(v => v.textContent = T('Alle Versionen findest du auf GitHub.')); return; }
     const find = re => (rel.assets || []).find(a => re.test(a.name));
     const map = { win: find(/^Sakura-Setup-.*\.exe$/), and: find(/\.apk$/), lin: find(/\.AppImage$/) };
     files = map; applyOs();
     // Aktualität als echtes Lebenszeichen: wann kam die letzte Version?
     const ago = Math.round((Date.now() - new Date(rel.published_at)) / 36e5);
-    const when = ago < 1 ? 'gerade eben' : ago < 24 ? `vor ${ago} Stunde${ago === 1 ? '' : 'n'}` : new Date(rel.published_at).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
-    verEls.forEach(v => v.textContent = `Version ${String(rel.tag_name).replace(/^v/, '')} · erschienen ${when} · aktualisiert sich von selbst`);
-  }).catch(() => document.querySelectorAll('[data-ver]').forEach(v => v.textContent = 'Alle Versionen findest du auf GitHub.'));
+    const when = ago < 1 ? T('gerade eben') : ago < 24 ? T(ago === 1 ? 'vor {0} Stunde' : 'vor {0} Stunden', ago) : T('am {0}', new Date(rel.published_at).toLocaleDateString(LANG === 'zh' ? 'zh-CN' : LANG, { day: 'numeric', month: 'long', year: 'numeric' }));
+    verEls.forEach(v => v.textContent = T('Version {0} · erschienen {1} · aktualisiert sich von selbst', String(rel.tag_name).replace(/^v/, ''), when));
+  }).catch(() => document.querySelectorAll('[data-ver]').forEach(v => v.textContent = T('Alle Versionen findest du auf GitHub.')));
 
   // Reiter „Was suchst du?“
   document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => {
@@ -390,6 +461,7 @@
     };
     draw();
   })();
+});
 </script>
 </body>
 </html>
