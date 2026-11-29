@@ -958,3 +958,7 @@ body.side #garden b { position: static; }
 #remote-tag.busy { box-shadow: 0 0 0 1.5px var(--sakura), 0 0 14px rgba(var(--sakura-rgb), .55); animation: remote-busy 1.4s ease-in-out infinite; }
 @keyframes remote-busy { 50% { box-shadow: 0 0 0 1.5px var(--sakura), 0 0 4px rgba(var(--sakura-rgb), .2); } }
 :is(#ctx, .ctx-sub) button.info[disabled] { color: var(--washi); opacity: 1; }
+.tm-html { display: block; width: calc(100% - 16px); height: 62vh; margin: 0 8px 12px; border: 0; border-radius: 12px; background: #fff; }
+.tm-imgbar { display: flex; align-items: center; gap: 10px; margin: 4px 8px 10px; padding: 8px 10px; border-radius: 10px; background: rgba(var(--washi-rgb), .06); font-size: 12.5px; color: var(--usuzumi); }
+.tm-imgbar[hidden] { display: none; }
+.tm-imgbar span { flex: 1; }

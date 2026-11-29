@@ -21,7 +21,7 @@ const phishPending = new Map(); // webContentsId → blockierte Adresse (Betrugs
 const focusPending = new Map(); // webContentsId → im Fokus-Modus gesperrte Adresse
 const Focus = require('./lib/focus');
 const { ScreenTime } = require('./lib/screentime');
-const { TempMail } = require('./lib/tempmail');
+const { TempMail, blockImages } = require('./lib/tempmail');
 const WebApps = require('./lib/webapps');
 const { DiscordPresence } = require('./lib/discord');
 // Anwendungs-ID der Sakura-App im Discord-Entwicklerportal (discord.com/developers) – leer = Funktion noch nicht eingerichtet
@@ -3263,7 +3263,14 @@ const uiCommands = {
       return list;
     } catch (e) { return { error: e.message }; }
   },
-  tempMailMessage: async (w, id) => { try { return await tempMail.message(String(id)); } catch (e) { return { error: e.message }; } },
+  // HTML-Mail: zuerst ohne Bilder (Zählpixel), die volle Fassung erst auf Klick „Bilder anzeigen“
+  tempMailMessage: async (w, id) => {
+    try {
+      const m = await tempMail.message(String(id));
+      if (m && m.html) { const b = blockImages(m.html); m.htmlSafe = b.html; m.images = b.blocked; }
+      return m;
+    } catch (e) { return { error: e.message }; }
+  },
   tempMailForget: () => { tempMail.forget(); return true; },
   tempMailCopy: () => { const i = tempMail && tempMail.info(); if (i) clipboard.writeText(i.address); return !!i; },
   // Discord-Anzeige

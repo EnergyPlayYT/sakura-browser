@@ -1103,10 +1103,23 @@ async function renderTempMail(note = '') {
     if (panelKind !== 'tempmail') return;
     if (!m || m.error) { renderTempMail((m && m.error) || 'Nachricht nicht gefunden.'); return; }
     body.innerHTML = `<button class="btn" id="tm-back">Zurück zum Posteingang</button>
-      <h3 class="tm-subj"></h3><p class="tm-from"></p><pre class="tm-text"></pre><div class="tm-links"></div>`;
+      <h3 class="tm-subj"></h3><p class="tm-from"></p><div class="tm-imgbar" hidden><span>Bilder blockiert – sie können dem Absender verraten, dass du die Mail liest.</span><button class="btn" id="tm-imgs">Bilder anzeigen</button></div>
+      <pre class="tm-text"></pre><div class="tm-links"></div>`;
     body.querySelector('.tm-subj').textContent = m.subject;
     body.querySelector('.tm-from').textContent = 'Von ' + m.from;
     body.querySelector('.tm-text').textContent = m.text;
+    if (m.html) {
+      // Mail mit Layout in einem abgeschotteten Rahmen: keine Skripte, keine Formulare, keine Navigation
+      const fr = document.createElement('iframe');
+      fr.className = 'tm-html'; fr.setAttribute('sandbox', ''); fr.setAttribute('referrerpolicy', 'no-referrer');
+      const show = html => { fr.srcdoc = '<!doctype html><meta charset="utf-8"><base target="_blank"><style>body{margin:12px;font:14px/1.5 system-ui,sans-serif;color:#222;background:#fff;word-break:break-word}img{max-width:100%;height:auto}</style>' + html; };
+      show(m.htmlSafe || m.html);
+      body.querySelector('.tm-text').replaceWith(fr);
+      if (m.images) {
+        const bar = body.querySelector('.tm-imgbar'); bar.hidden = false;
+        $('#tm-imgs').onclick = () => { show(m.html); bar.hidden = true; };
+      }
+    }
     const lk = body.querySelector('.tm-links');
     for (const u of m.links) { const b = document.createElement('button'); b.className = 'btn'; b.textContent = 'Öffnen: ' + hostOf(u); b.title = u; b.onclick = () => api.call('openUrlInNewTab', u); lk.appendChild(b); }
     $('#tm-back').onclick = () => renderTempMail();

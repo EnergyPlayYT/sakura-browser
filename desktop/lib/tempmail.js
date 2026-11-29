@@ -7,6 +7,28 @@ const GM = 'https://api.guerrillamail.com/ajax.php';
 const crypto = require('crypto');
 const rnd = (n, abc) => Array.from(crypto.randomBytes(n), b => abc[b % abc.length]).join('');
 
+/** HTML der Mail für die Anzeige: Skripte, Rahmen, Formular-Ziele und Weiterleitungen entfernen (angezeigt wird zusätzlich
+ * in einem abgeschotteten Rahmen ohne Skripte). Zu groß → nur Text. */
+function mailHtml(html) {
+  html = String(html || '');
+  if (!html.trim() || html.length > 400000) return '';
+  return html
+    .replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<(iframe|frame|frameset|object|embed|applet)\b[\s\S]*?(<\/\1>|>)/gi, '').replace(/<\/(iframe|frame|frameset|object|embed|applet)\s*>/gi, '')
+    .replace(/<meta[^>]+http-equiv[^>]*>/gi, '').replace(/<base\b[^>]*>/gi, '')
+    .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/(href|src)\s*=\s*(["']?)\s*javascript:[^"'\s>]*\2/gi, '$1="#"');
+}
+/** Bilder blockieren (Zählpixel): Bildquellen und CSS-Adressen unschädlich machen; zählt, wie viele es waren */
+function blockImages(html) {
+  let n = 0;
+  const out = String(html || '')
+    .replace(/(<img\b[^>]*?)\s(src|srcset)\s*=/gi, (m, a, b) => { n++; return `${a} data-sakura-${b}=`; })
+    .replace(/\sbackground\s*=\s*("[^"]*"|'[^']*')/gi, () => { n++; return ''; })
+    .replace(/url\(\s*(['"]?)(?!data:)[^)]*\1\s*\)/gi, () => { n++; return 'none'; })
+    .replace(/@import[^;]+;/gi, '');
+  return { html: out, blocked: n };
+}
+
 class TempMail {
   constructor({ store, fetch }) { this.store = store; this.fetch = fetch; }
   get acc() { const a = this.store.data.tempMail; return a && a.address ? a : null; }
@@ -156,7 +178,7 @@ class TempMail {
       const text = html.replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>/gi, '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/[ \t]+/g, ' ').trim();
       const hrefs = [...html.matchAll(/href="(https?:\/\/[^"]+)"/gi)].map(x => x[1].replace(/&amp;/g, '&'));
       const links = [...new Set([...hrefs, ...(text.match(/https?:\/\/[^\s<>"')\]]+/g) || [])])].slice(0, 20);
-      return { id: String(g.mail_id), from: String(g.mail_from || ''), subject: String(g.mail_subject || ''), text: text.slice(0, 20000), links };
+      return { id: String(g.mail_id), from: String(g.mail_from || ''), subject: String(g.mail_subject || ''), text: text.slice(0, 20000), links, html: mailHtml(html) };
     }
     const m = await this.json('/messages/' + id, { token: this.acc.token });
     // nur Text – HTML-Mails werden nicht als Seite angezeigt
@@ -164,9 +186,9 @@ class TempMail {
     const html = String((m.html && m.html.join ? m.html.join('\n') : m.html) || '');
     const hrefs = [...html.matchAll(/href="(https?:\/\/[^"]+)"/gi)].map(x => x[1].replace(/&amp;/g, '&'));
     const links = [...new Set([...hrefs, ...(text.match(/https?:\/\/[^\s<>"')\]]+/g) || [])])].slice(0, 20);
-    return { id: String(m.id), from: String((m.from && m.from.address) || ''), subject: String(m.subject || ''), text: text.slice(0, 20000), links };
+    return { id: String(m.id), from: String((m.from && m.from.address) || ''), subject: String(m.subject || ''), text: text.slice(0, 20000), links, html: mailHtml(html) };
   }
   forget() { delete this.store.data.tempMail; this.store.save(); }
 }
 
-module.exports = { TempMail };
+module.exports = { blockImages, mailHtml, TempMail };

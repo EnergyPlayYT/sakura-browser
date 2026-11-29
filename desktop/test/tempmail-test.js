@@ -103,5 +103,12 @@ const fetch = async (url, o) => {
     // Fehlermeldung nennt den Dienst
     const tm10 = new TempMail({ store: { data: {}, save() {} }, fetch: async u => { if (u.includes('guerrilla') || u.includes('mail.gw')) throw new TypeError('weg'); return { ok: u.endsWith('/domains'), status: u.endsWith('/domains') ? 200 : 401, json: async () => [{ domain: 'e.com', isActive: true }] }; } }); tm10.fast = true;
     await assert.rejects(tm10.create(), /api\.mail\.tm: Der E-Mail-Dienst antwortet gerade nicht \(401\)/); }
+  // HTML-Mails: gefährliches raus, Bilder erst auf Wunsch
+  { const { blockImages, mailHtml } = require('../lib/tempmail');
+    const raw = '<script>alert(1)</script><p onclick="x()">Hi</p><img src="https://track.example/p.gif"><div style="background:url(https://t.example/a.png)">x</div><a href="javascript:evil()">l</a><meta http-equiv="refresh" content="0;url=https://evil"><iframe src="https://evil"></iframe>';
+    const safe = mailHtml(raw);
+    assert(!/script|onclick|javascript:|http-equiv|iframe/i.test(safe), safe);
+    const b = blockImages(safe); assert.equal(b.blocked, 2); assert(!/\ssrc=/.test(b.html) && !/url\(https/.test(b.html), b.html);
+    assert(b.html.includes('data-sakura-src="https://track.example/p.gif"')); }
   console.log('Wegwerf-E-Mail ok');
 })().catch(e => { console.error(e); process.exit(1); });
