@@ -36,7 +36,7 @@
 
   /* Navigation: schwebende Glas-Kapsel */
   nav { position: sticky; top: 14px; z-index: 10; margin: 14px auto 0; max-width: 1092px; display: flex; align-items: center; justify-content: space-between;
-    padding: 10px 12px 10px 16px; border-radius: 22px; background: rgba(var(--yoru-rgb), .6); backdrop-filter: blur(18px) saturate(1.6);
+    padding: 9px 9px 9px 16px; border-radius: 26px; min-height: 60px; background: rgba(var(--yoru-rgb), .6); backdrop-filter: blur(18px) saturate(1.6);
     box-shadow: var(--rim), 0 14px 40px rgba(4, 2, 12, .3); }
   .logo { display: flex; align-items: center; gap: 11px; font: 400 22px var(--mincho); text-decoration: none; }
   .seal { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; background: var(--beni); color: #FBEFEF; font: 600 20px/1 var(--mincho);
@@ -44,7 +44,7 @@
   nav .links { display: flex; align-items: center; gap: 4px; }
   nav .links a { padding: 8px 14px; border-radius: 14px; color: var(--usuzumi); text-decoration: none; font-size: 15px; transition: background .2s, color .2s; }
   nav .links a:hover { color: var(--washi); background: rgba(var(--washi-rgb), .07); }
-  nav .links a.cta { background: var(--sakura); color: var(--fukai); font-weight: 600; margin-left: 6px; }
+  nav .links a.cta { background: var(--sakura); color: var(--fukai); font-weight: 600; margin-left: 6px; padding: 9px 18px; border-radius: 18px; line-height: 1.3; }
 
   /* Kopfbereich */
   .hero { display: grid; grid-template-columns: 1fr 1.05fr; gap: 56px; align-items: center; padding: 84px 0 96px; }
@@ -264,7 +264,11 @@
   <div class="wrap">
     <div class="center reveal"><h2>So sieht Sakura aus</h2><p class="sub">Glas, sanfte Farben und nichts, was ablenkt.</p></div>
     <div class="gallery">
-      <figure class="reveal"><div class="frame"><img src="img/einstellungen.png" alt="Einstellungen im Glas-Stil mit Design-Auswahl" loading="lazy"></div><figcaption><b>Acht Designs</b><span>Einstellungen im Glas-Stil – mit eigener Akzentfarbe.</span></figcaption></figure>
+      <figure class="reveal"><div class="frame"><img src="img/anpassen.jpg" alt="Startseite im Design Umi mit Kalender und der Leiste „Startseite anpassen“" loading="lazy"></div><figcaption><b>Deine Startseite</b><span>Design wählen, Widgets wie Kalender und Notizzettel ein- und ausschalten – mit einem Klick auf „Anpassen“.</span></figcaption></figure>
+      <figure class="reveal"><div class="frame"><img src="img/glasmenue.jpg" alt="Rechtsklick-Menü im Glas-Stil über der Startseite im Design Yūyake" loading="lazy"></div><figcaption><b>Menüs aus Glas</b><span>Auch das Rechtsklick-Menü passt sich deinem Design an – hier „Yūyake – Abendrot“.</span></figcaption></figure>
+      <figure class="reveal"><div class="frame"><img src="img/ki.jpg" alt="Anzeige oben in der Tab-Leiste: KI macht ein Bildschirmfoto, darunter die letzten Aktionen" loading="lazy"></div><figcaption><b>Du siehst, was die KI tut</b><span>Steuert ein KI-Programm Sakura, steht oben live, was gerade passiert – klicken, tippen, Bildschirmfoto.</span></figcaption></figure>
+      <figure class="reveal"><div class="frame"><img src="img/sprache.jpg" alt="Einstellungen auf Türkisch mit allen 18 Designs" loading="lazy"></div><figcaption><b>In deiner Sprache</b><span>Acht Sprachen, hier Türkisch – und alle 18 Designs auf einen Blick.</span></figcaption></figure>
+      <figure class="reveal"><div class="frame"><img src="img/einstellungen.png" alt="Einstellungen im Glas-Stil mit Design-Auswahl" loading="lazy"></div><figcaption><b>Einstellungen aus Glas</b><span>Übersichtlich in Kategorien – mit Suche und eigener Akzentfarbe.</span></figcaption></figure>
       <figure class="reveal"><div class="frame"><img src="img/menue.png" alt="Aufgeräumtes Menü mit Schnellknöpfen" loading="lazy"></div><figcaption><b>Aufgeräumtes Menü</b><span>Schnellknöpfe oben, alles andere in fünf Gruppen.</span></figcaption></figure>
       <figure class="reveal"><div class="frame"><img src="img/arbeitsbereiche.png" alt="Arbeitsbereiche mit Farben" loading="lazy"></div><figcaption><b>Arbeitsbereiche</b><span>Schule, Gaming, Privat – jeder Bereich mit eigenen Tabs.</span></figcaption></figure>
       <figure class="reveal"><div class="frame"><img src="img/bildschirmzeit.png" alt="Bildschirmzeit mit Wochenübersicht" loading="lazy"></div><figcaption><b>Bildschirmzeit</b><span>Wie lange warst du heute wo? Bleibt nur auf deinem PC.</span></figcaption></figure>
