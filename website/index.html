@@ -4,10 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sakura – der ruhige Browser</title>
-<meta name="description" content="Sakura ist ein schneller, ruhiger Browser für Windows, Linux und Android – mit Werbeblocker, Passwortmanager, KI-Seitenleiste und verschlüsseltem Sync. Kostenlos.">
+<meta name="description" content="Sakura ist ein schneller, ruhiger Browser für Windows, Linux und Android – mit eingebautem Werbeblocker, Cookie-Banner-Ablehner, Passwortmanager und verschlüsseltem Sync ohne Konto. Kostenlos und quelloffen.">
 <meta property="og:title" content="Sakura – der ruhige Browser">
 <meta property="og:description" content="Schnell, schön und sicher. Für Windows, Linux und Android.">
-<meta property="og:image" content="img/start-pc.png">
+<meta property="og:image" content="https://sakura-browser.netlify.app/img/start-pc.png">
+<meta property="og:url" content="https://sakura-browser.netlify.app/">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://sakura-browser.netlify.app/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Sakura","applicationCategory":"BrowserApplication","operatingSystem":"Windows, Linux, Android","offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"},"url":"https://sakura-browser.netlify.app/"}</script>
 <meta name="theme-color" content="#1C1A33">
 <link rel="icon" href="img/icon.png">
 <style>
@@ -58,6 +63,21 @@
   .btn small { font-weight: 400; opacity: .7; }
   .btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   .btn[hidden] { display: none; }
+  .also { margin-top: 14px; font-size: 14.5px; color: var(--usuzumi); }
+  .also a { color: var(--washi); text-underline-offset: 3px; margin: 0 2px; }
+  .trust { list-style: none; padding: 0; margin: 22px 0 0; display: flex; flex-wrap: wrap; gap: 8px 18px; color: var(--usuzumi); font-size: 14.5px; }
+  .trust li { display: flex; align-items: center; gap: 7px; }
+  .trust li::before { content: ""; width: 15px; height: 15px; flex: none; border-radius: 50%; background: rgba(var(--sakura-rgb), .18) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8.2l2.2 2.2 4.8-4.8' fill='none' stroke='%23F2B3C5' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/100% no-repeat; }
+  .note { margin-top: 12px; font-size: 14px; color: var(--usuzumi); }
+  /* Vergleich */
+  .cmp { max-width: 820px; margin: 0 auto; border-radius: 24px; overflow: hidden; background: var(--glass); box-shadow: var(--rim); }
+  .cmp table { width: 100%; border-collapse: collapse; font-size: 15.5px; }
+  .cmp th, .cmp td { padding: 13px 18px; text-align: left; border-bottom: 1px solid rgba(var(--washi-rgb), .07); }
+  .cmp thead th { font: 400 19px var(--mincho); background: rgba(var(--washi-rgb), .04); }
+  .cmp td:nth-child(n+2), .cmp th:nth-child(n+2) { text-align: center; width: 150px; }
+  .cmp tr:last-child td { border-bottom: 0; }
+  .y { color: #9FD8B0; font-weight: 600; } .n { color: var(--usuzumi); } .p { color: #E7C98A; }
+  .cmp caption { caption-side: bottom; padding: 12px 18px 16px; font-size: 13.5px; color: var(--usuzumi); text-align: left; }
   .ver { margin-top: 16px; color: var(--usuzumi); font-size: 14px; display: flex; align-items: center; gap: 8px; }
   .ver::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #9FD8B0; box-shadow: 0 0 10px #9FD8B0; }
   .shot { position: relative; transform: perspective(1400px) rotateY(-8deg) rotateX(3deg); transition: transform .8s var(--ease); }
@@ -107,6 +127,7 @@
   .reveal { opacity: 0; transform: translateY(24px); transition: opacity .9s var(--ease), transform .9s var(--ease); }
   .reveal.in { opacity: 1; transform: none; }
   @media (max-width: 900px) {
+    .cmp th, .cmp td { padding: 11px 10px; font-size: 14px; } .cmp td:nth-child(n+2), .cmp th:nth-child(n+2) { width: 74px; }
     .hero { grid-template-columns: 1fr; padding-top: 44px; } .grid, .steps { grid-template-columns: 1fr; } nav .links a:not(.cta) { display: none; }
     .shot { transform: none; } .shot .phone { display: none; } .gallery { grid-template-columns: 1fr; } .gallery figure:first-child { grid-row: auto; }
   }
@@ -117,21 +138,24 @@
 <canvas id="petals" aria-hidden="true"></canvas>
 <nav class="wrap" aria-label="Hauptmenü">
   <a class="logo" href="#"><span class="seal">桜</span>Sakura</a>
-  <div class="links"><a href="#funktionen">Funktionen</a><a href="#bilder">Bilder</a><a href="#fragen">Fragen</a><a class="cta" href="#download">Herunterladen</a></div>
+  <div class="links"><a href="#funktionen">Funktionen</a><a href="#vergleich">Vergleich</a><a href="#bilder">Bilder</a><a href="#fragen">Fragen</a><a class="cta" href="#download">Herunterladen</a></div>
 </nav>
 
 <main>
 <div class="wrap">
   <header class="hero">
     <div>
-      <span class="pill"><b>Neu</b> KI-Seitenleiste, Arbeitsbereiche und Linux</span>
+      <span class="pill"><b>Neu</b> 8 Sprachen · Startseite mit Widgets · 18 Designs</span>
       <h1>Ein Browser, so ruhig wie <em>Kirschblüten</em>.</h1>
-      <p class="lead">Schnell, schön und schützt dich: Werbeblocker, Passwortmanager, KI-Seitenleiste und verschlüsselter Abgleich zwischen PC und Handy – komplett kostenlos.</p>
-      <div class="dl" id="download">
-        <a class="btn primary" data-os="win" href="https://github.com/EnergyPlayYT/sakura-browser/releases/latest"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Für Windows <small>Installer</small></a>
-        <a class="btn" data-os="and" href="https://github.com/EnergyPlayYT/sakura-browser/releases/latest">Für Android <small>APK</small></a>
-        <a class="btn" data-os="lin" href="https://github.com/EnergyPlayYT/sakura-browser/releases/latest">Für Linux <small>AppImage</small></a>
+      <p class="lead">Keine Werbung, keine Cookie-Banner, keine Ablenkung. Sakura blockt Werbung und lehnt Cookie-Banner von selbst ab, merkt sich deine Passwörter und hält PC und Handy verschlüsselt abgeglichen – kostenlos und ohne Konto.</p>
+      <div class="dl" id="download" data-dl>
+        <a class="btn primary" data-os="win" href="https://github.com/EnergyPlayYT/sakura-browser/releases/latest"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span data-label>Für Windows herunterladen</span> <small data-size></small></a>
       </div>
+      <p class="also" data-also>Auch für <a data-os="and" href="https://github.com/EnergyPlayYT/sakura-browser/releases/latest">Android</a> und <a data-os="lin" href="https://github.com/EnergyPlayYT/sakura-browser/releases/latest">Linux</a></p>
+      <p class="note" data-mac hidden>Für Mac und iPhone gibt es Sakura noch nicht – Windows, Linux und Android ja.</p>
+      <ul class="trust">
+        <li>Kostenlos, ohne Werbung</li><li>Kein Konto nötig</li><li>Daten aus Chrome &amp; Co. mit einem Klick</li><li>Quellcode offen auf GitHub</li>
+      </ul>
       <p class="ver" data-ver>Neueste Version wird geladen …</p>
     </div>
     <div class="shot">
@@ -144,7 +168,7 @@
 <section id="funktionen">
   <div class="wrap">
     <div class="center reveal"><h2>Alles, was du brauchst. Nichts, was stört.</h2>
-    <p class="sub">Sakura bringt viele kleine Helfer mit – und jeder lässt sich abschalten.</p></div>
+    <p class="sub">Sakura bringt viele kleine Helfer mit – ohne Erweiterungen zusammensuchen zu müssen. Und jeder lässt sich abschalten.</p></div>
     <div class="grid">
       <div class="card reveal"><div class="ico"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/></svg></div><h3>Werbe- und Trackerblocker</h3><p>Blockiert Werbung, Tracker und Cookie-Banner. Warnt vor Betrugs- und Phishing-Seiten.</p></div>
       <div class="card reveal"><div class="ico"><svg viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8"/></svg></div><h3>KI-Seitenleiste</h3><p>ChatGPT, Gemini oder Mistral direkt neben der Seite – mit deinem eigenen Konto. Seiten mit einem Klick zusammenfassen.</p></div>
@@ -154,7 +178,32 @@
       <div class="card reveal"><div class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10.5 9.5v5l4-2.5z"/></svg></div><h3>Video und Streams</h3><p>Werbung auf YouTube überspringen, Twitch-Emotes, Bild-in-Bild, Clips speichern, Lautstärke pro Tab.</p></div>
       <div class="card reveal"><div class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg></div><h3>Fokus und Bildschirmzeit</h3><p>Sperrt ablenkende Seiten zu festen Zeiten und zeigt, wie lange du wo warst.</p></div>
       <div class="card reveal"><div class="ico"><svg viewBox="0 0 24 24"><path d="M5 4h10a4 4 0 0 1 4 4v12H9a4 4 0 0 1-4-4z"/><path d="M9 9h6M9 13h4"/></svg></div><h3>Lesen in Ruhe</h3><p>Lesemodus, Leseliste zum Offline-Lesen und Notizen direkt an Webseiten.</p></div>
-      <div class="card reveal"><div class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor"/></svg></div><h3>Acht Designs</h3><p>Von Kirschblüte über Matcha bis Neon – oder deine eigene Akzentfarbe. Mit Liquid-Glass-Oberfläche.</p></div>
+      <div class="card reveal"><div class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor"/></svg></div><h3>18 Designs</h3><p>Von Kirschblüte über Ozean bis Tiefschwarz für OLED – oder deine eigene Akzentfarbe. Mit Glas-Oberfläche.</p></div>
+      <div class="card reveal"><div class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M8 13h3M8 16h6"/></svg></div><h3>Deine Startseite</h3><p>Uhr, Wetter, Aufgaben, Notizzettel, Kalender oder Gratis-Spiele – du entscheidest, was zu sehen ist.</p></div>
+      <div class="card reveal"><div class="ico"><svg viewBox="0 0 24 24"><path d="M4 6h16v12H4z"/><path d="M4 7l8 6 8-6"/></svg></div><h3>Wegwerf-E-Mail</h3><p>Eine Adresse für Anmeldungen und Gewinnspiele – mit einem Rechtsklick ins Formular. Dein echtes Postfach bleibt sauber.</p></div>
+      <div class="card reveal"><div class="ico"><svg viewBox="0 0 24 24"><path d="M3 12l9-9h7v7l-9 9z"/><circle cx="15.5" cy="8.5" r="1.5"/></svg></div><h3>Preiswecker</h3><p>Ein Klick auf das Preisschild – Sakura meldet sich, wenn ein Produkt günstiger wird oder wieder lieferbar ist.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="vergleich">
+  <div class="wrap">
+    <div class="center reveal"><h2>Was Sakura von Haus aus kann</h2><p class="sub">Ein ehrlicher Vergleich mit Chrome in der Grundeinstellung – ohne zusätzliche Erweiterungen.</p></div>
+    <div class="cmp reveal">
+      <table>
+        <thead><tr><th></th><th>Sakura</th><th>Chrome</th></tr></thead>
+        <tbody>
+          <tr><td>Werbe- und Trackerblocker</td><td class="y">eingebaut</td><td class="n">nein</td></tr>
+          <tr><td>Cookie-Banner automatisch ablehnen</td><td class="y">ja</td><td class="n">nein</td></tr>
+          <tr><td>Werbung auf YouTube überspringen</td><td class="y">ja</td><td class="n">nein</td></tr>
+          <tr><td>Sync zwischen PC und Handy</td><td class="y">ohne Konto, verschlüsselt</td><td class="p">mit Google-Konto</td></tr>
+          <tr><td>Passwortmanager mit Leck-Prüfung</td><td class="y">ja</td><td class="y">ja</td></tr>
+          <tr><td>Wegwerf-E-Mail und Preiswecker</td><td class="y">ja</td><td class="n">nein</td></tr>
+          <tr><td>Chrome-Erweiterungen</td><td class="p">viele</td><td class="y">alle</td></tr>
+          <tr><td>Für Mac und iPhone</td><td class="n">noch nicht</td><td class="y">ja</td></tr>
+        </tbody>
+        <caption>Beide nutzen die Chromium-Technik, Webseiten sehen also gleich aus. Stand: November 2026.</caption>
+      </table>
     </div>
   </div>
 </section>
@@ -173,7 +222,7 @@
 
 <section>
   <div class="wrap">
-    <div class="center reveal"><h2>In einer Minute startklar</h2><p class="sub">Beim ersten Start führt dich Sakura durch alles Wichtige.</p></div>
+    <div class="center reveal"><h2>In einer Minute startklar</h2><p class="sub">Beim ersten Start führt dich Sakura in vier kurzen Schritten durch alles Wichtige.</p></div>
     <div class="steps">
       <div class="card reveal"><h3>Herunterladen</h3><p>Installer für Windows, AppImage für Linux oder APK für Android laden und öffnen.</p></div>
       <div class="card reveal"><h3>Daten mitnehmen</h3><p>Lesezeichen, Passwörter und Anmeldungen aus Chrome, Edge oder Firefox mit einem Klick übernehmen.</p></div>
@@ -190,6 +239,9 @@
       <details><summary>Warum warnt Windows oder Android beim Installieren?</summary><p>Sakura kommt (noch) nicht aus dem Microsoft Store oder Google Play. Unbekannte Apps lösen deshalb beim ersten Mal eine Warnung aus. Unter Windows: „Weitere Informationen“ → „Trotzdem ausführen“. Unter Android: „Trotzdem installieren“.</p></details>
       <details><summary>Was passiert mit meinen Daten beim Sync?</summary><p>Lesezeichen, Verlauf und Tabs werden auf deinem Gerät verschlüsselt, bevor sie hochgeladen werden. Der Server sieht nur unlesbaren Datensalat – den Schlüssel kennt nur dein Sync-Code.</p></details>
       <details><summary>Funktionieren Chrome-Erweiterungen?</summary><p>Viele ja – Sakura hat einen „Zu Sakura hinzufügen“-Knopf im Chrome Web Store. Nicht jede Erweiterung läuft, weil Sakura nur einen Teil der Chrome-Schnittstellen hat.</p></details>
+      <details><summary>Was kann Sakura (noch) nicht?</summary><p>Ehrlich gesagt: Nicht jede Chrome-Erweiterung läuft. Für Mac und iPhone gibt es Sakura noch nicht. Die portable Windows-Version aktualisiert sich nicht von selbst – dafür den Installer nehmen. Und Sakura ist ein kleines Projekt, kein großer Konzern.</p></details>
+      <details><summary>Kann ich einfach wieder zurück?</summary><p>Jederzeit. Sakura ändert nichts an deinem bisherigen Browser – Chrome, Edge oder Firefox bleiben, wie sie sind. Deinstallieren geht wie bei jedem Programm über die Windows-Einstellungen.</p></details>
+      <details><summary>Gibt es Sakura in anderen Sprachen?</summary><p>Ja: Deutsch, Englisch, Spanisch, Französisch, Arabisch, Chinesisch, Russisch und Türkisch. Sakura nimmt automatisch die Sprache deines Systems, umstellen kannst du sie in den Einstellungen.</p></details>
       <details><summary>Brauche ich für die KI-Seitenleiste ein Abo?</summary><p>Nein. Sakura zeigt einfach die Webseite von ChatGPT, Gemini oder Mistral – du meldest dich mit deinem eigenen (auch kostenlosen) Konto an.</p></details>
     </div>
   </div>
@@ -199,12 +251,11 @@
   <div class="wrap">
     <div class="final reveal">
       <h2>Bereit für mehr Ruhe im Netz?</h2>
-      <p class="sub">Sakura gibt es für Windows, Linux und Android.</p>
-      <div class="dl">
-        <a class="btn primary" data-os="win" href="https://github.com/EnergyPlayYT/sakura-browser/releases/latest">Für Windows</a>
-        <a class="btn" data-os="and" href="https://github.com/EnergyPlayYT/sakura-browser/releases/latest">Für Android</a>
-        <a class="btn" data-os="lin" href="https://github.com/EnergyPlayYT/sakura-browser/releases/latest">Für Linux</a>
+      <p class="sub">Kostenlos, ohne Konto – und in einer Minute eingerichtet.</p>
+      <div class="dl" data-dl>
+        <a class="btn primary" data-os="win" href="https://github.com/EnergyPlayYT/sakura-browser/releases/latest"><span data-label>Für Windows herunterladen</span> <small data-size></small></a>
       </div>
+      <p class="also" data-also>Auch für <a data-os="and" href="https://github.com/EnergyPlayYT/sakura-browser/releases/latest">Android</a> und <a data-os="lin" href="https://github.com/EnergyPlayYT/sakura-browser/releases/latest">Linux</a></p>
     </div>
   </div>
 </section>
@@ -216,15 +267,39 @@
 </footer>
 
 <script>
+  // Gerät erkennen: ein großer Knopf für das eigene System, die anderen klein darunter
+  const ua = navigator.userAgent;
+  const os = /Android/i.test(ua) ? 'and' : /iPhone|iPad|Macintosh/i.test(ua) ? 'mac' : /Linux/i.test(ua) ? 'lin' : 'win';
+  const NAMES = { win: 'Windows', and: 'Android', lin: 'Linux' };
+  let files = {};
+  const mb = b => b ? Math.round(b / 1048576) + ' MB' : '';
+  function applyOs() {
+    const main = os === 'mac' ? 'win' : os;
+    document.querySelectorAll('[data-dl]').forEach(box => {
+      const a = box.querySelector('a'); a.dataset.os = main;
+      a.querySelector('[data-label]').textContent = `Für ${NAMES[main]} herunterladen`;
+      const f = files[main]; if (f) { a.href = f.browser_download_url; a.querySelector('[data-size]').textContent = '· ' + mb(f.size); }
+    });
+    document.querySelectorAll('[data-also]').forEach(p => {
+      const others = Object.keys(NAMES).filter(k => k !== main);
+      p.replaceChildren('Auch für ');
+      others.forEach((k, i) => { const l = document.createElement('a'); l.textContent = NAMES[k]; l.href = files[k] ? files[k].browser_download_url : 'https://github.com/EnergyPlayYT/sakura-browser/releases/latest'; p.append(l, i < others.length - 1 ? ' und ' : ''); });
+    });
+    document.querySelectorAll('[data-mac]').forEach(n => n.hidden = os !== 'mac');
+  }
+  applyOs();
+
   // Direkte Download-Links zur neuesten Version (GitHub-API, ohne Konto)
   fetch('https://api.github.com/repos/EnergyPlayYT/sakura-browser/releases/latest').then(r => r.ok ? r.json() : null).then(rel => {
     const verEls = document.querySelectorAll('[data-ver]');
     if (!rel) { verEls.forEach(v => v.textContent = 'Alle Versionen findest du auf GitHub.'); return; }
     const find = re => (rel.assets || []).find(a => re.test(a.name));
     const map = { win: find(/^Sakura-Setup-.*\.exe$/), and: find(/\.apk$/), lin: find(/\.AppImage$/) };
-    document.querySelectorAll('[data-os]').forEach(a => { const f = map[a.dataset.os]; if (f) a.href = f.browser_download_url; }); // ohne Datei: Link zur Release-Seite bleibt
-    const d = new Date(rel.published_at).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
-    verEls.forEach(v => v.textContent = `Version ${String(rel.tag_name).replace(/^v/, '')} · ${d}`);
+    files = map; applyOs();
+    // Aktualität als echtes Lebenszeichen: wann kam die letzte Version?
+    const ago = Math.round((Date.now() - new Date(rel.published_at)) / 36e5);
+    const when = ago < 1 ? 'gerade eben' : ago < 24 ? `vor ${ago} Stunde${ago === 1 ? '' : 'n'}` : new Date(rel.published_at).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
+    verEls.forEach(v => v.textContent = `Version ${String(rel.tag_name).replace(/^v/, '')} · erschienen ${when} · aktualisiert sich von selbst`);
   }).catch(() => document.querySelectorAll('[data-ver]').forEach(v => v.textContent = 'Alle Versionen findest du auf GitHub.'));
 
   // Sanftes Einblenden beim Scrollen
