@@ -188,12 +188,20 @@ setTimeout(async()=>{
   { assert.equal(await call('tempMail'), null); const r = await call('tempMailCreate'); assert(r && r.error); }
   // Schloss-Menü: Cache und Daten nur dieser Seite
   { await call('navigate', 'https://www.seite.example/a'); await new Promise(r=>setTimeout(r,30));
-    mock._lastMenu = null; await call('siteMenu'); const m = mock._lastMenu;
-    assert(m && m[0].label === 'seite.example', 'Seiten-Menü');
+    const lastGlass = () => { const x = ui.sent.filter(e => e[0] === 'glass-menu').pop(); return x && x[1]; };
+    const n0 = ui.sent.length; await call('siteMenu'); const m = lastGlass();
+    assert(m && ui.sent.length > n0 && m.items[0].label === 'seite.example' && m.items[0].enabled === false, 'Seiten-Menü als Glas-Menü');
     const sesM = mock.session.defaultSession; sesM._cleared = [];
-    await m.find(x => x.label === 'Cache dieser Seite leeren').click(); await new Promise(r=>setTimeout(r,10));
+    const it = m.items.find(x => x.label === 'Cache dieser Seite leeren');
+    assert.equal(await call('menuPick', { id: m.id + 1, act: it.act }), false, 'falsche Menü-Nummer: nichts');
+    assert.equal(await call('menuPick', { id: m.id, act: it.act }), true); await new Promise(r=>setTimeout(r,10));
     assert.deepEqual(sesM._cleared[0], { dataTypes: ['cache'], origins: ['https://www.seite.example'] });
-    mock._lastMenu = null; await call('navigate', 'sakura://newtab'); await new Promise(r=>setTimeout(r,30)); await call('siteMenu'); assert(!mock._lastMenu, 'kein Menü auf sakura://'); }
+    assert.equal(await call('menuPick', { id: m.id, act: it.act }), false, 'nur einmal');
+    const n1 = ui.sent.length; await call('navigate', 'sakura://newtab'); await new Promise(r=>setTimeout(r,30));
+    await call('siteMenu'); assert(!ui.sent.slice(n1).some(e => e[0] === 'glass-menu'), 'kein Menü auf sakura://');
+    // Tab-Menü mit Untermenü und Kürzeln
+    await call('tabMenu', (await call('state')).activeId); const tm = lastGlass();
+    assert(tm.items.some(x => x.accel === 'Strg+W') && tm.items.some(x => Array.isArray(x.sub)), 'Tab-Menü: Kürzel und Untermenüs'); }
   // KI-Seitenleiste: öffnen, Anbieter wechseln, Frage per Adresse
   { const ks = await call('kiState'); assert.deepEqual(ks.providers.map(p=>p.id), ['chatgpt','gemini','mistral']); assert.equal(ks.open, false);
     assert.equal(await call('kiToggle', true), true); assert.equal((await call('state')).kiOpen, true);

@@ -187,6 +187,39 @@ function extOpenTab(id, msg, w) {
   if (win) { win.newTab(url); if (win.popup && !win.popup.isDestroyed() && o.active !== false) win.closePopup(); }
   return true;
 }
+// ---------------------------------------------------------------- Glas-Menüs (statt Windows-Menüs)
+// Gleiche Vorlage wie Menu.buildFromTemplate; die Oberfläche zeichnet das Menü im Liquid-Glass-Stil an der Maus.
+let glassCur = null, glassSeq = 0;
+const accelText = a => String(a || '').replace(/CmdOrCtrl|CommandOrControl|Ctrl/g, 'Strg').replace(/Shift/g, 'Umschalt').replace(/Delete/g, 'Entf').replace(/Left/g, '←').replace(/Right/g, '→');
+function glassMenu(w, items, wc) {
+  if (!w || w.win.isDestroyed()) return;
+  const acts = [];
+  const conv = list => (list || []).filter(x => x && x.visible !== false).map(x => {
+    if (x.type === 'separator') return { sep: true };
+    const o = { label: String(x.label || ''), enabled: x.enabled !== false, accel: x.accelerator ? accelText(x.accelerator) : '' };
+    if (x.type === 'checkbox' || x.type === 'radio') o.check = !!x.checked;
+    if (x.submenu) o.sub = conv(x.submenu); else { o.act = acts.length; acts.push(x); }
+    return o;
+  }).filter((x, i, a) => !(x.sep && (i === 0 || i === a.length - 1 || a[i - 1].sep)));
+  const tree = conv(items);
+  if (!tree.length) return;
+  glassCur = { id: ++glassSeq, acts, wc, w };
+  let x = 40, y = 40;
+  try { const c = screen.getCursorScreenPoint(), b = w.win.getContentBounds(); x = c.x - b.x; y = c.y - b.y; } catch {}
+  w.ui.webContents.send('glass-menu', { id: glassCur.id, items: tree, x, y });
+}
+function glassPick(w, { id, act } = {}) {
+  const m = glassCur;
+  if (!m || m.id !== id || m.w !== w) return false;
+  glassCur = null;
+  const it = m.acts[act];
+  if (!it || it.enabled === false) return false;
+  const wc = m.wc || (w.active && w.active.view.webContents);
+  if (it.role) { const f = { cut: 'cut', copy: 'copy', paste: 'paste', selectAll: 'selectAll', undo: 'undo', redo: 'redo', delete: 'delete' }[it.role]; if (f && wc && !wc.isDestroyed()) wc[f](); }
+  else if (typeof it.click === 'function') { try { it.click({ checked: !it.checked }, w.win); } catch (e) { console.error(e); } }
+  return true;
+}
+
 /** Daten einer Seite löschen: nur Cache, oder alles (Cookies, Speicher, Service Worker …) */
 async function clearSite(ses, origin, host, all) {
   const types = all ? ['backgroundFetch', 'cache', 'cookies', 'fileSystems', 'indexedDB', 'localStorage', 'serviceWorkers', 'webSQL'] : ['cache'];
@@ -1365,7 +1398,7 @@ class SakuraWindow {
     const info = extensions.list().find(x => x.id === id);
     if (!info) return;
     const opt = extensions.pageUrl(id, 'options');
-    Menu.buildFromTemplate([
+    glassMenu(this, [
       { label: info.name, enabled: false },
       { type: 'separator' },
       { label: 'Optionen', enabled: !!opt, click: () => this.newTab(opt) },
@@ -1374,7 +1407,7 @@ class SakuraWindow {
       { type: 'separator' },
       { label: 'Ausschalten', click: () => extensions.setEnabled(id, false) },
       { label: 'Entfernen …', click: () => confirmRemoveExtension(this, info) }
-    ]).popup();
+    ]);
   }
 
   // Klick aufs Schloss in der Adressleiste: Daten nur dieser Seite löschen, Berechtigungen zurücksetzen
@@ -1384,7 +1417,7 @@ class SakuraWindow {
     if (!/^https?:$/.test(u.protocol)) return;
     const origin = u.origin, host = u.hostname, wc = t.view.webContents;
     const perms = Object.keys(store.data.permissions || {}).filter(k => k.split('|')[0] === u.host);
-    Menu.buildFromTemplate([
+    glassMenu(this, [
       { label: host.replace(/^www\./, ''), enabled: false },
       { label: u.protocol === 'https:' ? 'Verbindung ist verschlüsselt' : 'Verbindung ist nicht verschlüsselt', enabled: false },
       { type: 'separator' },
@@ -1405,7 +1438,7 @@ class SakuraWindow {
         store.data.permissions = p; store.save();
         notice(this, `Berechtigungen von ${host} zurückgesetzt`);
       } }
-    ]).popup({ window: this.win });
+    ]);
   }
 
   tabMenu(id) {
@@ -1414,7 +1447,7 @@ class SakuraWindow {
     const i = this.tabs.indexOf(t);
     const others = this.tabs.filter(x => x !== t && !x.pinned);
     const right = this.tabs.slice(i + 1).filter(x => !x.pinned);
-    Menu.buildFromTemplate([
+    glassMenu(this, [
       { label: 'Neuer Tab rechts', click: () => this.newTab(NEWTAB, { index: i + 1 }) },
       { type: 'separator' },
       { label: 'Neu laden', click: () => t.view.webContents.reload() },
@@ -1451,7 +1484,7 @@ class SakuraWindow {
       { label: 'Tabs rechts schließen', enabled: right.length > 0, click: () => right.forEach(x => this.closeTab(x.id)) },
       { type: 'separator' },
       { label: 'Geschlossenen Tab wieder öffnen', enabled: closedTabs.length > 0, click: () => reopenClosed(this) }
-    ]).popup();
+    ]);
   }
 
   pageMenu(tab, p) {
@@ -1526,7 +1559,7 @@ class SakuraWindow {
       );
     }
     items.push({ type: 'separator' }, { label: 'Untersuchen', click: () => wc.inspectElement(p.x, p.y) });
-    Menu.buildFromTemplate(items).popup();
+    glassMenu(this, items, wc);
   }
 }
 
@@ -2827,17 +2860,17 @@ function folderMenu(w, top) {
     return [...[...subs].map(sub => ({ label: sub.split(' / ').pop(), submenu: build(sub) })), ...items];
   };
   const mine = list.filter(b => b.folder === top);
-  Menu.buildFromTemplate([
+  glassMenu(w, [
     ...build(top),
     { type: 'separator' },
     { label: `Alle ${mine.length} in Tabs öffnen`, enabled: mine.length > 0 && mine.length <= 30, click: () => mine.forEach(b => w.newTab(b.url, { background: true })) }
-  ]).popup();
+  ]);
 }
 
 function bookmarkMenu(w, id) {
   const b = store.bookmarks().find(x => x.id === id);
   if (!b) return;
-  Menu.buildFromTemplate([
+  glassMenu(w, [
     { label: 'Öffnen', click: () => w.navigate(b.url) },
     { label: 'In neuem Tab öffnen', click: () => w.newTab(b.url) },
     { label: 'In neuem Fenster öffnen', click: () => new SakuraWindow({ url: b.url }) },
@@ -2848,7 +2881,7 @@ function bookmarkMenu(w, id) {
     { label: 'Löschen', click: () => { store.removeBookmark(id); broadcastState(); } },
     { type: 'separator' },
     { label: 'Favoritenleiste ausblenden', click: () => toggleBar() }
-  ]).popup();
+  ]);
 }
 function broadcast(channel, data) { for (const w of windows) if (!w.ui.webContents.isDestroyed()) w.ui.webContents.send(channel, data); }
 function winOf(sender) {
@@ -2871,6 +2904,7 @@ const uiCommands = {
     if (moved) new SakuraWindow({ isPrivate: w.isPrivate, ses: w.ses, adopt: moved, bounds: { x: wb.x + 40, y: wb.y + 40, width: wb.width, height: wb.height } });
   },
   tabMenu: (w, id) => w.tabMenu(id),
+  menuPick: (w, d) => glassPick(w, d),
   siteMenu: w => w.siteMenu(),
   toggleMute: (w, id) => w.toggleMute(id),
   groupNew: (w, tabId) => w.newGroup(tabId),
@@ -2965,9 +2999,9 @@ const uiCommands = {
   bmOverflow: (w, ids) => {
     const all = store.bookmarks();
     const items = ids.map(id => String(id).startsWith('ordner:') ? { folder: String(id).slice(7) } : all.find(b => b.id === id)).filter(Boolean);
-    Menu.buildFromTemplate(items.map(b => b.folder
+    glassMenu(w, items.map(b => b.folder
       ? { label: b.folder, submenu: all.filter(x => x.folder && (x.folder === b.folder || x.folder.startsWith(b.folder + ' / '))).slice(0, 60).map(x => ({ label: (x.title || x.url).slice(0, 60), click: () => w.navigate(x.url) })) }
-      : { label: (b.title || b.url).slice(0, 60), click: () => w.navigate(b.url) })).popup();
+      : { label: (b.title || b.url).slice(0, 60), click: () => w.navigate(b.url) }));
   },
   toggleBar: () => toggleBar(),
   updateBookmark: (w, { id, patch }) => { store.updateBookmark(id, patch); broadcastState(); },
@@ -3491,10 +3525,10 @@ const uiCommands = {
   containers: () => [...Array(CONTAINERS)].map((_, k) => ({ n: k + 1, name: containerName(k + 1), color: CONTAINER_COLORS[k] })),
   containerMenu: w => {
     if (w.isPrivate) return;
-    Menu.buildFromTemplate([
+    glassMenu(w, [
       { label: 'Neuer Konto-Tab', enabled: false },
       ...[...Array(CONTAINERS)].map((_, k) => ({ label: containerName(k + 1), click: () => uiCommands.newContainerTab(w, k + 1) }))
-    ]).popup();
+    ]);
   },
   newContainerTab: (w, n) => { if (!w.isPrivate) w.newTab(NEWTAB, { container: Number(n), index: w.tabs.indexOf(w.active) + 1 }); },
   clearContainer: async (w, n) => {

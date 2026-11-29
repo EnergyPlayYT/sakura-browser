@@ -464,7 +464,7 @@ function openOverlay(kind) {
   closeOverlay(true);
   overlay = kind;
   $('#backdrop').hidden = false;
-  $('#backdrop').classList.toggle('clear', kind === 'qr' || kind === 'note' || kind === 'suggest' || kind === 'menu' || kind === 'shield' || kind === 'group' || kind === 'media');
+  $('#backdrop').classList.toggle('clear', kind === 'ctx' || kind === 'qr' || kind === 'note' || kind === 'suggest' || kind === 'menu' || kind === 'shield' || kind === 'group' || kind === 'media');
   api.call('overlay', true);
 }
 // Liquid Glass: Bild der Seite für die verschwommenen Flächen
@@ -474,7 +474,7 @@ api.on('glass', url => {
   document.body.classList.add('has-snap');
 });
 // Schließen mit Animation: Flächen gleiten weich weg, erst danach schrumpft die Oberfläche wieder
-const OVERLAY_ELS = ['#ask', '#space-pop', '#qr-pop', '#note-pop', '#menu', '#shield-pop', '#panel', '#suggest', '#group-pop', '#media-pop', '#tabsearch'];
+const OVERLAY_ELS = ['#ctx', '#ask', '#space-pop', '#qr-pop', '#note-pop', '#menu', '#shield-pop', '#panel', '#suggest', '#group-pop', '#media-pop', '#tabsearch'];
 let closingT = null, closingEls = [];
 function finishClose(shrink) {
   clearTimeout(closingT); closingT = null;
@@ -485,6 +485,7 @@ function finishClose(shrink) {
   if (shrink && !overlay) api.call('overlay', false);
 }
 function closeOverlay(keep) {
+  ctxCloseSubs(0);
   if (closingT) finishClose(false); // vorige Schließ-Animation sofort beenden
   clearTimeout(tmTimer);
   if (overlay === 'linkpreview') { $('#lp-bar').hidden = true; if (!lpClosing) api.call('linkPreviewClose'); }
@@ -1879,3 +1880,68 @@ function timeAgo(ts) {
 
 // Schloss in der Adressleiste: Seiten-Menü (Cache/Daten dieser Seite löschen)
 $('#secure').addEventListener('mousedown', e => { if (e.button === 0 && e.currentTarget.classList.contains('click')) { e.preventDefault(); api.call('siteMenu'); } });
+
+// ------------------------------------------------------------ Glas-Menüs (Rechtsklick auf Tab, Seite, Lesezeichen …)
+// Hauptprozess schickt die Einträge; gezeichnet wird hier im Liquid-Glass-Stil, Auswahl geht per menuPick zurück
+let ctxId = 0;
+function ctxCloseSubs(level) { for (const el of document.querySelectorAll('.ctx-sub')) if (Number(el.dataset.level) >= level) el.remove(); }
+function ctxBuild(items, id, level = 0) {
+  const box = document.createElement('div');
+  for (const it of items) {
+    if (it.sep) { box.append(document.createElement('hr')); continue; }
+    const b = document.createElement('button');
+    b.type = 'button'; b.disabled = !it.enabled; b.setAttribute('role', 'menuitem');
+    const mark = document.createElement('i'); mark.className = 'ck'; mark.textContent = it.check ? '✓' : '';
+    const l = document.createElement('span'); l.textContent = it.label;
+    b.append(mark, l);
+    if (it.sub) {
+      b.insertAdjacentHTML('beforeend', '<svg class="chev"><use href="#i-chev"/></svg>');
+      const open = () => ctxOpenSub(b, it.sub, id, level + 1);
+      b.addEventListener('mouseenter', open);
+      b.addEventListener('click', e => { e.stopPropagation(); open(); });
+      b.addEventListener('keydown', e => { if (e.key === 'ArrowRight') { e.preventDefault(); open(); const f = document.querySelector(`.ctx-sub[data-level="${level + 1}"] button:not([disabled])`); if (f) f.focus(); } });
+    } else {
+      if (it.accel) { const k = document.createElement('kbd'); k.textContent = it.accel; b.append(k); }
+      b.addEventListener('mouseenter', () => ctxCloseSubs(level + 1));
+      b.addEventListener('click', e => { e.stopPropagation(); if (!it.enabled) return; ctxCloseSubs(0); closeOverlay(); api.call('menuPick', { id, act: it.act }); });
+    }
+    box.append(b);
+  }
+  return box;
+}
+function ctxOpenSub(b, items, id, level) {
+  if (b.classList.contains('open') && document.querySelector(`.ctx-sub[data-level="${level}"]`)) return;
+  ctxCloseSubs(level);
+  b.parentElement.querySelectorAll(':scope > button.open').forEach(x => x.classList.remove('open'));
+  b.classList.add('open');
+  const sub = document.createElement('div');
+  sub.className = 'pop ctx-sub'; sub.dataset.level = level; sub.setAttribute('role', 'menu');
+  sub.append(...ctxBuild(items, id, level).childNodes);
+  sub.addEventListener('keydown', e => { if (e.key === 'ArrowLeft') { e.preventDefault(); ctxCloseSubs(level); b.focus(); } });
+  document.body.append(sub);
+  const r = b.getBoundingClientRect(), w = sub.offsetWidth, h = sub.offsetHeight;
+  let x = r.right + 4; if (x + w > innerWidth - 6) x = Math.max(6, r.left - w - 4);
+  const y = Math.max(6, Math.min(r.top - 6, innerHeight - 6 - h));
+  sub.style.left = x + 'px'; sub.style.top = y + 'px';
+}
+api.on('glass-menu', d => {
+  if (!d || !Array.isArray(d.items)) return;
+  ctxId = d.id;
+  openOverlay('ctx');
+  const box = $('#ctx');
+  box.replaceChildren(...ctxBuild(d.items, d.id).childNodes);
+  box.hidden = false;
+  box.style.left = '0px'; box.style.top = '0px';
+  const w = box.offsetWidth, h = box.offsetHeight;
+  let x = Number(d.x) || 0, y = Number(d.y) || 0;
+  if (x + w > innerWidth - 6) x = Math.max(6, x - w);
+  if (y + h > innerHeight - 6) y = Math.max(6, innerHeight - 6 - h);
+  box.style.left = x + 'px'; box.style.top = y + 'px';
+  const first = box.querySelector('button:not([disabled])'); if (first) first.focus({ preventScroll: true });
+});
+$('#ctx').addEventListener('keydown', e => {
+  const btns = [...$('#ctx').querySelectorAll(':scope > button:not([disabled])')];
+  const i = btns.indexOf(document.activeElement);
+  if (e.key === 'ArrowDown') { e.preventDefault(); (btns[i + 1] || btns[0]).focus(); }
+  if (e.key === 'ArrowUp') { e.preventDefault(); (btns[i - 1] || btns[btns.length - 1]).focus(); }
+});
