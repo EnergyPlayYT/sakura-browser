@@ -25,7 +25,13 @@ function shim() {
       if (c[name] !== obj) extra[name] = obj; // ganz gesperrt: kommt über den Stellvertreter unten
       return;
     }
-    for (const k of Object.keys(obj)) if (!(k in cur)) { try { cur[k] = obj[k]; } catch (x) {} }
+    const missing = Object.keys(obj).filter(k => cur[k] === undefined);
+    for (const k of missing) {
+      try { cur[k] = obj[k]; } catch (x) {}
+      if (cur[k] === undefined) { try { Object.defineProperty(cur, k, { value: obj[k], configurable: true, writable: true }); } catch (y) {} }
+    }
+    // Gesperrtes Objekt: Namensraum über einen Stellvertreter ergänzen
+    if (missing.some(k => cur[k] === undefined)) extra[name] = new Proxy(cur, { get: (t, k) => (t[k] !== undefined ? t[k] : obj[k]), has: (t, k) => k in t || k in obj });
   };
   const extra = {};
   const enumOf = keys => Object.fromEntries(keys.map(k => [k, k]));
@@ -179,11 +185,37 @@ function shim() {
     updateEnabledRulesets(o, cb) { return ret(undefined, cb); }, getEnabledRulesets(cb) { return ret([], cb); }, getMatchedRules(o, cb) { if (typeof o === 'function') cb = o; return ret({ rulesMatchedInfo: [] }, cb); },
     isRegexSupported(o, cb) { return ret({ isSupported: true }, cb); }, setExtensionActionOptions(o, cb) { return ret(undefined, cb); }
   });
+  // ---- tabs: Ereignisse, die Electron nicht hat (werden nie ausgelöst, Anmelden geht aber)
+  if (c.tabs) def('tabs', Object.fromEntries(['onCreated', 'onUpdated', 'onRemoved', 'onActivated', 'onReplaced', 'onMoved', 'onAttached', 'onDetached', 'onHighlighted', 'onZoomChange']
+    .map(k => [k, ev()]).concat([['TAB_ID_NONE', -1], ['getCurrent', cb => ret(undefined, cb)], ['highlight', (o, cb) => ret(win, cb)], ['discard', (id, cb) => ret(undefined, cb)],
+      ['getZoom', (id, cb) => ret(1, typeof id === 'function' ? id : cb)], ['detectLanguage', (id, cb) => ret('de', typeof id === 'function' ? id : cb)]])));
+  // ---- extension: getViews (andere offene Fenster der Erweiterung), Hintergrundseite
+  def('extension', {
+    ViewType: enumOf(['TAB', 'POPUP']),
+    getViews() { return typeof window !== 'undefined' ? [window] : []; },
+    getBackgroundPage() { return null; },
+    getURL(p) { return c.runtime.getURL(p); },
+    isAllowedIncognitoAccess(cb) { return ret(false, cb); }, isAllowedFileSchemeAccess(cb) { return ret(false, cb); },
+    setUpdateUrlData() {}, inIncognitoContext: false, onRequest: ev(), onRequestExternal: ev()
+  });
+  if (c.runtime && !c.runtime.getBackgroundPage) try { c.runtime.getBackgroundPage = cb => ret(null, cb); } catch (x) {}
+  // ---- management, bookmarks, history, sessions, topSites: leer, aber vorhanden
+  def('management', { onInstalled: ev(), onUninstalled: ev(), onEnabled: ev(), onDisabled: ev(),
+    getSelf(cb) { let m = {}; try { m = c.runtime.getManifest(); } catch (x) {} return ret({ id: c.runtime.id, name: m.name, version: m.version, enabled: true, installType: 'normal', type: 'extension' }, cb); },
+    getAll(cb) { return ret([], cb); }, get(id, cb) { return ret(null, cb); }, setEnabled(id, on, cb) { return ret(undefined, cb); } });
+  def('bookmarks', Object.fromEntries(['onCreated', 'onRemoved', 'onChanged', 'onMoved', 'onChildrenReordered', 'onImportBegan', 'onImportEnded'].map(k => [k, ev()])
+    .concat(['get', 'getChildren', 'getRecent', 'getTree', 'getSubTree', 'search'].map(k => [k, (a, cb) => ret([], typeof a === 'function' ? a : cb)]))
+    .concat(['create', 'move', 'update', 'remove', 'removeTree'].map(k => [k, (...a) => ret(undefined, a.find(x => typeof x === 'function'))]))));
+  def('history', { onVisited: ev(), onVisitRemoved: ev(), search(q, cb) { return ret([], cb); }, getVisits(d, cb) { return ret([], cb); },
+    addUrl(d, cb) { return ret(undefined, cb); }, deleteUrl(d, cb) { return ret(undefined, cb); }, deleteRange(d, cb) { return ret(undefined, cb); }, deleteAll(cb) { return ret(undefined, cb); } });
+  def('sessions', { onChanged: ev(), MAX_SESSION_RESULTS: 25, getRecentlyClosed(f, cb) { return ret([], typeof f === 'function' ? f : cb); }, getDevices(f, cb) { return ret([], typeof f === 'function' ? f : cb); }, restore(id, cb) { return ret(null, typeof id === 'function' ? id : cb); } });
+  def('topSites', { get(cb) { return ret([], cb); } });
   def('cookies', { onChanged: ev(), get(d, cb) { return ret(null, cb); }, getAll(d, cb) { return ret([], cb); }, set(d, cb) { return ret(null, cb); }, remove(d, cb) { return ret(null, cb); }, getAllCookieStores(cb) { return ret([{ id: '0', tabIds: [] }], cb); } });
 
+  try { console.warn('[Sakura] Ersatzteile für Chrome-Funktionen aktiv (' + (typeof window !== 'undefined' ? 'Fenster' : 'Hintergrund') + ')'); } catch (x) {}
   // Namen, die sich am chrome-Objekt nicht setzen ließen: chrome durch einen Stellvertreter ersetzen, der sie ergänzt
   if (Object.keys(extra).length) {
-    const proxy = new Proxy(c, { get: (t, k) => (k in extra && !t[k] ? extra[k] : t[k]), has: (t, k) => k in extra || k in t });
+    const proxy = new Proxy(c, { get: (t, k) => (k in extra ? extra[k] : t[k]), has: (t, k) => k in extra || k in t });
     try { Object.defineProperty(globalThis, 'chrome', { value: proxy, configurable: true, writable: true }); } catch (x) { try { globalThis.chrome = proxy; } catch (y) {} }
   }
 }

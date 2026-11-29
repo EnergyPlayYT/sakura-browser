@@ -179,7 +179,10 @@ class Extensions extends EventEmitter {
 
   async _load(e) {
     try {
-      if (e.source !== 'unpacked') patchBackground(e.path);
+      if (e.source !== 'unpacked') {
+        let r; try { r = patchBackground(e.path); } catch (err) { r = 'Fehler: ' + err.message; }
+        if (this.onPatch) this.onPatch(e.id, r);
+      }
       const ext = await this.api.loadExtension(e.path, { allowFileAccess: true });
       // Bei entpackten Erweiterungen ohne Schlüssel vergibt Electron die ID selbst
       if (ext.id !== e.id) {

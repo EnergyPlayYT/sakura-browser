@@ -3783,6 +3783,7 @@ app.whenReady().then(async () => {
     fetchFn: (u, o) => net.fetch(u, o), confirm: confirmInstall, chromeVersion: process.versions.chrome
   });
   extensions.on('change', () => { broadcastState(); broadcast('extensions-changed'); });
+  extensions.onPatch = (id, r) => extLogAdd(id, 'Warnung', r === true ? 'Sakura: Ersatzteile in den Hintergrund eingehängt' : r === false ? 'Sakura: kein Hintergrund zum Einhängen gefunden' : 'Sakura: Ersatzteile nicht eingehängt – ' + r);
 
   updater = new Updater({ app, autoUpdater });
   updater.on('change', info => { broadcastState(); broadcast('update-status', info); });
