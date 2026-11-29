@@ -1275,12 +1275,17 @@ class SakuraWindow {
 
   // ---------- Erweiterungs-Popup unter dem Symbol
   closePopup() {
-    if (this.popup && !this.popup.isDestroyed()) this.popup.close();
+    if (this.popup && !this.popup.isDestroyed()) { this.popup.close(); this.popupClosed = { id: this.popupId, at: Date.now() }; }
     this.popup = null;
   }
 
   openPopup(id, rect) {
+    // Zweiter Klick aufs selbe Symbol schließt das Fenster (es ist beim Klick gerade erst zugegangen)
+    const last = this.popupClosed;
+    if (this.popup && !this.popup.isDestroyed() && this.popupId === id) { this.closePopup(); return; }
+    if (last && last.id === id && Date.now() - last.at < 400) { this.popupClosed = null; return; }
     this.closePopup();
+    this.popupId = id;
     const url = extensions.pageUrl(id, 'popup');
     if (!url) {
       const opt = extensions.pageUrl(id, 'options');
