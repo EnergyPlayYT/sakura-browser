@@ -42,18 +42,20 @@ class Favicons {
   file(host) { return path.join(this.dir, host.replace(/[^a-z0-9.-]/g, '_')); }
 
   /** Eine Seite hat ihr Logo gemeldet (page-favicon-updated) */
-  remember(pageUrl, iconUrl) {
+  /** fetchFn: Abruf über die Sitzung des Tabs (Cookies, Kennung) – manche Seiten liefern ihr Logo sonst nicht */
+  remember(pageUrl, iconUrl, fetchFn) {
     const host = this.hostOf(pageUrl);
     if (!host || !/^https?:/i.test(String(iconUrl || ''))) return;
     if (this.store.data.faviconUrls[host] === iconUrl && this.mem.has(host)) return;
     this.store.data.faviconUrls[host] = iconUrl;
     this.store.save();
     this.failed.delete(host);
-    this.load(host, true).catch(() => {});
+    this.load(host, true, fetchFn, pageUrl).catch(() => {});
   }
 
-  async download(url) {
-    const res = await this.fetch(url, { redirect: 'follow' });
+  async download(url, fetchFn, referrer) {
+    const f = fetchFn || this.fetch;
+    const res = await f(url, { redirect: 'follow', ...(referrer ? { headers: { Referer: referrer } } : {}) });
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const buf = Buffer.from(await res.arrayBuffer());
     if (buf.length > MAX_BYTES) throw new Error('zu groß');
@@ -62,7 +64,7 @@ class Favicons {
     return { buf, type };
   }
 
-  async load(host, force = false) {
+  async load(host, force = false, fetchFn = null, referrer = null) {
     if (!force) {
       if (this.mem.has(host)) return this.mem.get(host);
       try {
@@ -78,7 +80,8 @@ class Favicons {
       const candidates = [this.store.data.faviconUrls[host], `https://${host}/favicon.ico`].filter(Boolean);
       for (const url of [...new Set(candidates)]) {
         try {
-          const v = await this.download(url);
+          let v = null;
+          try { v = await this.download(url, fetchFn, referrer); } catch (e) { if (!fetchFn) throw e; v = await this.download(url); }
           this.mem.set(host, v);
           fs.writeFile(this.file(host), v.buf, () => {});
           this.failed.delete(host);

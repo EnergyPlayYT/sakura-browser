@@ -935,7 +935,7 @@ class SakuraWindow {
     wc.on('page-favicon-updated', (e, icons) => {
       if (tab.sleeping) return;
       tab.favicon = icons[0] || null;
-      if (!tab.w.isPrivate && tab.favicon) favicons.remember(wc.getURL(), tab.favicon);
+      if (!tab.w.isPrivate && tab.favicon) favicons.remember(wc.getURL(), tab.favicon, wc.session && wc.session.fetch ? (u, o) => wc.session.fetch(u, o) : null);
       upd();
     });
     const wcId = wc.id;

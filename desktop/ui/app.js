@@ -347,7 +347,12 @@ function renderTabs() {
     else fav = `<span class="fav letter">${esc(letterOf(t.title))}</span>`;
     el.innerHTML = `${fav}<span class="title">${esc(t.title)}</span>${t.muted ? '<svg class="snd muted" data-mute><title>Ton einschalten</title><use href="#i-muted"/></svg>' : t.audible ? '<svg class="snd" data-mute><title>Stummschalten</title><use href="#i-sound"/></svg>' : ''}${t.volume != null && !t.muted ? `<small class="vol" title="Lautstärke dieses Tabs">${Number(t.volume)} %</small>` : ''}<button class="close" title="Tab schließen (Strg+W)"><svg><use href="#i-x"/></svg></button>${g ? '<span class="gline"></span>' : ''}`;
     const img = el.querySelector('img');
-    if (img) img.onerror = () => { img.parentElement.className = 'fav letter'; img.parentElement.textContent = letterOf(t.title); };
+    // Logo lädt nicht direkt → Sakuras eigener Zwischenspeicher (holt es über den Tab) → erst dann Buchstabe
+    if (img) img.onerror = () => {
+      const alt = iconUrl(t.url);
+      if (alt && img.getAttribute('src') !== alt) { img.src = alt; return; }
+      img.onerror = null; img.parentElement.className = 'fav letter'; img.parentElement.textContent = letterOf(t.title);
+    };
     el.addEventListener('mousedown', e => {
       if (e.button === 1) { e.preventDefault(); if (!t.pinned) closeTabAnimated(t.id); }
       else if (e.button === 0 && e.target.closest('[data-mute]')) { e.stopPropagation(); api.call('toggleMute', t.id); }

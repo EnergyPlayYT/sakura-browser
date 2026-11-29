@@ -14,5 +14,12 @@ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'fav')); const f=new Favicons({di
   await new Promise(r=>setTimeout(r,30));
   const f2=new Favicons({dir,store,fetchFn}); const c=calls.length; r=await f2.respond('https://site.de/'); assert.equal(r.status,200); assert.equal(calls.length,c,'von der Festplatte');
   assert.equal((await f.respond('file:///c:/x')).status,404);
+  // Seite blockt Sakuras eigenen Abruf, der Tab (mit Cookies) bekommt das Logo
+  const tabCalls=[]; const tabFetch=async (u,o)=>{ tabCalls.push([u,o&&o.headers&&o.headers.Referer]); return {ok:true,arrayBuffer:async()=>png}; };
+  f.remember('https://cf.de/x','https://cf.de/icon.png',tabFetch); await new Promise(r=>setTimeout(r,20));
+  r=await f.respond('https://cf.de/'); assert.equal(r.status,200,'über den Tab geladen'); assert.deepEqual(tabCalls[0],['https://cf.de/icon.png','https://cf.de/x']);
+  // Tab-Abruf scheitert → normaler Abruf als Ersatz
+  f.remember('https://site.de/b','https://site.de/logo.png',async()=>{ throw new Error('weg'); }); await new Promise(r=>setTimeout(r,20));
+  assert.equal((await f.respond('https://site.de/')).status,200);
   console.log('Logos ok');
 })().catch(e=>{console.error(e);process.exit(1)});
