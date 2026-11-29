@@ -607,7 +607,7 @@ function fillShield() {
   const n = S.blocked || 0;
   $('#shield-text').textContent = !S.adblock ? 'Der Werbeblocker ist ausgeschaltet.'
     : S.allowed ? `Auf ${S.host} ist der Werbeblocker pausiert.`
-    : n ? `${n} Werbe- und Tracker-Anfrage${n === 1 ? '' : 'n'} auf ${S.host || 'dieser Seite'} blockiert.`
+    : n === 1 ? `Eine Werbe- oder Tracker-Anfrage auf ${S.host || 'dieser Seite'} blockiert.` : n ? `${n} Werbe- und Tracker-Anfragen auf ${S.host || 'dieser Seite'} blockiert.`
     : `Auf ${S.host || 'dieser Seite'} wurde noch nichts blockiert.`;
   $('#shield-site').checked = !S.allowed;
   $('#shield-site').disabled = !S.adblock || !S.host;
