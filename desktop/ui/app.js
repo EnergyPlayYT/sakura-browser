@@ -900,7 +900,8 @@ async function renderExtensions() {
       <span class="ico">${x.icon ? `<img src="${esc(x.icon)}" alt="">` : esc(letterOf(x.name))}</span>
       <div><h4>${esc(x.name)}<small>${esc(x.version || '')}${x.source === 'unpacked' ? ' – entpackt' : ''}</small></h4>
         ${x.error ? `<p class="err">Startet nicht: ${esc(x.error)}</p>` : x.description ? `<p>${esc(x.description)}</p>` : ''}
-        <div class="links">${x.options && x.running ? '<button data-a="options">Optionen</button>' : ''}${x.running ? '<button data-a="reload">Neu laden</button>' : ''}<button data-a="remove">Entfernen</button></div></div>
+        ${x.logCount ? `<p class="err">${x.logCount} Fehlermeldung${x.logCount === 1 ? '' : 'en'} gesammelt</p>` : ''}
+        <div class="links">${x.logCount ? '<button data-a="log">Fehler anzeigen</button><button data-a="logcopy">Fehler kopieren</button>' : ''}${x.options && x.running ? '<button data-a="options">Optionen</button>' : ''}${x.running ? '<button data-a="reload">Neu laden</button>' : ''}<button data-a="remove">Entfernen</button></div></div>
       <label class="switch" title="${x.enabled ? 'Ausschalten' : 'Einschalten'}"><input type="checkbox" data-a="toggle"${x.enabled ? ' checked' : ''}${x.busy ? ' disabled' : ''}></label>
     </div>`;
   }
@@ -914,6 +915,13 @@ async function renderExtensions() {
     if (a === 'unpacked') api.call('extLoadUnpacked');
     if (a === 'options') { api.call('extOptions', id); closeOverlay(); }
     if (a === 'reload') api.call('extReload', id);
+    if (a === 'logcopy') { await api.call('extLogCopy', id); b.textContent = 'Kopiert – schick es Claude'; }
+    if (a === 'log') {
+      const l = (await api.call('extLog', id)) || [];
+      const box = document.createElement('pre'); box.className = 'ext-log';
+      box.textContent = l.map(x => `${new Date(x.at).toLocaleTimeString('de-DE')} ${x.level}: ${x.text}`).join('\n') || '(keine Meldungen)';
+      const old = b.closest('.ext').querySelector('.ext-log'); if (old) old.remove(); else b.closest('.ext').appendChild(box);
+    }
     if (a === 'remove') api.call('extRemove', id);
     if (a === 'update') {
       b.disabled = true; b.textContent = 'Suche Updates …';

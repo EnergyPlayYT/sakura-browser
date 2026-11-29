@@ -150,6 +150,28 @@ app.userAgentFallback = app.userAgentFallback
 
 /** Aktuelles Design (Farben) aus den Einstellungen */
 function theme() { return Themes.resolve({ ...store.prefs(), quietNight: quietActive() }); }
+// ---------------------------------------------------------------- Fehlerprotokoll für Erweiterungen
+// Sammelt, was Erweiterungen im Hintergrund und in ihren Fenstern melden (Fehler/Warnungen) – zum Weitergeben, wenn etwas nicht läuft
+const extLog = new Map(); // Erweiterungs-ID → [{ at, level, text }]
+function extLogAdd(id, level, text, where) {
+  if (!id) return;
+  const l = extLog.get(id) || [];
+  const line = String(text || '').slice(0, 500) + (where ? ` (${where})` : '');
+  if (l.length && l[l.length - 1].text === line) return;
+  l.push({ at: Date.now(), level, text: line });
+  if (l.length > 60) l.shift();
+  extLog.set(id, l);
+}
+const extIdOf = url => { const m = /^chrome-extension:\/\/([a-p]{32})\//.exec(String(url || '')); return m ? m[1] : null; };
+function watchExtConsole(ses) {
+  try {
+    ses.serviceWorkers.on('console-message', (e, d) => {
+      const id = extIdOf(d && d.sourceUrl);
+      if (id && d.level >= 2) extLogAdd(id, d.level === 3 ? 'Fehler' : 'Warnung', d.message, 'Hintergrund: ' + String(d.sourceUrl).split('/').pop() + ':' + d.lineNumber);
+    });
+  } catch {}
+}
+
 // ---------------------------------------------------------------- Hinweise und Fragen im Sakura-Stil (statt Windows-Meldungen)
 /** Kurzer Hinweis oben in der Leiste */
 function notice(w, text) { const x = w && !w.win.isDestroyed() ? w : [...windows].find(v => !v.win.isDestroyed()); if (x) x.ui.webContents.send('toast', String(text)); }
@@ -255,6 +277,7 @@ const LOGIN_UA = process.platform === 'win32'
 function prepareSession(ses, isPrivate) {
   if (preparedSessions.has(ses)) return;
   preparedSessions.add(ses);
+  watchExtConsole(ses);
   // Erweiterungs-Seiten (Fenster, Einstellungen): Ersatzteile für fehlende Chrome-Funktionen (ext-shims.js)
   try { if (ses.registerPreloadScript) ses.registerPreloadScript({ type: 'frame', id: 'sakura-ext-shims', filePath: path.join(__dirname, 'ext-shims.js') }); } catch {}
   ses.webRequest.onBeforeSendHeaders({ urls: ['https://accounts.google.com/*'] }, (d, cb) => {
@@ -1257,6 +1280,10 @@ class SakuraWindow {
       pop.setBounds({ x: anchorRight - w, y: top, width: w, height: h });
     });
     wc.setWindowOpenHandler(({ url: u }) => { this.newTab(u); this.closePopup(); return { action: 'deny' }; });
+    const logIt = (level, msg, line, src) => { if (level >= 2) extLogAdd(id, level === 3 ? 'Fehler' : 'Warnung', msg, 'Fenster: ' + String(src || '').split('/').pop() + ':' + line); };
+    wc.on('console-message', (e, level, msg, line, src) => logIt(typeof e.level === 'string' ? ({ warning: 2, error: 3 }[e.level] || 0) : level, e.message || msg, e.lineNumber || line, e.sourceId || src));
+    wc.on('did-fail-load', (e, code, desc, u) => extLogAdd(id, 'Fehler', `Fenster lädt nicht: ${desc} (${code})`, u));
+    wc.on('render-process-gone', (e, d) => extLogAdd(id, 'Fehler', 'Fenster abgestürzt: ' + (d && d.reason)));
     wc.once('did-finish-load', () => {
       if (pop.isDestroyed()) return;
       pop.show(); pop.focus();
@@ -2974,7 +3001,14 @@ const uiCommands = {
   setScriptEnabled: (w, { id, enabled }) => { store.setScriptEnabled(id, enabled); broadcastState(); },
   deleteScript: (w, id) => { store.deleteScript(id); broadcastState(); },
   // Erweiterungen
-  extensions: () => extensions.list(),
+  extensions: () => extensions.list().map(x => ({ ...x, logCount: (extLog.get(x.id) || []).length })),
+  extLog: (w, id) => (extLog.get(String(id)) || []).map(l => ({ ...l })),
+  extLogCopy: (w, id) => {
+    const x = extensions.list().find(e => e.id === id) || {};
+    const lines = (extLog.get(String(id)) || []).map(l => `${new Date(l.at).toLocaleTimeString('de-DE')} ${l.level}: ${l.text}`);
+    clipboard.writeText(`Sakura ${app.getVersion()} · Electron ${process.versions.electron}\nErweiterung: ${x.name || id} ${x.version || ''}\n` + (lines.join('\n') || '(keine Meldungen)'));
+    return true;
+  },
   extPopup: (w, { id, rect }) => w.openPopup(id, rect),
   extMenu: (w, id) => w.extMenu(id),
   extOptions: (w, id) => { const u = extensions.pageUrl(id, 'options'); if (u) w.newTab(u); },
