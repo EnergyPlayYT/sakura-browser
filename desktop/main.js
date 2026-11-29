@@ -1255,7 +1255,28 @@ class SakuraWindow {
       pop.setBounds({ x: anchorRight - w, y: top, width: w, height: h });
     });
     wc.setWindowOpenHandler(({ url: u }) => { this.newTab(u); this.closePopup(); return { action: 'deny' }; });
-    wc.once('did-finish-load', () => { if (!pop.isDestroyed()) { pop.show(); pop.focus(); } });
+    wc.once('did-finish-load', () => {
+      if (pop.isDestroyed()) return;
+      pop.show(); pop.focus();
+      // Bleibt das Fenster leer, startet die Erweiterung in Sakura nicht – dann erklären statt weiß stehen lassen
+      setTimeout(async () => {
+        if (pop.isDestroyed() || this.popup !== pop) return;
+        const empty = await wc.executeJavaScript(`(() => { const b = document.body; if (!b) return true; const r = b.getBoundingClientRect();
+          return !(b.innerText || '').trim() && !document.querySelector('img,svg,canvas,input,button,iframe,video') || r.height < 2; })()`).catch(() => false);
+        if (!empty || pop.isDestroyed()) return;
+        this.closePopup();
+        const info = extensions.list().find(x => x.id === id) || {};
+        const miss = info.missing && info.missing.length ? ` Ihr fehlen in Sakura: ${info.missing.slice(0, 4).join(', ')}.` : '';
+        const pw = /pass|bitwarden|keeper|dashlane|vault|tresor/i.test(info.name || '');
+        const i = await ask(this, {
+          message: `„${info.name || 'Die Erweiterung'}“ startet in Sakura nicht richtig.`,
+          detail: `Sakura kann nur einen Teil der Chrome-Funktionen für Erweiterungen.${miss}` + (pw ? ' Tipp: Exportiere deine Passwörter dort als CSV-Datei und übernimm sie in Sakuras eigenen Passwortmanager – er gleicht sie auch mit deinem Handy ab.' : ''),
+          buttons: pw ? ['Passwörter importieren', 'Erweiterung entfernen', 'Schließen'] : ['Erweiterung entfernen', 'Schließen'], cancel: pw ? 2 : 1
+        });
+        if (pw && i === 0) this.ui.webContents.send('open-panel', 'passwords');
+        if ((pw && i === 1) || (!pw && i === 0)) confirmRemoveExtension(this, { id, name: info.name || 'Erweiterung' });
+      }, 3500);
+    });
     wc.on('before-input-event', (e, i) => { if (i.type === 'keyDown' && i.key === 'Escape') this.closePopup(); });
     pop.on('blur', () => setTimeout(() => { if (this.popup === pop && !pop.isDestroyed() && !pop.webContents.isDevToolsOpened()) this.closePopup(); }, 50));
     pop.on('closed', () => { if (this.popup === pop) this.popup = null; });
@@ -2585,7 +2606,10 @@ async function confirmRemoveExtension(w, info) {
 async function installFromStore(w, id) {
   try {
     const r = await extensions.installFromStore(id);
+    const info = r.ok ? extensions.list().find(x => x.id === id) : null;
+    const miss = info && info.missing && info.missing.length ? info.missing : [];
     if (r.ok && r.error) notice(w, `„${r.name}“ wurde hinzugefügt, startet aber nicht: ${r.error}`);
+    else if (r.ok && miss.length) notice(w, `„${r.name}“ hinzugefügt – läuft in Sakura vermutlich nur eingeschränkt (es fehlen: ${miss.slice(0, 3).join(', ')}).`);
     else if (r.ok) notice(w, `„${r.name}“ hinzugefügt`);
     return r;
   } catch (e) {

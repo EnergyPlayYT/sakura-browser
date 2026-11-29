@@ -84,8 +84,18 @@ function describe(dir) {
     popup: action && action.default_popup ? String(action.default_popup).replace(/^\//, '') : null,
     hasAction: !!action,
     options: (mf.options_ui && mf.options_ui.page) || mf.options_page || null,
-    permissions: permissionList(mf)
+    permissions: permissionList(mf),
+    missing: missingApis(mf)
   };
+}
+
+// Chrome-Funktionen, die Electron (und damit Sakura) Erweiterungen nicht anbietet – mit solchen startet eine Erweiterung oft nicht richtig
+const UNSUPPORTED = { alarms: 'Zeitgeber', contextMenus: 'Kontextmenüs', identity: 'Google-Anmeldung', notifications: 'Benachrichtigungen', offscreen: 'Hintergrund-Seiten',
+  nativeMessaging: 'Verbindung zu einem Programm auf dem PC', idle: 'Ruhe-Erkennung', downloads: 'Downloads', sidePanel: 'Seitenleiste', tabGroups: 'Tab-Gruppen',
+  declarativeNetRequest: 'Filterregeln', declarativeNetRequestWithHostAccess: 'Filterregeln', cookies: 'Cookies', privacy: 'Datenschutz-Einstellungen',
+  proxy: 'Proxy', history: 'Verlauf', bookmarks: 'Lesezeichen', webNavigation: 'Seitenwechsel', windows: 'Fenster', tts: 'Sprachausgabe' };
+function missingApis(mf) {
+  return [...new Set([...(mf.permissions || []), ...(mf.optional_permissions || [])].filter(p => typeof p === 'string' && UNSUPPORTED[p]).map(p => UNSUPPORTED[p]))];
 }
 
 function permissionList(mf) {

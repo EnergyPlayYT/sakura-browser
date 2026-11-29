@@ -1418,7 +1418,7 @@ async function renderPasswords(filter = '', note = null) {
   body.innerHTML = !d.available
     ? `<p class="p-empty">${d.broken ? 'Die gespeicherten Passwörter gehören zu einem anderen Windows-Konto und lassen sich hier nicht öffnen.' : 'Der sichere Speicher ist auf diesem System nicht verfügbar – Passwörter werden deshalb nicht gespeichert.'}</p>`
     : `<input class="p-search" placeholder="Passwörter durchsuchen" value="${esc(filter)}">
-    <div class="row pw-actions"><button class="btn" id="pw-import">Aus Chrome/Firefox importieren …</button><button class="btn" id="pw-check">Auf Datenlecks prüfen</button></div>
+    <div class="row pw-actions"><button class="btn" id="pw-import">Importieren (Chrome, Firefox, NordPass, Bitwarden …)</button><button class="btn" id="pw-check">Auf Datenlecks prüfen</button></div>
     <p class="${note && note.error ? 'msg-error' : 'msg-ok'}" id="pw-note"${note ? '' : ' hidden'}>${esc(note ? note.message || note.error : '')}</p>
     ${leaked && !note ? `<p class="msg-error">${leaked === 1 ? 'Ein Passwort taucht' : leaked + ' Passwörter tauchen'} in bekannten Datenlecks auf.</p>` : ''}
     ${list.length ? list.map(e => `<div class="p-item pw" data-id="${esc(e.id)}">

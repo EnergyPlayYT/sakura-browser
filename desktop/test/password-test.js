@@ -46,6 +46,9 @@ const firefox = '"url","username","password","httpRealm","formActionOrigin","gui
 assert.deepEqual(P.parsePasswordCsv(chrome)[0], { url: 'https://github.com/login', username: 'ali', password: 'pa,ss' });
 assert.equal(P.parsePasswordCsv(firefox)[0].password, 'feuer');
 assert.throws(() => P.parsePasswordCsv('a,b\n1,2'), /Passwort-Export/);
+// NordPass-Export: Adresse ohne https://, E-Mail statt Benutzername, Karten/Notizen ohne Adresse
+const nord = P.parsePasswordCsv('name,url,additional_urls,username,password,note,email\nGitHub,github.com,,ali,geheim1,,\nShop,https://shop.de/login,,,pw2,,ali@x.de\nKarte,,,,,1234,');
+assert.deepEqual(nord.slice(0, 2), [{ url: 'https://github.com', username: 'ali', password: 'geheim1' }, { url: 'https://shop.de/login', username: 'ali@x.de', password: 'pw2' }]);
 const r = v2.importMany([...P.parsePasswordCsv(chrome), ...P.parsePasswordCsv(firefox)]);
 assert.deepEqual(r, { added: 2, updated: 0, skipped: 2 });
 assert.equal(v2.importMany(P.parsePasswordCsv(chrome)).added, 0, 'doppelt importieren ändert nichts');

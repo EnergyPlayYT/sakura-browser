@@ -227,9 +227,12 @@ function parsePasswordCsv(text) {
   if (!rows.length) return [];
   const head = rows[0].map(h => h.trim().toLowerCase());
   const col = names => head.findIndex(h => names.includes(h));
-  const iu = col(['url', 'origin', 'website', 'login_uri']), in_ = col(['username', 'login', 'login_username', 'user']), ip = col(['password', 'login_password']);
+  // Chrome/Edge/Firefox, Bitwarden (login_uri), NordPass, 1Password, LastPass (extra = Notizen werden ignoriert)
+  const iu = col(['url', 'origin', 'website', 'login_uri', 'web site', 'uri']), in_ = col(['username', 'login', 'login_username', 'user', 'benutzername']),
+    ie = col(['email', 'e-mail']), ip = col(['password', 'login_password', 'passwort']);
   if (iu < 0 || ip < 0) throw new Error('Diese Datei sieht nicht wie ein Passwort-Export aus.');
-  return rows.slice(1).map(r => ({ url: (r[iu] || '').trim(), username: in_ >= 0 ? r[in_] || '' : '', password: r[ip] || '' }));
+  const fixUrl = u => { u = String(u || '').trim().split(/[\s,]+/)[0] || ''; return u && !/^[a-z][a-z0-9+.-]*:/i.test(u) && /^[\w.-]+\.[a-z]{2,}/i.test(u) ? 'https://' + u : u; };
+  return rows.slice(1).map(r => ({ url: fixUrl(r[iu]), username: (in_ >= 0 && r[in_]) || (ie >= 0 && r[ie]) || '', password: r[ip] || '' }));
 }
 
 /**
