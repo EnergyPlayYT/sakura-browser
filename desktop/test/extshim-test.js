@@ -21,7 +21,7 @@ patchBackground(d); assert.deepEqual(read(d).background.scripts, ['sakura-shims.
 d = mk({ manifest_version: 3, name: 'D', version: '1' }); assert.equal(patchBackground(d), false);
 // Verhalten der Ersatzteile in einer nachgebauten Umgebung
 const { shim } = require('../ext-shims');
-const chrome = { runtime: { id: 'abc', getManifest: () => ({ permissions: ['storage'] }) }, storage: { local: { get() {}, set() {} } } };
+const chrome = { runtime: { id: 'abc', getManifest: () => ({ permissions: ['storage'] }), getURL: p => 'chrome-extension://abc/' + p }, tabs: {}, storage: { local: { get() {}, set() {} } } };
 globalThis.chrome = chrome;
 shim();
 (async () => {
@@ -37,6 +37,11 @@ shim();
   await new Promise(r => setTimeout(r, 10)); assert(gone, 'PC-Programm: Verbindung endet sauber');
   await chrome.privacy.services.passwordSavingEnabled.set({ value: false });
   assert.equal((await chrome.privacy.services.passwordSavingEnabled.get({})).value, false, 'privacy');
+  const infos = []; const oi = console.info; console.info = m => infos.push(m);
+  const t = await chrome.tabs.create({ url: 'https://nordpass.com/login' }); await chrome.windows.create({ url: 'login.html' });
+  console.info = oi;
+  assert(t.id > 0 && t.url === 'https://nordpass.com/login', 'tabs.create gibt einen Tab zurück');
+  assert.deepEqual(infos.map(m => JSON.parse(m.replace('[Sakura:open] ', '')).url), ['https://nordpass.com/login', 'chrome-extension://abc/login.html'], 'Tab-Wunsch an Sakura');
   shim(); // zweimal: nichts doppelt
   delete globalThis.chrome;
   // Gesperrter Name + „browser“ als zweiter Name (neuere Chromium-Versionen, NordPass nimmt den)

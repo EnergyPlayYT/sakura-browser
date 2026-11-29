@@ -176,10 +176,22 @@ function extLogAdd(id, level, text, where) {
   extLog.set(id, l);
 }
 const extIdOf = url => { const m = /^chrome-extension:\/\/([a-p]{32})\//.exec(String(url || '')); return m ? m[1] : null; };
+/** Erweiterung möchte einen Tab öffnen (Ersatz für chrome.tabs.create, siehe ext-shims.js) */
+function extOpenTab(id, msg, w) {
+  const m = /^\[Sakura:open\] (.+)$/.exec(String(msg || ''));
+  if (!m || !id) return false;
+  let o; try { o = JSON.parse(m[1]); } catch { return true; }
+  const url = String(o && o.url || '');
+  if (!/^https?:\/\//i.test(url) && !url.startsWith(`chrome-extension://${id}/`)) return true;
+  const win = w && !w.win.isDestroyed() ? w : [...windows].find(x => !x.win.isDestroyed() && x.win.isFocused()) || [...windows].find(x => !x.win.isDestroyed());
+  if (win) { win.newTab(url); if (win.popup && !win.popup.isDestroyed() && o.active !== false) win.closePopup(); }
+  return true;
+}
 function watchExtConsole(ses) {
   try {
     ses.serviceWorkers.on('console-message', (e, d) => {
       const id = extIdOf(d && d.sourceUrl);
+      if (extOpenTab(id, d && d.message)) return;
       if (id && d.level >= 2) extLogAdd(id, d.level === 3 ? 'Fehler' : 'Warnung', d.message, 'Hintergrund: ' + String(d.sourceUrl).split('/').pop() + ':' + d.lineNumber);
     });
   } catch {}
@@ -1293,7 +1305,7 @@ class SakuraWindow {
       pop.setBounds({ x: anchorRight - w, y: top, width: w, height: h });
     });
     wc.setWindowOpenHandler(({ url: u }) => { this.newTab(u); this.closePopup(); return { action: 'deny' }; });
-    const logIt = (level, msg, line, src) => { if (level >= 2) extLogAdd(id, level === 3 ? 'Fehler' : 'Warnung', msg, 'Fenster: ' + String(src || '').split('/').pop() + ':' + line); };
+    const logIt = (level, msg, line, src) => { if (extOpenTab(id, msg, this)) return; if (level >= 2) extLogAdd(id, level === 3 ? 'Fehler' : 'Warnung', msg, 'Fenster: ' + String(src || '').split('/').pop() + ':' + line); };
     wc.on('console-message', (e, level, msg, line, src) => logIt(typeof e.level === 'string' ? ({ warning: 2, error: 3 }[e.level] || 0) : level, e.message || msg, e.lineNumber || line, e.sourceId || src));
     wc.on('did-fail-load', (e, code, desc, u) => extLogAdd(id, 'Fehler', `Fenster lädt nicht: ${desc} (${code})`, u));
     wc.on('render-process-gone', (e, d) => extLogAdd(id, 'Fehler', 'Fenster abgestürzt: ' + (d && d.reason)));

@@ -34,6 +34,14 @@ function shim() {
     if (missing.some(k => cur[k] === undefined)) extra[name] = view(cur, k => (cur[k] !== undefined ? cur[k] : obj[k]), k => k in cur || k in obj);
   };
   const extra = {};
+  // Neuen Tab in Sakura öffnen: Electron kennt tabs.create nicht. Sakura liest diese Konsolen-Zeile und öffnet den Tab
+  // (nur http(s) und Seiten dieser Erweiterung).
+  const openTab = o => {
+    let url = o && o.url ? String(o.url) : '';
+    try { if (url && !/^[a-z-]+:/i.test(url)) url = c.runtime.getURL(url.replace(/^\//, '')); } catch (x) {}
+    if (url) try { console.info('[Sakura:open] ' + JSON.stringify({ url, active: !o || o.active !== false })); } catch (x) {}
+    return { id: Math.floor(Math.random() * 1e6) + 1000, index: 0, windowId: 1, url, pendingUrl: url, active: true, highlighted: true, pinned: false, incognito: false, status: 'loading', discarded: false, autoDiscardable: true, groupId: -1 };
+  };
   // Stellvertreter über einem leeren Ziel: gesperrte (nicht änderbare) Eigenschaften des echten Objekts würden
   // bei einem direkten Proxy jede Ersatz-Antwort verbieten
   const view = (real, get, has) => new Proxy(Object.create(null), {
@@ -124,8 +132,9 @@ function shim() {
     get(id, o, cb) { if (typeof o === 'function') cb = o; return ret(win, cb); }, getCurrent(o, cb) { if (typeof o === 'function') cb = o; return ret(win, cb); },
     getLastFocused(o, cb) { if (typeof o === 'function') cb = o; return ret(win, cb); }, getAll(o, cb) { if (typeof o === 'function') cb = o; return ret([win], cb); },
     create(o, cb) {
-      try { if (o && o.url && c.tabs && c.tabs.create) [].concat(o.url).forEach(u => c.tabs.create({ url: u })); } catch (x) {}
-      return ret(win, cb);
+      if (typeof o === 'function') { cb = o; o = {}; }
+      const tabs = o && o.url ? [].concat(o.url).map(u => openTab({ url: u })) : [];
+      return ret({ ...win, id: 2, type: (o && o.type) || 'normal', tabs }, cb);
     },
     update(id, o, cb) { return ret(win, cb); }, remove(id, cb) { return ret(undefined, cb); }
   });
@@ -197,7 +206,7 @@ function shim() {
   });
   // ---- tabs: Ereignisse, die Electron nicht hat (werden nie ausgelöst, Anmelden geht aber)
   if (c.tabs) def('tabs', Object.fromEntries(['onCreated', 'onUpdated', 'onRemoved', 'onActivated', 'onReplaced', 'onMoved', 'onAttached', 'onDetached', 'onHighlighted', 'onZoomChange']
-    .map(k => [k, ev()]).concat([['TAB_ID_NONE', -1], ['getCurrent', cb => ret(undefined, cb)], ['highlight', (o, cb) => ret(win, cb)], ['discard', (id, cb) => ret(undefined, cb)],
+    .map(k => [k, ev()]).concat([['TAB_ID_NONE', -1], ['getCurrent', cb => ret(undefined, cb)], ['create', (o, cb) => ret(openTab(o), cb)], ['duplicate', (id, cb) => ret(undefined, cb)], ['highlight', (o, cb) => ret(win, cb)], ['discard', (id, cb) => ret(undefined, cb)],
       ['getZoom', (id, cb) => ret(1, typeof id === 'function' ? id : cb)], ['detectLanguage', (id, cb) => ret('de', typeof id === 'function' ? id : cb)]])));
   // ---- extension: getViews (andere offene Fenster der Erweiterung), Hintergrundseite
   def('extension', {
@@ -208,6 +217,9 @@ function shim() {
     isAllowedIncognitoAccess(cb) { return ret(false, cb); }, isAllowedFileSchemeAccess(cb) { return ret(false, cb); },
     setUpdateUrlData() {}, inIncognitoContext: false, onRequest: ev(), onRequestExternal: ev()
   });
+  if (c.runtime && !c.runtime.openOptionsPage) try {
+    c.runtime.openOptionsPage = cb => { let m = {}; try { m = c.runtime.getManifest(); } catch (x) {} const pg = (m.options_ui && m.options_ui.page) || m.options_page; if (pg) openTab({ url: pg }); return ret(undefined, cb); };
+  } catch (x) {}
   if (c.runtime && !c.runtime.getBackgroundPage) try { c.runtime.getBackgroundPage = cb => ret(null, cb); } catch (x) {}
   // ---- management, bookmarks, history, sessions, topSites: leer, aber vorhanden
   def('management', { onInstalled: ev(), onUninstalled: ev(), onEnabled: ev(), onDisabled: ev(),
