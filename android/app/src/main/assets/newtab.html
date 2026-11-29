@@ -36,10 +36,8 @@
   .wd small { color: var(--usuzumi); font-size: 12.5px; }
   .wd b { font-weight: 600; color: var(--sakura); }
   /* Aufgabenliste – dann ist unten kein Platz fürs Tageszitat */
-  body:has(#todo:not([hidden]) .td) #quote, body:has(#deals:not([hidden])) #quote { display: none; }
   main { justify-content: safe center; overflow-y: auto; scrollbar-width: none; }
   .w-off { display: none !important; }
-  main.tall #quote { position: static; margin-top: 26px; }
   #note, #cal { margin: 24px 0 0; max-width: 560px; }
   #note[hidden], #cal[hidden] { display: none; }
   #note h2, #cal h2 { margin: 0 0 8px 4px; font: 400 15px var(--mincho); color: var(--usuzumi); }
@@ -115,7 +113,7 @@
   button.wd { cursor: pointer; } button.wd:hover { box-shadow: inset 0 0 0 1px rgba(var(--sakura-rgb), .5); }
   #city-form { display: inline-flex; gap: 6px; width: auto; }
   #city-form input { height: 32px; width: 150px; padding: 0 12px; border: 0; outline: 0; border-radius: 16px; font: 13.5px var(--gothic); color: var(--washi); background: rgba(var(--fukai-rgb), .8); box-shadow: inset 0 0 0 1.5px var(--sakura); }
-  #quote { position: absolute; left: max(7vw, 28px); right: 28px; bottom: 26px; margin: 0; font: 400 15px/1.5 var(--mincho); color: var(--usuzumi); max-width: 640px; }
+  #quote { position: static; margin: 26px 0 0; font: 400 15px/1.5 var(--mincho); color: var(--usuzumi); max-width: 640px; }
   #quote[hidden] { display: none; }
   #quote span { color: var(--washi); margin-right: 10px; letter-spacing: .06em; }
 
