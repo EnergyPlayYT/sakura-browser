@@ -247,11 +247,12 @@ function startRemoteWatch() {
 }
 function remoteMenu(w) {
   const log = remoteWatch ? remoteWatch.log.slice(-12).reverse() : [];
-  const ago = t => { const s = Math.round((Date.now() - t) / 1000); return s < 60 ? `vor ${s} s` : `vor ${Math.round(s / 60)} min`; };
+  const ago = t => { const s = Math.round((Date.now() - t) / 1000); return s < 60 ? I18n.t('vor {0} s', s) : I18n.t('vor {0} min', Math.round(s / 60)); };
+  const say = x => I18n.tr(x) || x; // „klickt (bei 650, 247)“ → Sprache der Oberfläche
   glassMenu(w, [
     { label: remoteClients ? `Fernsteuerung an – ${remoteClients === 1 ? 'ein Programm' : remoteClients + ' Programme'} verbunden` : 'Fernsteuerung an – nichts verbunden', enabled: false },
     { type: 'separator' },
-    ...(log.length ? log.map(e => ({ label: `${e.text}${e.n > 1 ? ` (${e.n}×)` : ''}  ·  ${ago(e.at)}`, enabled: false, info: !e.low })) : [{ label: 'Noch keine Aktionen', enabled: false }]),
+    ...(log.length ? log.map(e => ({ label: `${say(e.text)}${e.n > 1 ? ` (${e.n}×)` : ''}  ·  ${ago(e.at)}`, enabled: false, info: !e.low })) : [{ label: 'Noch keine Aktionen', enabled: false }]),
     { type: 'separator' },
     { label: 'Einstellungen der Fernsteuerung', click: () => uiCommands.openSettings(w, 'remote') }
   ]);
