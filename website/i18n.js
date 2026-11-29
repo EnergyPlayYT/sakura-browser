@@ -122,7 +122,7 @@
     // Von selbst starten: Sakura nennt die Sprache über die Brücke, sonst (z. B. Android) die des Geräts
     const cur = document.currentScript;
     const base = cur && cur.src ? cur.src.replace(/[^/]*$/, '') : '';
-    const wanted = (root.chrome2 && root.chrome2.lang) || (root.sakura && root.sakura.lang) || (root.navigator && root.navigator.language);
+    const wanted = (CODES.includes(root.SakuraLangOverride) && root.SakuraLangOverride) || (root.chrome2 && root.chrome2.lang) || (root.sakura && root.sakura.lang) || (root.navigator && root.navigator.language);
     root.SakuraI18nReady = start(wanted, base);
   }
 })(this);

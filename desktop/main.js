@@ -3735,6 +3735,10 @@ const pageCommands = {
       return uiCommands.setPrefs(w, patch);
     }
     if (cmd === 'openSettings' && ['import', 'sync'].includes(arg)) return uiCommands.openSettings(w, arg);
+    if (cmd === 'lang') return uiCommands.langGet(w);
+    if (cmd === 'setLang' && typeof arg === 'string') return uiCommands.langSet(w, arg);
+    // Neue Sprache gewählt: einmal neu starten, damit auch Menüs und Oberfläche sie zeigen
+    if (cmd === 'done' && arg && arg.restart === true && (store.data.language || 'auto') !== 'auto' && I18n.pick(store.data.language, app.getLocale()) !== startLang) { wc.loadURL(NEWTAB).catch(() => {}); setTimeout(() => { app.relaunch(); app.quit(); }, 700); return true; }
     if (cmd === 'done') { wc.loadURL(NEWTAB).catch(() => {}); return true; }
     return null;
   },
