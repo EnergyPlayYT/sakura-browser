@@ -53,6 +53,8 @@ const { TimeTravel } = require('./lib/timetravel');
 const Quiet = require('./lib/quiet');
 const PartyLib = require('./lib/party');
 const AniListLib = require('./lib/anilist');
+const WebAuthnCore = require('./lib/webauthn-core');
+const WinHello = require('./lib/winhello');
 let anilist = null;
 const { Emotes } = require('./lib/emotes');
 const { Steam } = require('./lib/steam');
@@ -4189,6 +4191,41 @@ app.whenReady().then(async () => {
     return show;
   });
   setInterval(pauseTick, 60e3);
+  // Passkeys mit Windows Hello (preload-page.js leitet navigator.credentials hierher um).
+  // Herkunft und clientDataJSON bestimmt allein der Hauptprozess; nur der sichtbare Tab darf fragen.
+  let winHello, winHelloOwner = null;
+  ipcMain.handle('webauthn', async (e, kind, opts) => {
+    if (winHello === undefined) winHello = WinHello.open();
+    if (!winHello) return { fallback: true };
+    const w = [...windows].find(x => x.tabs.some(t => t.view.webContents === e.sender));
+    const tab = w && w.tabs.find(t => t.view.webContents === e.sender);
+    if (!tab || !e.senderFrame || e.senderFrame !== e.sender.mainFrame) return { fallback: true };
+    if (kind === 'uvpa') return { value: await winHello.available() };
+    if (kind === 'cancel') { if (winHelloOwner === e.sender.id) winHello.cancel(); return {}; }
+    if (kind !== 'create' && kind !== 'get') return { error: { name: 'NotSupportedError', message: '' } };
+    let mine = false;
+    try {
+      if (w.activeId !== tab.id && !(w.splitPair() || []).includes(tab)) throw WebAuthnCore.err('NotAllowedError', 'Der Tab ist nicht sichtbar');
+      const { origin, host } = WebAuthnCore.originOf(e.senderFrame.url);
+      const handle = w.win.getNativeWindowHandle();
+      const hwnd = handle.length >= 8 ? handle.readBigUInt64LE(0) : BigInt(handle.readUInt32LE(0));
+      if (winHello.busy) throw WebAuthnCore.err('NotAllowedError', 'Es läuft schon eine Anmeldung');
+      winHelloOwner = e.sender.id; mine = true;
+      const value = kind === 'create'
+        ? await winHello.create(hwnd, origin, WebAuthnCore.normalizeCreate(opts, host), !!w.isPrivate)
+        : await winHello.get(hwnd, origin, WebAuthnCore.normalizeGet(opts, host), !!w.isPrivate);
+      return { value };
+    } catch (x) {
+      return { error: { name: WebAuthnCore.domName(x.domName || ''), message: String(x.message || '').slice(0, 200) } };
+    } finally { if (mine) winHelloOwner = null; }
+  });
+  // Seite verlassen oder Tab geschlossen: laufende Windows-Hello-Abfrage abbrechen
+  app.on('web-contents-created', (ev, wc) => {
+    const id = wc.id;
+    const stop = () => { if (winHello && winHelloOwner === id) winHello.cancel(); };
+    wc.on('did-start-navigation', d => { if (d.isMainFrame && !d.isSameDocument) stop(); });
+    wc.once('destroyed', stop);
+  });
   // AniList: eine Anime-Folge wurde (fast) zu Ende geschaut (preload-page.js)
   anilist = new AniListLib.AniList({ store, fetch: (u, o) => net.fetch(u, o), safe: safeStorage });
   // Rückfall für Seiten mit eingebettetem Fremd-Player: 18 Minuten Ton auf einer Anime-Seite = Folge gesehen

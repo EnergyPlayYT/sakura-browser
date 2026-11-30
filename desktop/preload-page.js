@@ -260,6 +260,115 @@ if (/^https?:$/.test(location.protocol)) {
   window.addEventListener('scroll', closeBox, true);
 }
 
+// Passkeys mit Windows Hello: Electron bietet unter Windows kein „Dieses Gerät“ an. Sakura leitet
+// navigator.credentials.create()/get() deshalb an den Hauptprozess, der Windows Hello direkt aufruft.
+// Die Seite liefert nur ihre Wünsche; Herkunft und clientDataJSON setzt der Hauptprozess selbst.
+if (process.platform === 'win32' && window.top === window && /^https?:$/.test(location.protocol)) {
+  try {
+    contextBridge.executeInMainWorld({ args: [(kind, o) => ipcRenderer.invoke('webauthn', kind, o === undefined ? null : o)], func: call => {
+      const C = navigator.credentials, PKC = window.PublicKeyCredential;
+      if (!C || !PKC || C.__sakura) return;
+      const origCreate = C.create.bind(C), origGet = C.get.bind(C);
+      const origUvpa = PKC.isUserVerifyingPlatformAuthenticatorAvailable && PKC.isUserVerifyingPlatformAuthenticatorAvailable.bind(PKC);
+      const origCaps = PKC.getClientCapabilities && PKC.getClientCapabilities.bind(PKC);
+      const FALLBACK = {};
+      const bytes = v => {
+        if (v instanceof ArrayBuffer) return new Uint8Array(v);
+        if (ArrayBuffer.isView(v)) return new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
+        throw new TypeError('BufferSource erwartet');
+      };
+      const enc = v => { const u = bytes(v); let s = ''; for (let i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+      const dec = s => { const bin = atob(String(s).replace(/-/g, '+').replace(/_/g, '/')); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u.buffer; };
+      const creds = l => (l == null ? undefined : Array.from(l, c => ({ type: c.type, id: enc(c.id), transports: c.transports ? Array.from(c.transports) : undefined })));
+      const prfVals = v => (v ? { first: enc(v.first), second: v.second != null ? enc(v.second) : undefined } : undefined);
+      const extIn = e => {
+        if (!e) return undefined;
+        const o = {};
+        if (e.credProps) o.credProps = true;
+        if (e.prf) {
+          o.prf = {};
+          if (e.prf.eval) o.prf.eval = prfVals(e.prf.eval);
+          if (e.prf.evalByCredential) { o.prf.evalByCredential = {}; for (const k of Object.keys(e.prf.evalByCredential)) o.prf.evalByCredential[k] = prfVals(e.prf.evalByCredential[k]); }
+        }
+        return o;
+      };
+      const createJSON = p => ({
+        rp: p.rp && { id: p.rp.id, name: p.rp.name }, user: p.user && { id: enc(p.user.id), name: p.user.name, displayName: p.user.displayName },
+        challenge: enc(p.challenge), pubKeyCredParams: p.pubKeyCredParams && Array.from(p.pubKeyCredParams, x => ({ type: x.type, alg: x.alg })),
+        timeout: p.timeout, excludeCredentials: creds(p.excludeCredentials), attestation: p.attestation,
+        authenticatorSelection: p.authenticatorSelection && { authenticatorAttachment: p.authenticatorSelection.authenticatorAttachment, residentKey: p.authenticatorSelection.residentKey, requireResidentKey: p.authenticatorSelection.requireResidentKey, userVerification: p.authenticatorSelection.userVerification },
+        extensions: extIn(p.extensions)
+      });
+      const getJSON = p => ({ challenge: enc(p.challenge), timeout: p.timeout, rpId: p.rpId, allowCredentials: creds(p.allowCredentials), userVerification: p.userVerification, extensions: extIn(p.extensions) });
+      const def = (o, props) => { for (const k of Object.keys(props)) Object.defineProperty(o, k, { value: props[k], enumerable: typeof props[k] !== 'function', configurable: true }); return o; };
+      const extOut = x => {
+        const o = {};
+        if (x.credProps) o.credProps = { ...x.credProps };
+        if (x.prf) { o.prf = {}; if ('enabled' in x.prf) o.prf.enabled = x.prf.enabled; if (x.prf.results) { o.prf.results = { first: dec(x.prf.results.first) }; if (x.prf.results.second) o.prf.results.second = dec(x.prf.results.second); } }
+        return o;
+      };
+      const build = (r, kind) => {
+        const R = r.response;
+        const resp = Object.create((kind === 'create' ? window.AuthenticatorAttestationResponse : window.AuthenticatorAssertionResponse).prototype);
+        let json;
+        if (kind === 'create') {
+          const ad = dec(R.authenticatorData), pk = R.publicKey ? dec(R.publicKey) : null;
+          def(resp, {
+            clientDataJSON: dec(R.clientDataJSON), attestationObject: dec(R.attestationObject),
+            getTransports: () => R.transports.slice(), getAuthenticatorData: () => ad.slice(0),
+            getPublicKey: () => (pk ? pk.slice(0) : null), getPublicKeyAlgorithm: () => R.publicKeyAlgorithm
+          });
+          json = { clientDataJSON: R.clientDataJSON, attestationObject: R.attestationObject, authenticatorData: R.authenticatorData, transports: R.transports.slice(), publicKeyAlgorithm: R.publicKeyAlgorithm };
+          if (R.publicKey) json.publicKey = R.publicKey;
+        } else {
+          def(resp, { clientDataJSON: dec(R.clientDataJSON), authenticatorData: dec(R.authenticatorData), signature: dec(R.signature), userHandle: R.userHandle ? dec(R.userHandle) : null });
+          json = { clientDataJSON: R.clientDataJSON, authenticatorData: R.authenticatorData, signature: R.signature };
+          if (R.userHandle) json.userHandle = R.userHandle;
+        }
+        const ext = r.clientExtensionResults || {};
+        return def(Object.create(PKC.prototype), {
+          id: r.id, rawId: dec(r.rawId), type: 'public-key', response: resp, authenticatorAttachment: r.authenticatorAttachment,
+          getClientExtensionResults: () => extOut(ext),
+          toJSON: () => ({ id: r.id, rawId: r.rawId, type: 'public-key', authenticatorAttachment: r.authenticatorAttachment, response: { ...json }, clientExtensionResults: JSON.parse(JSON.stringify(ext)) })
+        });
+      };
+      const run = (kind, o, signal) => new Promise((resolve, reject) => {
+        const abortErr = () => (signal.reason !== undefined ? signal.reason : new DOMException('Abgebrochen', 'AbortError'));
+        if (signal && signal.aborted) return reject(abortErr());
+        let done = false;
+        const onAbort = () => { if (done) return; done = true; call('cancel'); reject(abortErr()); };
+        if (signal) signal.addEventListener('abort', onAbort, { once: true });
+        call(kind, o).then(r => {
+          if (done) return;
+          done = true; if (signal) signal.removeEventListener('abort', onAbort);
+          if (!r || r.fallback) return resolve(FALLBACK);
+          if (r.error) return reject(r.error.name === 'TypeError' ? new TypeError(r.error.message) : new DOMException(r.error.message || r.error.name, r.error.name));
+          resolve(build(r.value, kind));
+        }, () => { if (!done) { done = true; reject(new DOMException('Anmeldung fehlgeschlagen', 'NotAllowedError')); } });
+      });
+      const wrap = (name, fn) => Object.defineProperty(fn, 'name', { value: name });
+      Object.defineProperty(C, 'create', { configurable: true, writable: true, value: wrap('create', function (opts) {
+        if (!opts || !opts.publicKey) return origCreate(opts);
+        let o; try { o = createJSON(opts.publicKey); } catch (e) { return Promise.reject(e); }
+        return run('create', o, opts.signal).then(r => (r === FALLBACK ? origCreate(opts) : r));
+      }) });
+      Object.defineProperty(C, 'get', { configurable: true, writable: true, value: wrap('get', function (opts) {
+        // Passkey-Vorschläge im Eingabefeld (conditional) kann Windows nicht – dafür bleibt der normale Weg
+        if (!opts || !opts.publicKey || opts.mediation === 'conditional' || opts.mediation === 'immediate') return origGet(opts);
+        let o; try { o = getJSON(opts.publicKey); } catch (e) { return Promise.reject(e); }
+        return run('get', o, opts.signal).then(r => (r === FALLBACK ? origGet(opts) : r));
+      }) });
+      Object.defineProperty(C, '__sakura', { value: true });
+      const uvpa = () => call('uvpa').then(r => (r && r.value != null ? !!r.value : origUvpa ? origUvpa() : false), () => false);
+      PKC.isUserVerifyingPlatformAuthenticatorAvailable = wrap('isUserVerifyingPlatformAuthenticatorAvailable', () => uvpa());
+      if (origCaps) PKC.getClientCapabilities = wrap('getClientCapabilities', async () => {
+        const [caps, uv] = await Promise.all([origCaps().catch(() => ({})), uvpa()]);
+        return { ...caps, userVerifyingPlatformAuthenticator: uv, passkeyPlatformAuthenticator: uv, hybridTransport: true, 'extension:prf': true };
+      });
+    } });
+  } catch (e) { /* ohne Umleitung bleibt alles wie bisher */ }
+}
+
 // Benachrichtigungs-Zentrale: Benachrichtigungen der Seite laufen über Sakura (Protokoll, stummgeschaltete Seiten, Ruhemodus).
 // Die Seite bekommt einen gleichwertigen Ersatz für window.Notification; angezeigt wird erst, wenn Sakura zustimmt.
 if (/^https?:$/.test(location.protocol) && window.top === window) {

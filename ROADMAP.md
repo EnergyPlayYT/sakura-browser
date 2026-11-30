@@ -142,3 +142,4 @@ Vorbild ist der „Beta Browser“ (https://beta-browser.de/). Jede Etappe wird 
 - [x] Android-TV: Sakura mit der TV-Fernbedienung bedienen.
 - [x] Microsoft Store: Texte, Sprachen und Bilder aktualisieren.
 - [x] Version 1.1.0 veröffentlichen.
+- [x] Windows Hello für Passkeys am PC (Electron bietet „Dieses Gerät“ nicht an – Sakura ruft Windows direkt auf).

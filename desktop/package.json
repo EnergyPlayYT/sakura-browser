@@ -22,6 +22,10 @@
     "directories": {
       "output": "dist"
     },
+    "asarUnpack": [
+      "node_modules/koffi/**",
+      "node_modules/@koromix/**"
+    ],
     "files": [
       "main.js",
       "preload-ui.js",
@@ -104,6 +108,7 @@
   "dependencies": {
     "@mozilla/readability": "^0.6.0",
     "electron-updater": "^6.6.2",
+    "koffi": "^3.3.8",
     "qrcode-generator": "^1.4.4"
   },
   "repository": {
