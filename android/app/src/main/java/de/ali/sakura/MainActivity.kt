@@ -61,6 +61,8 @@ class Tab(val id: Int, val web: WebView, val isPrivate: Boolean, val openerId: I
     var lastActive = System.currentTimeMillis()
     /** Datensparmodus: auf dieser Seite (Host) trotzdem Bilder laden */
     var imagesHost: String? = null
+    /** Vorschaubild für die Tab-Übersicht (nur im Speicher) */
+    var thumb: Bitmap? = null
 }
 
 class TabGroup(val id: String, var name: String, var color: String, var collapsed: Boolean = false)
@@ -631,7 +633,7 @@ class MainActivity : ComponentActivity() {
     private fun activate(tab: Tab) {
         if (findBar.visibility == View.VISIBLE) closeFind()
         tab.group?.let { groups[it]?.collapsed = false }
-        active?.let { if (it !== tab) { it.web.onPause(); it.lastActive = System.currentTimeMillis() } }
+        active?.let { if (it !== tab) { captureThumb(it); it.web.onPause(); it.lastActive = System.currentTimeMillis() } }
         tab.lastActive = System.currentTimeMillis()
         active = tab
         content.removeAllViews()
@@ -2738,26 +2740,50 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Tab-Übersicht als dunkles Blatt von unten */
+    /** Vorschaubild des sichtbaren Seitenbereichs (oberer Teil, verkleinert) für die Tab-Übersicht */
+    private fun captureThumb(t: Tab) {
+        val w = t.web
+        if (w.width <= 0 || w.height <= 0 || w.parent == null) return
+        try {
+            val scale = 0.4f
+            val h = minOf(w.height, (w.width * 1.2f).toInt())
+            val bmp = Bitmap.createBitmap(maxOf(1, (w.width * scale).toInt()), maxOf(1, (h * scale).toInt()), Bitmap.Config.RGB_565)
+            val c = android.graphics.Canvas(bmp)
+            c.scale(scale, scale)
+            c.translate(-w.scrollX.toFloat(), -w.scrollY.toFloat())
+            w.draw(c)
+            t.thumb = bmp
+        } catch (_: Throwable) { }
+    }
+
+    /** Tab-Übersicht als Raster mit Vorschaubildern (wie bei Chrome/Brave am Handy) */
     private fun showTabs() {
-        val dlg = Dialog(this)
-        val wrap = LinearLayout(this).apply {
+        active?.let { captureThumb(it) }
+        val dlg = Dialog(this, android.R.style.Theme_DeviceDefault_NoActionBar)
+        val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.sheet_bg)
-            setPadding(dp(14), dp(10), dp(14), dp(14))
+            setBackgroundColor(yoru)
+            setPadding(dp(12), dp(10), dp(12), dp(12))
+            fitsSystemWindows = true
         }
-        // Griff oben am Blatt
-        wrap.addView(View(this).apply { setBackgroundResource(R.drawable.badge_bg); alpha = 0.35f },
-            LinearLayout.LayoutParams(dp(40), dp(5)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(12) })
+        // Kopf: Anzahl, Suche, Schließen
+        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val head = TextView(this).apply {
-            text = "Tabs"
+            text = I18n.t("Tabs") + " · " + tabs.size
+            tag = I18n.RAW
             contentDescription = "Tabs. Lange auf einen Tab drücken, um ihn zu gruppieren"
-            textSize = 22f
-            typeface = Typeface.DEFAULT
+            textSize = 20f
+            typeface = Typeface.DEFAULT_BOLD
             setTextColor(getColor(R.color.washi))
-            setPadding(dp(8), 0, 0, dp(8))
+            setPadding(dp(6), 0, 0, 0)
         }
-        wrap.addView(head)
-        // Tab-Suche (wie Strg+Umschalt+A am PC): Titel und Adresse durchsuchen
+        top.addView(head, LinearLayout.LayoutParams(0, -2, 1f))
+        top.addView(ImageButton(this).apply {
+            setImageResource(R.drawable.ic_close); setBackgroundResource(R.drawable.ripple)
+            contentDescription = "Schließen"
+            setOnClickListener { dlg.dismiss() }
+        }, LinearLayout.LayoutParams(dp(44), dp(44)))
+        root.addView(top, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
         var query = ""
         val search = EditText(this).apply {
             hint = "Tabs durchsuchen"
@@ -2766,10 +2792,10 @@ class MainActivity : ComponentActivity() {
             setBackgroundResource(R.drawable.glass_card)
             setPadding(dp(14), dp(10), dp(14), dp(10))
         }
-        if (tabs.size > 3) wrap.addView(search, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        if (tabs.size > 3) root.addView(search, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val scroll = ScrollView(this).apply { addView(list) }
-        wrap.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        val scroll = ScrollView(this).apply { addView(list); isVerticalScrollBarEnabled = false }
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
         // Tab-Garten: lange nicht genutzte Tabs verblassen (12 Std. / 2 Tage / 5 Tage)
         val garden = store.prefs().optBoolean("tabGarden", true)
@@ -2778,90 +2804,120 @@ class MainActivity : ComponentActivity() {
             val h = (System.currentTimeMillis() - t.lastActive) / 3_600_000.0
             return if (h >= 120) 3 else if (h >= 48) 2 else if (h >= 12) 1 else 0
         }
+        val gap = dp(10)
+        val cardW = (resources.displayMetrics.widthPixels - dp(24) - gap) / 2
+        val thumbH = (cardW * 1.15f).toInt()
+        var activeCard: View? = null
+
+        fun card(t: Tab, groupColor: Int?, refill: () -> Unit): View {
+            val isActive = t === active
+            val c = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = dp(18).toFloat()
+                    setColor(getColor(R.color.kasumi))
+                    val stroke = when { isActive -> getColor(R.color.sakura); t.isPrivate -> getColor(R.color.beni); groupColor != null -> groupColor; else -> 0 }
+                    if (stroke != 0) setStroke(dp(if (isActive) 3 else 2), stroke)
+                }
+                clipToOutline = true
+                alpha = when (wilt(t)) { 1 -> 0.85f; 2 -> 0.6f; 3 -> 0.42f; else -> 1f }
+                contentDescription = (if (isActive) I18n.t("Aktiver Tab") + ": " else "") + t.title
+            }
+            // Kopfzeile: Symbol, Titel, Schließen
+            val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(4), 0, dp(2)) }
+            val fav = t.web.favicon?.takeIf { it.width >= 8 && displayUrl(t.url).isNotEmpty() }
+            if (fav != null) bar.addView(ImageView(this).apply { setImageBitmap(fav) }, LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(8) })
+            else bar.addView(TextView(this).apply {
+                text = if (displayUrl(t.url).isEmpty()) "桜" else (t.title.trim().firstOrNull()?.uppercase() ?: "?")
+                gravity = Gravity.CENTER; textSize = 11f
+                setTextColor(if (t.isPrivate) Color.WHITE else getColor(R.color.sakura))
+                background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(6).toFloat(); setColor(if (t.isPrivate) getColor(R.color.beni) else 0x29F2B3C5) }
+            }, LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(8) })
+            bar.addView(TextView(this).apply {
+                text = if (displayUrl(t.url).isEmpty()) I18n.t("Neuer Tab") else t.title
+                tag = I18n.RAW
+                setTextColor(getColor(R.color.washi)); textSize = 13.5f; maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            bar.addView(ImageButton(this).apply {
+                setImageResource(R.drawable.ic_close); setBackgroundResource(R.drawable.ripple)
+                scaleX = 0.85f; scaleY = 0.85f
+                contentDescription = "Tab schließen"
+                setOnClickListener { closeTab(t); if (tabs.isEmpty()) dlg.dismiss() else { head.text = I18n.t("Tabs") + " · " + tabs.size; refill() } }
+            }, LinearLayout.LayoutParams(dp(40), dp(40)))
+            c.addView(bar, LinearLayout.LayoutParams(-1, -2))
+            // Vorschau: Bild der Seite oder Platzhalter mit Anfangsbuchstabe und Adresse
+            val shot = t.thumb
+            if (shot != null) {
+                c.addView(ImageView(this).apply {
+                    setImageBitmap(shot); scaleType = ImageView.ScaleType.CENTER_CROP
+                    background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(Color.WHITE) }
+                    clipToOutline = true
+                }, LinearLayout.LayoutParams(-1, thumbH).apply { setMargins(dp(6), 0, dp(6), dp(6)) })
+            } else {
+                val ph = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                    background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(yoru) }
+                }
+                ph.addView(TextView(this).apply {
+                    text = if (displayUrl(t.url).isEmpty()) "桜" else (t.title.trim().firstOrNull()?.uppercase() ?: "?")
+                    gravity = Gravity.CENTER; textSize = 30f
+                    setTextColor(if (t.isPrivate) getColor(R.color.beni) else getColor(R.color.sakura))
+                })
+                ph.addView(TextView(this).apply {
+                    text = (if (t.isPrivate) I18n.t("Privat") + " – " else if (t.account > 0) accountName(t.account) + " – " else "") + (hostOf(displayUrl(t.url)) ?: I18n.t("Startseite"))
+                    tag = I18n.RAW
+                    gravity = Gravity.CENTER; textSize = 12f; maxLines = 2
+                    setTextColor(getColor(R.color.usuzumi)); setPadding(dp(8), dp(6), dp(8), 0)
+                })
+                c.addView(ph, LinearLayout.LayoutParams(-1, thumbH).apply { setMargins(dp(6), 0, dp(6), dp(6)) })
+            }
+            c.setOnClickListener { activate(t); dlg.dismiss() }
+            c.setOnLongClickListener { tabGroupMenu(t, refill); true }
+            if (isActive) activeCard = c
+            return c
+        }
+
         lateinit var fill: () -> Unit
         fill = {
             list.removeAllViews()
-            var prev: String? = null
+            activeCard = null
             val q = query.trim().lowercase()
+            var row: LinearLayout? = null
+            fun place(v: View) {
+                val r = row
+                if (r == null || r.childCount >= 2) {
+                    val nr = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                    list.addView(nr, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = gap })
+                    nr.addView(v, LinearLayout.LayoutParams(cardW, -2).apply { marginEnd = gap })
+                    row = nr
+                } else r.addView(v, LinearLayout.LayoutParams(cardW, -2))
+            }
+            var prev: String? = null
             for (t in tabs) {
                 if (q.isNotEmpty() && !t.title.lowercase().contains(q) && !displayUrl(t.url).lowercase().contains(q)) continue
                 val g = t.group?.let { groups[it] }.takeIf { q.isEmpty() }
-                if (g != null && prev != g.id) {
-                    val color = groupColors[g.color]?.second ?: getColor(R.color.sakura)
-                    val count = tabs.count { it.group == g.id }
-                    val header = LinearLayout(this).apply {
-                        orientation = LinearLayout.HORIZONTAL
-                        gravity = Gravity.CENTER_VERTICAL
-                        setPadding(dp(10), dp(12), dp(10), dp(6))
-                        contentDescription = "Gruppe " + g.name + ", " + count + " Tabs, " + (if (g.collapsed) "eingeklappt" else "aufgeklappt")
+                if (g?.id != prev) {
+                    row = null // neue Gruppe beginnt in einer neuen Zeile
+                    if (g != null) {
+                        val color = groupColors[g.color]?.second ?: getColor(R.color.sakura)
+                        val count = tabs.count { it.group == g.id }
+                        val header = LinearLayout(this).apply {
+                            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                            setPadding(dp(6), dp(6), dp(6), dp(8))
+                            contentDescription = "Gruppe " + g.name + ", " + count + " Tabs, " + (if (g.collapsed) "eingeklappt" else "aufgeklappt")
+                        }
+                        header.addView(View(this).apply { background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(color) } }, LinearLayout.LayoutParams(dp(12), dp(12)).apply { marginEnd = dp(10) })
+                        header.addView(TextView(this).apply { text = g.name.ifEmpty { "Unbenannte Gruppe" }; setTextColor(color); textSize = 15f }, LinearLayout.LayoutParams(0, -2, 1f))
+                        header.addView(TextView(this).apply { text = (if (g.collapsed) "▸ " else "▾ ") + count; setTextColor(getColor(R.color.usuzumi)); textSize = 13f })
+                        header.setOnClickListener { g.collapsed = !g.collapsed; saveTabs(); fill() }
+                        header.setOnLongClickListener { groupMenu(g, fill) { dlg.dismiss() }; true }
+                        list.addView(header, LinearLayout.LayoutParams(-1, -2))
                     }
-                    header.addView(View(this).apply { setBackgroundColor(color) }, LinearLayout.LayoutParams(dp(12), dp(12)).apply { marginEnd = dp(10) })
-                    header.addView(TextView(this).apply {
-                        text = g.name.ifEmpty { "Unbenannte Gruppe" }
-                        setTextColor(color); textSize = 15f; typeface = Typeface.DEFAULT
-                    }, LinearLayout.LayoutParams(0, -2, 1f))
-                    header.addView(TextView(this).apply {
-                        text = (if (g.collapsed) "▸ " else "▾ ") + count
-                        setTextColor(getColor(R.color.usuzumi)); textSize = 13f
-                    })
-                    header.setOnClickListener { g.collapsed = !g.collapsed; saveTabs(); fill() }
-                    header.setOnLongClickListener { groupMenu(g, fill) { dlg.dismiss() }; true }
-                    list.addView(header, LinearLayout.LayoutParams(-1, -2))
                 }
                 prev = g?.id
                 if (g != null && g.collapsed) continue
-                val groupColor = g?.let { groupColors[it.color]?.second }
-                val row = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(dp(12), dp(10), dp(4), dp(10))
-                    setBackgroundResource(if (t === active) R.drawable.glass_card_active else R.drawable.glass_card)
-                    alpha = when (wilt(t)) { 1 -> 0.85f; 2 -> 0.6f; 3 -> 0.42f; else -> 1f }
-                }
-                val seal = TextView(this).apply {
-                    val shownUrl = displayUrl(t.url)
-                    text = if (shownUrl.isEmpty()) "桜" else (t.title.trim().firstOrNull()?.uppercase() ?: "?")
-                    gravity = Gravity.CENTER
-                    textSize = 14f
-                    typeface = Typeface.DEFAULT
-                    setTextColor(if (t.isPrivate) Color.WHITE else getColor(R.color.sakura))
-                    background = android.graphics.drawable.GradientDrawable().apply {
-                        cornerRadius = dp(10).toFloat(); setColor(if (t.isPrivate) getColor(R.color.beni) else 0x29F2B3C5)
-                    }
-                }
-                row.addView(seal, LinearLayout.LayoutParams(dp(30), dp(30)))
-                val texts = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    setPadding(dp(12), 0, dp(8), 0)
-                }
-                texts.addView(TextView(this).apply {
-                    text = if (displayUrl(t.url).isEmpty()) I18n.t("Neuer Tab") else t.title
-                    tag = I18n.RAW
-                    setTextColor(getColor(R.color.washi)); textSize = 15f; maxLines = 1
-                    ellipsize = android.text.TextUtils.TruncateAt.END
-                })
-                texts.addView(TextView(this).apply {
-                    text = (if (t.isPrivate) I18n.t("Privat") + " – " else if (t.account > 0) accountName(t.account) + " – " else "") + (hostOf(displayUrl(t.url)) ?: I18n.t("Startseite")) +
-                        when (wilt(t)) { 1 -> " · " + I18n.t("welkt"); 2 -> " · " + I18n.t("verblüht"); 3 -> " · " + I18n.t("vertrocknet"); else -> "" }
-                    tag = I18n.RAW
-                    setTextColor(getColor(R.color.usuzumi)); textSize = 12.5f; maxLines = 1
-                })
-                row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
-                val close = ImageButton(this).apply {
-                    setImageResource(R.drawable.ic_close)
-                    setBackgroundResource(R.drawable.ripple)
-                    contentDescription = "Tab schließen"
-                    setOnClickListener { closeTab(t); if (tabs.isEmpty()) dlg.dismiss() else fill() }
-                }
-                row.addView(close, LinearLayout.LayoutParams(dp(44), dp(44)))
-                row.setOnClickListener { activate(t); dlg.dismiss() }
-                row.setOnLongClickListener { tabGroupMenu(t, fill); true }
-                if (groupColor != null) {
-                    val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                    line.addView(View(this).apply { setBackgroundColor(groupColor) }, LinearLayout.LayoutParams(dp(3), -1).apply { marginEnd = dp(4) })
-                    line.addView(row, LinearLayout.LayoutParams(0, -2, 1f))
-                    list.addView(line, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
-                } else list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+                place(card(t, g?.let { groupColors[it.color]?.second }, fill))
             }
         }
         search.addTextChangedListener(object : android.text.TextWatcher {
@@ -2870,7 +2926,18 @@ class MainActivity : ComponentActivity() {
             override fun onTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
         })
         fill()
+        // Zum aktiven Tab scrollen
+        scroll.post { activeCard?.let { v -> val r = v.parent as? View; scroll.scrollTo(0, maxOf(0, (r?.top ?: 0) - dp(40))) } }
 
+        val faded = tabs.filter { wilt(it) >= 2 }
+        if (faded.isNotEmpty()) {
+            root.addView(Button(this).apply {
+                text = if (faded.size == 1) I18n.t("1 verblühten Tab aufräumen") else I18n.t("{0} verblühte Tabs aufräumen", faded.size)
+                isAllCaps = false
+                setTextColor(getColor(R.color.sakura)); setBackgroundResource(R.drawable.glass_card); stateListAnimator = null
+                setOnClickListener { faded.forEach { closeTab(it) }; toast(if (faded.size == 1) "1 Tab aufgeräumt" else I18n.t("{0} Tabs aufgeräumt", faded.size)); dlg.dismiss() }
+            }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
+        }
         val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, 0) }
         fun button(label: String, primary: Boolean, onClick: () -> Unit) = Button(this).apply {
             text = label
@@ -2880,26 +2947,17 @@ class MainActivity : ComponentActivity() {
             stateListAnimator = null
             setOnClickListener { onClick(); dlg.dismiss() }
         }
-        val faded = tabs.filter { wilt(it) >= 2 }
-        if (faded.isNotEmpty()) {
-            wrap.addView(Button(this).apply {
-                text = if (faded.size == 1) I18n.t("1 verblühten Tab aufräumen") else I18n.t("{0} verblühte Tabs aufräumen", faded.size)
-                isAllCaps = false
-                setTextColor(getColor(R.color.sakura)); setBackgroundResource(R.drawable.glass_card); stateListAnimator = null
-                setOnClickListener { faded.forEach { closeTab(it) }; toast(if (faded.size == 1) "1 Tab aufgeräumt" else I18n.t("{0} Tabs aufgeräumt", faded.size)); dlg.dismiss() }
-            }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
-        }
         buttons.addView(button("Privater Tab", false) { newTab(NEWTAB, isPrivate = true) }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(8) })
         buttons.addView(button("Neuer Tab", true) { newTab(NEWTAB) }, LinearLayout.LayoutParams(0, dp(46), 1f))
-        wrap.addView(buttons)
+        root.addView(buttons)
 
-        dlg.setContentView(wrap)
+        dlg.setContentView(root)
         dlg.window?.apply {
-            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, (resources.displayMetrics.heightPixels * 0.7).toInt())
-            setGravity(Gravity.BOTTOM)
+            setBackgroundDrawable(ColorDrawable(yoru))
+            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             setWindowAnimations(R.style.SheetAnim)
-            setDimAmount(0.45f)
+            statusBarColor = yoru
+            navigationBarColor = yoru
         }
         I18n.dialog(dlg.apply { show() })
     }
