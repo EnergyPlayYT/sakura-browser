@@ -126,3 +126,18 @@ Vorbild ist der „Beta Browser“ (https://beta-browser.de/). Jede Etappe wird 
 - [x] Ruhemodus: zu festen Zeiten Benachrichtigungen aus, ruhigere Farben, Pausen-Erinnerung.
 - [ ] Gemeinsam schauen: Videos synchron mit Freunden schauen.
 - [x] AniList: gesehene Folgen automatisch eintragen (braucht Client-ID von Ali).
+
+## Etappe 14 – Sakura 1.1
+- [x] Handy: Oberfläche in 8 Sprachen (Menüs, Meldungen, Fenster).
+- [ ] Handy: Bildschirmzeit, Warnung vor Betrugsseiten, Passwort-Leck-Prüfung.
+- [ ] Handy: Ruhemodus und „Cookie-Banner melden“.
+- [ ] Handy: Gemeinsam schauen und AniList.
+- [ ] Handy: Profile und Konto-Tabs (wo das Handy es unterstützt).
+- [ ] Handy: Bild-in-Bild, Sitzungen, Lesezeichen aufräumen, Tab-Suche, Bilder rückwärts suchen, Textmarker, KI-Seitenleiste.
+- [ ] Zwei-Faktor-Codes im Passwortmanager (PC und Handy, abgeglichen).
+- [ ] Passkeys: Anmelden ohne Passwort (PC und Handy).
+- [ ] Bildschirmfoto-Werkzeug: Ausschnitt oder ganze Seite, malen, markieren, unkenntlich machen (PC und Handy).
+- [ ] Controller-Steuerung (PC und Handy).
+- [ ] Android-TV: Sakura mit der TV-Fernbedienung bedienen.
+- [ ] Microsoft Store: Texte, Sprachen und Bilder aktualisieren.
+- [ ] Version 1.1.0 veröffentlichen.

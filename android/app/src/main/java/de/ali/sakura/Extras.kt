@@ -120,7 +120,7 @@ class Watches(private val store: Store) {
         else if (oldPrice != null && newPrice != null && Math.abs(oldPrice - newPrice) >= 0.01) {
             val down = newPrice < oldPrice
             kind = if (down) "down" else "up"
-            text = "Preis ${if (down) "gesunken" else "gestiegen"}: ${fmt(oldPrice, cur)} → ${fmt(newPrice, cur)}"
+            text = I18n.t(if (down) "Preis gesunken: {0} → {1}" else "Preis gestiegen: {0} → {1}", fmt(oldPrice, cur), fmt(newPrice, cur))
         } else if (oldAvail == true && newAvail == false) { kind = "gone"; text = "Nicht mehr verfügbar" }
         if (newPrice != null) w.put("price", newPrice)
         if (cur.isNotBlank()) w.put("currency", cur)

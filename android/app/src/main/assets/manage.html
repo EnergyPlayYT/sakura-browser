@@ -120,6 +120,7 @@
   <a href="#settings" id="t-settings">Einstellungen</a>
 </nav>
 <main id="main"></main>
+<script src="i18n.js"></script>
 <script src="themes.js"></script>
 <script>
 function nativeBridge(port) {
@@ -608,6 +609,7 @@ async function settings() {
   </section>
   <section>
     <h2>Darstellung</h2>
+    <label class="f">Sprache<select id="lang" data-no-i18n></select></label>
     <label class="sw"><input type="checkbox" id="dark"${p.siteTheme === 'force' ? ' checked' : ''}><span>Auch Seiten ohne Dunkelmodus dunkel anzeigen</span></label>
   </section>
   <section>
@@ -665,6 +667,14 @@ async function settings() {
     <div class="row" style="justify-content:flex-start"><button class="btn danger" id="clr">Verlauf und Cache löschen</button></div>
   </section>`;
   $('#engine').onchange = e => api.call('setPrefs', { searchEngine: e.target.value });
+  // Sprache der App: „Automatisch“ = Sprache des Handys
+  api.call('langGet').then(L => {
+    if (!L) return;
+    const sel = $('#lang'), T = s => (window.SakuraI18n ? SakuraI18n.t(s) : s);
+    sel.innerHTML = `<option value="auto">${esc(T('Automatisch (Sprache des Handys)'))}</option>` + L.langs.map(([c, n]) => `<option value="${esc(c)}">${esc(n)}</option>`).join('');
+    sel.value = L.choice;
+    sel.onchange = () => api.call('langSet', sel.value);
+  });
   const setDesign = async patch => {
     Object.assign(p, patch);
     applyTheme(p);

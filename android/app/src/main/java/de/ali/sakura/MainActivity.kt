@@ -175,9 +175,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_main)
-
         store = Store(this)
+        I18n.load(this, store.data.optString("language", "auto"))
+        setContentView(R.layout.activity_main)
+        I18n.watch(window.decorView)
         sync = SyncClient(this, store)
         blocker = AdBlocker(this, store)
         store.onChange = { kind, synced ->
@@ -369,6 +370,10 @@ class MainActivity : ComponentActivity() {
             WebViewCompat.addWebMessageListener(web, "sakuraNative", setOf(ORIGIN)) { _, message, _, isMainFrame, reply ->
                 if (isMainFrame) handleBridge(tab, message.data ?: "", reply)
             }
+        }
+        // Eigene Seiten (Startseite, Verwaltung) in derselben Sprache wie die App
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(web, "window.SakuraLangOverride=${JSONObject.quote(I18n.lang)};", setOf(ORIGIN))
         }
         // Passwortmanager: Anmeldeformulare melden sich (Herkunft prüft Android, nicht die Seite)
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
@@ -601,7 +606,7 @@ class MainActivity : ComponentActivity() {
             .setPositiveButton("Speichern") { _, _ -> store.noteSet(url, t.title, input.text.toString()); toast(if (input.text.isBlank()) "Notiz gelöscht" else "Notiz gespeichert") }
             .setNegativeButton("Abbrechen", null)
         if (old.isNotEmpty()) b.setNeutralButton("Löschen") { _, _ -> store.noteSet(url, t.title, ""); toast("Notiz gelöscht") }
-        b.show()
+        I18n.dialog(b.show())
     }
 
     /** Beim Laden einer Seite mit Notiz kurz daran erinnern (einmal pro Adresse und Tab) */
@@ -609,7 +614,7 @@ class MainActivity : ComponentActivity() {
         if (t.isPrivate || t.noteShownFor == url) return
         val n = store.noteFor(url) ?: return
         t.noteShownFor = url
-        if (t === active) Toast.makeText(this, "Deine Notiz: " + n.optString("text").take(120), Toast.LENGTH_LONG).show()
+        if (t === active) Toast.makeText(this, I18n.tr("Deine Notiz: " + n.optString("text").take(120)), Toast.LENGTH_LONG).show()
     }
 
     // ---------- Cookie-Banner automatisch ablehnen (assets/cookie-reject.js, gleiche Datei wie am PC)
@@ -721,7 +726,7 @@ class MainActivity : ComponentActivity() {
                 if (store.sendTab(d.optString("id"), realUrl(t), t.title)) toast("An ${d.optString("name").ifBlank { "das Gerät" }} gesendet")
                 else toast("Diese Seite kann nicht gesendet werden")
             }
-            .setNegativeButton("Abbrechen", null).show()
+            .setNegativeButton("Abbrechen", null).show().also { I18n.dialog(it) }
     }
 
     private fun refreshStartPages() {
@@ -772,7 +777,7 @@ class MainActivity : ComponentActivity() {
         address.hint = if (t.isPrivate) "Privat suchen oder Adresse eingeben" else "Suchen oder Adresse eingeben"
     }
 
-    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+    private fun toast(s: String) = Toast.makeText(this, I18n.tr(s), Toast.LENGTH_SHORT).show()
 
     private fun hideKeyboard() {
         (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(address.windowToken, 0)
@@ -1009,6 +1014,15 @@ class MainActivity : ComponentActivity() {
         val str = (arg as? String) ?: ""
         when (msg.optString("cmd")) {
             "platform" -> send("android")
+            "langGet" -> send(JSONObject().put("choice", store.data.optString("language", "auto")).put("current", I18n.lang)
+                .put("langs", JSONArray(I18n.LANGS.map { JSONArray().put(it.first).put(it.second) })))
+            "langSet" -> {
+                val code = str.takeIf { it == "auto" || I18n.LANGS.any { l -> l.first == it } } ?: return send(false)
+                store.data.put("language", code); store.save()
+                send(true)
+                // Neu aufbauen, damit Menüs, Fenster und Seiten die neue Sprache zeigen (Tabs bleiben erhalten)
+                content.postDelayed({ toast(I18n.t("Sakura startet neu, damit die neue Sprache überall gilt.")); recreate() }, 150)
+            }
             "isPrivate" -> send(tab.isPrivate)
             "shortcuts" -> send(store.shortcuts())
             "builtinBackgrounds" -> send(JSONArray((assets.list("backgrounds") ?: emptyArray())
@@ -1377,7 +1391,7 @@ class MainActivity : ComponentActivity() {
                         if (PasswordVault.originOf(tab.web.url) != origin) return@setItems
                         tab.web.evaluateJavascript("($PW_FILL_JS)(${JSONObject.quote(e.optString("username"))}, ${JSONObject.quote(e.optString("password"))})", null)
                     }
-                    .setNegativeButton("Nicht jetzt", null).show()
+                    .setNegativeButton("Nicht jetzt", null).show().also { I18n.dialog(it) }
             }
             "save" -> {
                 if (tab.isPrivate || !store.prefs().optBoolean("passwordSave", true) || vault.broken || vault.isNever(origin)) return
@@ -1392,7 +1406,7 @@ class MainActivity : ComponentActivity() {
                     .setMessage(if (user.isNotEmpty()) "Konto: $user" else null)
                     .setPositiveButton(if (state == "update") "Aktualisieren" else "Speichern") { _, _ -> vault.upsert(origin, user, pass); toast("Passwort gespeichert") }
                     .setNeutralButton("Nie für diese Seite") { _, _ -> vault.addNever(origin) }
-                    .setNegativeButton("Nicht jetzt", null).show()
+                    .setNegativeButton("Nicht jetzt", null).show().also { I18n.dialog(it) }
             }
         }
     }
@@ -1410,7 +1424,7 @@ class MainActivity : ComponentActivity() {
             if (err != null) { toast(err); return@evaluateJavascript }
             val w = watches.find(url)
             val p = w?.let { Watches.fmt(it.opt("price"), it.optString("currency")) } ?: ""
-            Toast.makeText(this, "Preis wird beobachtet" + (if (p.isNotEmpty()) " – gerade $p" else "") + ". Sakura meldet sich, wenn er sinkt oder das Produkt wieder da ist.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, if (p.isNotEmpty()) I18n.t("Preis wird beobachtet – gerade {0}. Sakura meldet sich, wenn er sinkt oder das Produkt wieder da ist.", p) else I18n.t("Preis wird beobachtet. Sakura meldet sich, wenn er sinkt oder das Produkt wieder da ist."), Toast.LENGTH_LONG).show()
             askNotifyPermission()
         }
     }
@@ -1467,7 +1481,7 @@ class MainActivity : ComponentActivity() {
             if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(android.app.NotificationChannel("preiswecker", "Preiswecker", android.app.NotificationManager.IMPORTANCE_DEFAULT))
             val open = Intent(Intent.ACTION_VIEW, Uri.parse(w.optString("url")), this, MainActivity::class.java)
             val pi = android.app.PendingIntent.getActivity(this, w.optString("id").hashCode(), open, android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
-            val n = android.app.Notification.Builder(this, "preiswecker").setSmallIcon(R.drawable.ic_search).setContentTitle(text)
+            val n = android.app.Notification.Builder(this, "preiswecker").setSmallIcon(R.drawable.ic_search).setContentTitle(I18n.tr(text))
                 .setContentText(title).setContentIntent(pi).setAutoCancel(true).build()
             nm.notify(w.optString("id").hashCode(), n)
         } catch (_: Exception) { }
@@ -1521,7 +1535,7 @@ class MainActivity : ComponentActivity() {
                 t.web.reload()
             }
         }
-        b.show()
+        I18n.dialog(b.show())
     }
 
     /** Menü (drei Striche): geordnet in Gruppen wie am PC, als Glas-Blatt von unten */
@@ -1617,7 +1631,7 @@ class MainActivity : ComponentActivity() {
             setWindowAnimations(R.style.SheetAnim)
             setDimAmount(0.45f)
         }
-        dlg.show()
+        I18n.dialog(dlg.apply { show() })
     }
 
     /** Merkt sich die aktuelle Seite (für „Skript für diese Seite“) und öffnet die Verwaltung */
@@ -1638,7 +1652,7 @@ class MainActivity : ComponentActivity() {
             .setPositiveButton("Herunterladen") { _, _ -> download(r.apkUrl, WebSettings.getDefaultUserAgent(this), "attachment; filename=\"Sakura-${r.version}.apk\"", "application/vnd.android.package-archive") }
             .setNegativeButton("Später", null)
             .setNeutralButton("Diese Version überspringen") { _, _ -> updates.skip(r.version) }
-            .show()
+            .show().also { I18n.dialog(it) }
     }
 
     private fun toggleDesktop(t: Tab) {
@@ -1704,7 +1718,7 @@ class MainActivity : ComponentActivity() {
         AlertDialog.Builder(this).setTitle(title).setView(box)
             .setNegativeButton("Abbrechen", null)
             .setPositiveButton("OK") { _, _ -> ok(input.text.toString()) }
-            .show()
+            .show().also { I18n.dialog(it) }
         input.requestFocus()
     }
 
@@ -1712,7 +1726,7 @@ class MainActivity : ComponentActivity() {
     private fun tabGroupMenu(t: Tab, refresh: () -> Unit) {
         val others = groups.values.filter { it.id != t.group && tabs.any { x -> x.group == it.id && x.isPrivate == t.isPrivate } }
         val labels = mutableListOf("Zu neuer Gruppe hinzufügen …")
-        others.forEach { labels.add("Zu „" + it.name.ifEmpty { "Unbenannte Gruppe" } + "“ hinzufügen") }
+        others.forEach { labels.add(I18n.t("Zu „{0}“ hinzufügen", it.name.ifEmpty { I18n.t("Unbenannte Gruppe") })) }
         if (t.group != null) labels.add("Aus Gruppe entfernen")
         AlertDialog.Builder(this).setTitle(t.title.take(60))
             .setItems(labels.toTypedArray()) { _, i ->
@@ -1721,7 +1735,7 @@ class MainActivity : ComponentActivity() {
                     i <= others.size -> { addToGroup(t, others[i - 1].id); saveTabs(); refresh() }
                     else -> { removeFromGroup(t); saveTabs(); refresh() }
                 }
-            }.show()
+            }.show().also { I18n.dialog(it) }
     }
 
     /** Langes Drücken auf eine Gruppen-Überschrift */
@@ -1735,7 +1749,7 @@ class MainActivity : ComponentActivity() {
                         AlertDialog.Builder(this).setTitle("Farbe")
                             .setSingleChoiceItems(keys.map { groupColors.getValue(it).first }.toTypedArray(), keys.indexOf(g.color)) { d, k ->
                                 g.color = keys[k]; saveTabs(); refresh(); d.dismiss()
-                            }.show()
+                            }.show().also { I18n.dialog(it) }
                     }
                     2 -> {
                         val members = tabs.filter { it.group == g.id }
@@ -1749,7 +1763,7 @@ class MainActivity : ComponentActivity() {
                         saveTabs(); if (tabs.isEmpty()) dismiss() else refresh()
                     }
                 }
-            }.show()
+            }.show().also { I18n.dialog(it) }
     }
 
     /** Tab-Übersicht als dunkles Blatt von unten */
@@ -1838,13 +1852,15 @@ class MainActivity : ComponentActivity() {
                     setPadding(dp(12), 0, dp(8), 0)
                 }
                 texts.addView(TextView(this).apply {
-                    text = if (displayUrl(t.url).isEmpty()) "Neuer Tab" else t.title
+                    text = if (displayUrl(t.url).isEmpty()) I18n.t("Neuer Tab") else t.title
+                    tag = I18n.RAW
                     setTextColor(getColor(R.color.washi)); textSize = 15f; maxLines = 1
                     ellipsize = android.text.TextUtils.TruncateAt.END
                 })
                 texts.addView(TextView(this).apply {
-                    text = (if (t.isPrivate) "Privat – " else "") + (hostOf(displayUrl(t.url)) ?: "Startseite") +
-                        when (wilt(t)) { 1 -> " · welkt"; 2 -> " · verblüht"; 3 -> " · vertrocknet"; else -> "" }
+                    text = (if (t.isPrivate) I18n.t("Privat") + " – " else "") + (hostOf(displayUrl(t.url)) ?: I18n.t("Startseite")) +
+                        when (wilt(t)) { 1 -> " · " + I18n.t("welkt"); 2 -> " · " + I18n.t("verblüht"); 3 -> " · " + I18n.t("vertrocknet"); else -> "" }
+                    tag = I18n.RAW
                     setTextColor(getColor(R.color.usuzumi)); textSize = 12.5f; maxLines = 1
                 })
                 row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
@@ -1879,10 +1895,10 @@ class MainActivity : ComponentActivity() {
         val faded = tabs.filter { wilt(it) >= 2 }
         if (faded.isNotEmpty()) {
             wrap.addView(Button(this).apply {
-                text = "${faded.size} verblühte ${if (faded.size == 1) "Tab" else "Tabs"} aufräumen"
+                text = if (faded.size == 1) I18n.t("1 verblühten Tab aufräumen") else I18n.t("{0} verblühte Tabs aufräumen", faded.size)
                 isAllCaps = false
                 setTextColor(getColor(R.color.sakura)); setBackgroundResource(R.drawable.glass_card); stateListAnimator = null
-                setOnClickListener { faded.forEach { closeTab(it) }; toast("${faded.size} ${if (faded.size == 1) "Tab" else "Tabs"} aufgeräumt"); dlg.dismiss() }
+                setOnClickListener { faded.forEach { closeTab(it) }; toast(if (faded.size == 1) "1 Tab aufgeräumt" else I18n.t("{0} Tabs aufgeräumt", faded.size)); dlg.dismiss() }
             }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
         }
         buttons.addView(button("Privater Tab", false) { newTab(NEWTAB, isPrivate = true) }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(8) })
@@ -1897,6 +1913,6 @@ class MainActivity : ComponentActivity() {
             setWindowAnimations(R.style.SheetAnim)
             setDimAmount(0.45f)
         }
-        dlg.show()
+        I18n.dialog(dlg.apply { show() })
     }
 }
