@@ -63,6 +63,9 @@ class Tab(val id: Int, val web: WebView, val isPrivate: Boolean, val openerId: I
     var imagesHost: String? = null
     /** Vorschaubild für die Tab-Übersicht (nur im Speicher) */
     var thumb: Bitmap? = null
+    /** Frisch von einer Seite geöffnetes Fenster: wird beim ersten Laden geprüft (Werbefenster, Klickfallen) */
+    var popupFrom: Tab? = null
+    var popupSuspect = false
 }
 
 class TabGroup(val id: String, var name: String, var color: String, var collapsed: Boolean = false)
@@ -243,6 +246,7 @@ class MainActivity : ComponentActivity() {
         sync.onMerged = { refreshStartPages(); deliverInbox() }
         sync.tabsProvider = { Pair(deviceName(), openTabsForSync()) }
         blocker.refreshExtended(false)
+        blocker.refreshLists()
         assetLoader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
             .build()
@@ -1547,6 +1551,31 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun hostOf(u: String?): String? = try { Uri.parse(u).host?.removePrefix("www.") } catch (_: Exception) { null }
+    /** Grobe „Seite“ einer Adresse: letzte zwei Teile (bei z. B. co.uk drei) – wie am PC (lib/popups.js) */
+    private fun siteOf(u: String?): String {
+        val p = (hostOf(u) ?: return "").split('.')
+        return if (p.size > 2 && p[p.size - 2].length <= 3 && p.last().length == 2) p.takeLast(3).joinToString(".") else p.takeLast(2).joinToString(".")
+    }
+
+    /**
+     * Erstes Laden eines Fensters, das eine Seite geöffnet hat: Werbe-Adresse oder Klickfalle (Fläche angetippt,
+     * fremde Seite) → Fenster schließen und zurück. true = blockiert.
+     */
+    private fun popupCheck(t: Tab, url: String): Boolean {
+        val from = t.popupFrom ?: return false
+        if (!url.startsWith("http")) return false
+        t.popupFrom = null
+        if (!blocker.enabled || from.pageHost?.let { blocker.allow.contains(it.removePrefix("www.")) } == true) return false
+        val ad = blocker.check(Uri.parse(url).host, from.pageHost)
+        val trap = t.popupSuspect && siteOf(url) != siteOf(from.url)
+        if (!ad && !trap) return false
+        window.decorView.post { // nicht mitten im Rückruf der WebView schließen
+            if (tabs.contains(t)) closeTab(t)
+            if (tabs.contains(from)) activate(from)
+            toast("Werbefenster blockiert")
+        }
+        return true
+    }
 
     private fun updateUi() {
         val t = active ?: return
@@ -1594,6 +1623,14 @@ class MainActivity : ComponentActivity() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val uri = request.url
             val scheme = uri.scheme?.lowercase() ?: return false
+            if ((scheme == "http" || scheme == "https") && request.isForMainFrame) {
+                if (popupCheck(tab, uri.toString())) return true
+                // Seite springt ohne Tippen (oder per Weiterleitung) zu einer Werbe-Adresse → abbrechen
+                if ((!request.hasGesture() || request.isRedirect) && blocker.check(uri.host, tab.pageHost)) {
+                    tab.blocked++; if (tab === active) { updateUi(); toast("Werbung blockiert") }
+                    return true
+                }
+            }
             if (scheme == "http" || scheme == "https" || scheme == "about" || scheme == "data" || scheme == "blob") return false
             try {
                 val intent = if (scheme == "intent") Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME)
@@ -1613,6 +1650,7 @@ class MainActivity : ComponentActivity() {
             // Eigene Sakura-Seiten dunkel, alle anderen Webseiten mit weißem Grund (viele setzen keinen eigenen)
             view.setBackgroundColor(if (url.startsWith(ASSETS)) yoru else Color.WHITE)
             if (url.startsWith(AniList.PIN_URL)) { view.stopLoading(); anilistDone(tab, url); return }
+            if (popupCheck(tab, url)) { view.stopLoading(); return }
             if (url.startsWith("http") && store.prefs().optBoolean("phishWarn", true) && phish.isPhishing(Uri.parse(url).host)) {
                 // Bekannte Betrugsseite → Warnseite (gleiche wie am PC)
                 view.stopLoading()
@@ -1698,7 +1736,12 @@ class MainActivity : ComponentActivity() {
 
         override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
             if (!isUserGesture) return false // Pop-ups ohne Klick werden blockiert
+            // Klick auf einen Link → normales Fenster. Klick auf eine Fläche oder ein Video, das ein volles Fenster öffnet → verdächtig (Klickfalle)
+            val ht = view.hitTestResult.type
+            val viaLink = ht == WebView.HitTestResult.SRC_ANCHOR_TYPE || ht == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE
             val t = newTab(null, isPrivate = tab.isPrivate, opener = tab, load = false)
+            t.popupFrom = tab
+            t.popupSuspect = !viaLink && !isDialog
             (resultMsg.obj as WebView.WebViewTransport).webView = t.web
             resultMsg.sendToTarget()
             return true

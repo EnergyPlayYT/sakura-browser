@@ -187,3 +187,4 @@ tags.tiqcdn.com
 statcounter.com
 histats.com
 cloudflareinsights.com
+celebnewspoint.com
