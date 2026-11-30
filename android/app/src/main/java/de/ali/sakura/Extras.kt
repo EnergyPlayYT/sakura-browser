@@ -479,3 +479,85 @@ object Quiet {
         return if (a == b) true else if (a < b) cur in a until b else cur >= a || cur < b
     }
 }
+
+// ================================================================ AniList (wie desktop/lib/anilist.js): gesehene Folgen eintragen
+class AniList(private val store: Store) {
+    companion object {
+        const val CLIENT_ID = "58386"
+        const val API = "https://graphql.anilist.co"
+        const val AUTH_URL = "https://anilist.co/api/v2/oauth/authorize?client_id=$CLIENT_ID&response_type=token"
+        const val PIN_URL = "https://anilist.co/api/v2/oauth/pin"
+        val SITES = Regex("(^|\\.)(crunchyroll\\.com|aniworld\\.to|hianime\\.to|aniwatch\\.to|9anime\\.\\w+|gogoanime\\.\\w+|animeflv\\.net|animationdigitalnetwork\\.(fr|de)|wakanim\\.tv|anime-loads\\.org|animepahe\\.\\w+|bs\\.to|s\\.to)$", RegexOption.IGNORE_CASE)
+
+        /** Token aus der Weiterleitung: …/oauth/pin#access_token=…&expires_in=… */
+        fun tokenFromUrl(url: String): Pair<String, Long>? {
+            if (!url.startsWith("$PIN_URL#")) return null
+            val p = url.substringAfter('#').split('&').mapNotNull { kv -> kv.split('=', limit = 2).takeIf { it.size == 2 }?.let { it[0] to java.net.URLDecoder.decode(it[1], "UTF-8") } }.toMap()
+            val t = p["access_token"] ?: return null
+            return t to System.currentTimeMillis() + (p["expires_in"]?.toLongOrNull() ?: 31536000L) * 1000
+        }
+
+        /** Titel und Folge aus dem Seitentitel, z. B. „Frieren – Folge 5“, „Watch Frieren Episode 5 – …“ */
+        fun parseEpisode(title: String): Triple<String, Int, Int>? {
+            var t = title.replace(Regex("\\s+"), " ").trim()
+            t = t.replace(Regex("^(watch|schaue?|anschauen|stream)\\s+", RegexOption.IGNORE_CASE), "")
+                .replace(Regex("\\s*[|–—-]\\s*(crunchyroll|aniworld|hianime|anime\\w*|bs\\.to|s\\.to).*$", RegexOption.IGNORE_CASE), "")
+            val m = Regex("^(.*?)[\\s:,–—-]*(?:\\(?\\s*(?:staffel|season|s)\\s*(\\d+)\\s*\\)?[\\s:,–—-]*)?(?:folge|episode|ep\\.?|e)\\s*(\\d{1,4})\\b", RegexOption.IGNORE_CASE).find(t) ?: return null
+            val name = m.groupValues[1].replace(Regex("[\\s:,–—-]+$"), "").replace(Regex("\\s*\\(?(?:staffel|season)\\s*\\d+\\)?$", RegexOption.IGNORE_CASE), "").trim()
+            val ep = m.groupValues[3].toIntOrNull() ?: 0
+            if (name.length < 2 || ep <= 0) return null
+            return Triple(name, m.groupValues[2].toIntOrNull() ?: 1, ep)
+        }
+    }
+
+    private val cfg get() = store.data.optJSONObject("anilist")
+    val connected get() = cfg?.let { it.optString("token").isNotEmpty() && it.optLong("expires") > System.currentTimeMillis() } == true
+
+    private fun gql(query: String, vars: JSONObject = JSONObject()): JSONObject {
+        val c = URL(API).openConnection() as HttpURLConnection
+        c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 15000; c.readTimeout = 20000
+        c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("Accept", "application/json")
+        cfg?.optString("token")?.takeIf { it.isNotEmpty() }?.let { c.setRequestProperty("Authorization", "Bearer $it") }
+        c.outputStream.use { it.write(JSONObject().put("query", query).put("variables", vars).toString().toByteArray()) }
+        val code = c.responseCode
+        val body = (if (code < 400) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
+        val j = try { JSONObject(body) } catch (_: Exception) { JSONObject() }
+        if (code == 401 || (code == 400 && j.optJSONArray("errors")?.toString()?.contains("token", true) == true)) {
+            logout(); throw java.io.IOException(I18n.t("Die AniList-Anmeldung ist abgelaufen – bitte neu verbinden."))
+        }
+        if (code >= 400 || j.has("errors")) throw java.io.IOException(I18n.t("AniList antwortet gerade nicht."))
+        return j.optJSONObject("data") ?: JSONObject()
+    }
+
+    /** Im Hintergrund aufrufen */
+    fun connect(token: String, expires: Long): JSONObject {
+        store.data.put("anilist", JSONObject().put("token", token).put("expires", expires).put("name", ""))
+        try { cfg?.put("name", gql("query { Viewer { name } }").optJSONObject("Viewer")?.optString("name") ?: "") } catch (e: Exception) { logout(); throw e }
+        store.save()
+        return info()
+    }
+    fun logout() { store.data.remove("anilist"); store.save() }
+    fun info(): JSONObject = JSONObject().put("connected", connected).put("name", cfg?.optString("name") ?: "")
+        .put("log", org.json.JSONArray((store.data.optJSONArray("anilistLog")?.let { a -> (0 until minOf(20, a.length())).map { a.opt(it) } } ?: emptyList<Any>())))
+
+    /** Folge gesehen: passenden Anime suchen und Fortschritt erhöhen (nie verringern). Im Hintergrund aufrufen. */
+    fun watched(pageTitle: String, host: String): Pair<Boolean, String>? {
+        if (!connected || !SITES.containsMatchIn(host)) return null
+        val (name, season, episode) = parseEpisode(pageTitle) ?: return null
+        val search = if (season > 1) "$name $season" else name
+        val m = gql("query (\$s: String) { Media(search: \$s, type: ANIME) { id episodes title { romaji english } mediaListEntry { progress status } } }", JSONObject().put("s", search)).optJSONObject("Media")
+            ?: return false to I18n.t("„{0}“ wurde auf AniList nicht gefunden.", name)
+        val title = m.optJSONObject("title")?.let { it.optString("english").takeIf { s -> s.isNotEmpty() && s != "null" } ?: it.optString("romaji") } ?: name
+        val cur = m.optJSONObject("mediaListEntry")?.optInt("progress", 0) ?: 0
+        if (episode <= cur) return true to ""
+        val eps = m.optInt("episodes", 0)
+        val done = eps > 0 && episode >= eps
+        gql("mutation (\$id: Int, \$p: Int, \$st: MediaListStatus) { SaveMediaListEntry(mediaId: \$id, progress: \$p, status: \$st) { id progress } }",
+            JSONObject().put("id", m.optInt("id")).put("p", episode).put("st", if (done) "COMPLETED" else "CURRENT"))
+        val text = if (done) I18n.t("{0}: Folge {1} auf AniList eingetragen – Serie abgeschlossen.", title, episode) else I18n.t("{0}: Folge {1} auf AniList eingetragen.", title, episode)
+        val log = org.json.JSONArray().put(JSONObject().put("at", System.currentTimeMillis()).put("text", text))
+        store.data.optJSONArray("anilistLog")?.let { a -> for (i in 0 until minOf(49, a.length())) log.put(a.opt(i)) }
+        store.data.put("anilistLog", log); store.save()
+        return true to text
+    }
+}

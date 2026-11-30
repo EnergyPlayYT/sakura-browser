@@ -117,6 +117,22 @@ class MainActivity : ComponentActivity() {
     private lateinit var updates: UpdateCheck
     private lateinit var watches: Watches
     private lateinit var screenTime: ScreenTime
+    private lateinit var anilist: AniList
+    /** Gemeinsam schauen: ein Raum, an den ein Tab gebunden ist */
+    private var party: Party? = null
+    private var partyTab: Tab? = null
+    private var partyHost = false
+    private var partyStatus = ""
+    private var partyPending: JSONObject? = null
+    private val partyBeat = object : Runnable {
+        override fun run() {
+            val t = partyTab
+            if (party == null || t == null) return
+            if (!tabs.contains(t)) { partyStop(); return }
+            t.web.evaluateJavascript("window.__sakuraParty && __sakuraParty('ping')", null)
+            content.postDelayed(this, 15000)
+        }
+    }
     private lateinit var phish: PhishGuard
     private val stHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private var stLast = 0L
@@ -208,6 +224,7 @@ class MainActivity : ComponentActivity() {
         updates = UpdateCheck(this)
         watches = Watches(store)
         screenTime = ScreenTime(store)
+        anilist = AniList(store)
         phish = PhishGuard(filesDir)
         bg.execute { phish.refresh(); flushCookieReports() }
         timeTravel = TimeTravel(java.io.File(filesDir, "zeitreise"))
@@ -416,6 +433,12 @@ class MainActivity : ComponentActivity() {
         // Eigene Seiten (Startseite, Verwaltung) in derselben Sprache wie die App
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             WebViewCompat.addDocumentStartJavaScript(web, "window.SakuraLangOverride=${JSONObject.quote(I18n.lang)};", setOf(ORIGIN))
+        }
+        // Gemeinsam schauen und AniList: das Video der Seite meldet sich (nur Hauptrahmen, nur wenn Sakura das Skript einsetzt)
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.addWebMessageListener(web, "sakuraPage", setOf("*")) { _, message, _, isMainFrame, _ ->
+                if (isMainFrame) onPageMessage(tab, message.data ?: "")
+            }
         }
         // Passwortmanager: Anmeldeformulare melden sich (Herkunft prüft Android, nicht die Seite)
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
@@ -680,6 +703,150 @@ class MainActivity : ComponentActivity() {
         view.evaluateJavascript((if (hard) "window.__sakuraCookieHard = true;\n" else "") + cookieScript, null)
     }
 
+    // ---------- Gemeinsam schauen (wie am PC) und AniList
+    private val partyPageJs = """(function(){
+  if (window.__sakuraParty) return;
+  var vid = null, on = false, quietUntil = 0, timer = null, EV = ['play','pause','seeked','ratechange'];
+  function pick(){ var a = [].slice.call(document.querySelectorAll('video')).filter(function(v){ return v.readyState > 0 || v.currentSrc; });
+    a.sort(function(x, y){ return ((y.paused?0:1e9) + y.clientWidth*y.clientHeight) - ((x.paused?0:1e9) + x.clientWidth*x.clientHeight); }); return a[0] || null; }
+  function state(){ return vid ? { playing: !vid.paused, time: vid.currentTime, rate: vid.playbackRate } : null; }
+  function report(why){ if (!on || Date.now() < quietUntil || !window.sakuraPage) return; var st = state(); if (st) { st.why = why; sakuraPage.postMessage(JSON.stringify({ kind: 'party', st: st })); } }
+  var h = {}; EV.forEach(function(e){ h[e] = function(){ report(e); }; });
+  function attach(){ var v = pick(); if (v === vid) return; if (vid) EV.forEach(function(e){ vid.removeEventListener(e, h[e]); }); vid = v; if (vid) EV.forEach(function(e){ vid.addEventListener(e, h[e]); }); }
+  window.__sakuraParty = function(cmd, r){
+    if (cmd === 'start') { on = true; attach(); clearInterval(timer); timer = setInterval(attach, 2000); }
+    else if (cmd === 'stop') { on = false; clearInterval(timer); }
+    else if (cmd === 'ping') { attach(); report('beat'); }
+    else if (cmd === 'remote' && on && r && typeof r.time === 'number') {
+      attach(); if (!vid) return;
+      var want = r.playing ? r.time + Math.max(0, Date.now() - (r.at || Date.now())) / 1000 * (r.rate || 1) : r.time;
+      quietUntil = Date.now() + 800;
+      if (r.rate && vid.playbackRate !== r.rate) vid.playbackRate = r.rate;
+      if (Math.abs(vid.currentTime - want) > 1.5) vid.currentTime = want;
+      if (r.playing && vid.paused) vid.play().catch(function(){});
+      if (!r.playing && !vid.paused) vid.pause();
+    }
+  };
+})();"""
+
+    private val animePageJs = """(function(){
+  if (window.__sakuraAnime) return; window.__sakuraAnime = 1; var sent = '';
+  document.addEventListener('timeupdate', function(e){
+    var v = e.target; if (!(v instanceof HTMLVideoElement) || !(v.duration > 600) || v.currentTime / v.duration < 0.85) return;
+    var key = location.href.split('#')[0]; if (sent === key || !window.sakuraPage) return; sent = key;
+    sakuraPage.postMessage(JSON.stringify({ kind: 'anime', title: document.title || ((document.querySelector('h1') || {}).textContent || '') }));
+  }, true);
+})();"""
+
+    private fun runPartyAndAnime(tab: Tab, view: WebView, url: String) {
+        if (!url.startsWith("http")) return
+        if (party != null && tab === partyTab) {
+            view.evaluateJavascript(partyPageJs + "\n__sakuraParty('start');", null)
+            partyPending?.let { m -> partyPending = null; content.postDelayed({ view.evaluateJavascript("__sakuraParty('remote', $m)", null) }, 1500) }
+        }
+        if (!tab.isPrivate && anilist.connected && AniList.SITES.containsMatchIn(Uri.parse(url).host ?: "")) view.evaluateJavascript(animePageJs, null)
+    }
+
+    private fun onPageMessage(tab: Tab, data: String) {
+        val m = try { JSONObject(data) } catch (_: Exception) { return }
+        when (m.optString("kind")) {
+            "party" -> {
+                val room = party ?: return
+                if (tab !== partyTab) return
+                val st = m.optJSONObject("st") ?: return
+                if (!st.has("time")) return
+                room.send(JSONObject().put("t", "state").put("host", partyHost).put("why", st.optString("why").take(20))
+                    .put("url", realUrl(tab)).put("playing", st.optBoolean("playing")).put("time", st.optDouble("time")).put("rate", st.optDouble("rate", 1.0)))
+            }
+            "anime" -> {
+                if (tab.isPrivate || !anilist.connected) return
+                val host = Uri.parse(realUrl(tab)).host ?: return
+                val title = m.optString("title").take(300)
+                bg.execute {
+                    val r = try { anilist.watched(title, host) } catch (e: Exception) { false to (e.message ?: "") }
+                    if (r != null && r.second.isNotEmpty()) runOnUiThread { toast(r.second) }
+                }
+            }
+        }
+    }
+
+    private fun partyStart(tab: Tab, code: String, host: Boolean): String? {
+        partyStop()
+        val room = try {
+            Party(code, onMessage = { m -> runOnUiThread { partyReceive(m) } }, onStatus = { st -> runOnUiThread { partyStatus = st } })
+        } catch (e: Exception) { return e.message }
+        party = room; partyTab = tab; partyHost = host; partyStatus = I18n.t("Verbinde …")
+        room.listen()
+        tab.web.evaluateJavascript(partyPageJs + "\n__sakuraParty('start');", null)
+        room.send(JSONObject().put("t", "hello"))
+        content.removeCallbacks(partyBeat); content.postDelayed(partyBeat, 15000)
+        return null
+    }
+
+    private fun partyReceive(m: JSONObject) {
+        val t = partyTab ?: return
+        if (party == null) return
+        when (m.optString("t")) {
+            "hello" -> t.web.evaluateJavascript("window.__sakuraParty && __sakuraParty('ping')", null)
+            "state" -> {
+                val here = realUrl(t).substringBefore('#'); val there = m.optString("url").substringBefore('#')
+                // Anderes Video? Dann dorthin wechseln (nur Webseiten)
+                if (m.optBoolean("host") && !partyHost && there.startsWith("http") && there != here) { partyPending = m; t.web.loadUrl(there); return }
+                if (there.isNotEmpty() && there != here) return
+                t.web.evaluateJavascript("window.__sakuraParty && __sakuraParty('remote', $m)", null)
+            }
+        }
+    }
+
+    private fun partyStop() {
+        val t = partyTab
+        party?.close(); party = null; partyTab = null; partyPending = null
+        content.removeCallbacks(partyBeat)
+        t?.web?.evaluateJavascript("window.__sakuraParty && __sakuraParty('stop')", null)
+    }
+
+    /** Menü → Gemeinsam schauen */
+    private fun showParty(t: Tab) {
+        val room = party
+        if (room != null) {
+            val msg = I18n.t("Raum-Code: {0}", room.code) + "\n" + I18n.t("{0} im Raum. Wer beitritt, bekommt automatisch dieses Video. Abspielen, Pause und Spulen gelten für alle.",
+                if (room.people == 1) I18n.t("1 Person") else I18n.t("{0} Personen", room.people)) + (if (partyStatus.isNotEmpty()) "\n\n$partyStatus" else "")
+            I18n.dialog(AlertDialog.Builder(this).setTitle("Gemeinsam schauen").setMessage(msg)
+                .setPositiveButton("Code teilen") { _, _ ->
+                    startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(Intent.EXTRA_TEXT, I18n.t("Schau mit mir in Sakura! Raum-Code: {0}", room.code)), I18n.t("Teilen")))
+                }
+                .setNegativeButton("Raum verlassen") { _, _ -> partyStop(); toast("Raum verlassen") }
+                .setNeutralButton("Schließen", null).show())
+            return
+        }
+        I18n.dialog(AlertDialog.Builder(this).setTitle("Gemeinsam schauen")
+            .setMessage("Schaut Videos zusammen – auch zwischen Handy und PC. Abspielen, Pause und Spulen gelten für alle. Die Nachrichten sind Ende-zu-Ende-verschlüsselt.")
+            .setPositiveButton("Raum öffnen") { _, _ ->
+                val err = partyStart(t, Party.newCode(), true)
+                if (err != null) toast(err) else showParty(t)
+            }
+            .setNeutralButton("Beitreten …") { _, _ ->
+                askText("Raum-Code", "") { code ->
+                    val err = partyStart(t, code, false)
+                    if (err != null) toast(err) else toast(I18n.t("Du bist im Raum {0}.", party?.code ?: ""))
+                }
+            }
+            .setNegativeButton("Abbrechen", null).show())
+    }
+
+    private fun anilistDone(tab: Tab, url: String) {
+        val tok = AniList.tokenFromUrl(url)
+        if (tabs.contains(tab) && tabs.size > 1) closeTab(tab) else tab.web.loadUrl(NEWTAB)
+        if (tok == null) { toast("AniList hat keinen Zugangsschlüssel geschickt. Trag bei deinem AniList-API-Client als „Redirect URL“ genau https://anilist.co/api/v2/oauth/pin ein, speichere und versuch es noch einmal."); return }
+        bg.execute {
+            val r = try { anilist.connect(tok.first, tok.second); I18n.t("Mit AniList verbunden.") } catch (e: Exception) { e.message ?: "" }
+            runOnUiThread { toast(r); refreshManagePages() }
+        }
+    }
+
+    private fun refreshManagePages() { for (t in tabs) if (t.url.startsWith("${ASSETS}manage.html")) t.web.evaluateJavascript("window.route && route()", null) }
+
     // ---------- Cookie-Banner melden: Seitenname + Version an den Sakura-Server, fließt ins wöchentliche Update ein
     private fun cookieHard(): List<String> = store.data.optJSONArray("cookieHard")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
 
@@ -895,6 +1062,7 @@ class MainActivity : ComponentActivity() {
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
             // Eigene Sakura-Seiten dunkel, alle anderen Webseiten mit weißem Grund (viele setzen keinen eigenen)
             view.setBackgroundColor(if (url.startsWith(ASSETS)) yoru else Color.WHITE)
+            if (url.startsWith(AniList.PIN_URL)) { view.stopLoading(); anilistDone(tab, url); return }
             if (url.startsWith("http") && store.prefs().optBoolean("phishWarn", true) && phish.isPhishing(Uri.parse(url).host)) {
                 // Bekannte Betrugsseite → Warnseite (gleiche wie am PC)
                 view.stopLoading()
@@ -922,6 +1090,7 @@ class MainActivity : ComponentActivity() {
             runYouTube(view, url)
             runVideoHelper(view, url)
             runUserScripts(view, url)
+            runPartyAndAnime(tab, view, url)
             remindNote(tab, url)
             timeTravelSnap(tab, url)
             if (url.startsWith("http") && store.prefs().optBoolean("passwordManager", true)) view.evaluateJavascript(PW_PAGE_JS, null)
@@ -1103,6 +1272,9 @@ class MainActivity : ComponentActivity() {
             "quietGet" -> send(JSONObject().put("cfg", Quiet.normalize(store.data.optJSONObject("quiet"))).put("now", Quiet.active(store.data.optJSONObject("quiet"))))
             "quietSet" -> { store.data.put("quiet", Quiet.normalize(obj)); store.save(); refreshStartPages()
                 send(JSONObject().put("cfg", Quiet.normalize(store.data.optJSONObject("quiet"))).put("now", Quiet.active(store.data.optJSONObject("quiet")))) }
+            "anilistInfo" -> send(anilist.info())
+            "anilistConnect" -> { newTab(AniList.AUTH_URL); send(true) }
+            "anilistLogout" -> { anilist.logout(); send(anilist.info()) }
             "screenTime" -> send(screenTime.summary())
             "screenTimeClear" -> { screenTime.clear(); send(true) }
             "screenTimeOff" -> { screenTime.off = arg == true; send(true) }
@@ -1672,6 +1844,7 @@ class MainActivity : ComponentActivity() {
                 items.add("An Gerät senden …" to { sendToDevice(t) })
                 items.add("Zur Leseliste" to { addToReadlist(t) })
                 items.add("Notiz zur Seite …" to { editNote(t) })
+                items.add((if (party != null) "Gemeinsam schauen – im Raum" else "Gemeinsam schauen …") to { showParty(t) })
                 items.add((if (watches.has(realUrl(t))) "Preiswecker öffnen" else "Preis beobachten") to { if (watches.has(realUrl(t))) openManage("watches") else watchPage(t) })
             }
             items.add("Zur Startseite hinzufügen" to {

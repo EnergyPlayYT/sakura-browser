@@ -170,6 +170,19 @@ function item(it, extra) {
   return `<div class="item" data-id="${esc(it.id)}"><span class="fav">${esc(letter(it.title || it.url))}</span>
     <div class="txt" data-url="${esc(it.url)}"><div>${esc(it.title || it.url)}</div><small>${esc(host(it.url))}</small></div>${extra}</div>`;
 }
+// ---------------- AniList: gesehene Anime-Folgen automatisch eintragen (wie am PC)
+async function bindAniList() {
+  const sec = $('#anilist-sec'); if (!sec) return;
+  const a = await api.call('anilistInfo'); if (!a) return;
+  sec.innerHTML = `<h2>AniList</h2>
+    <p>Schaust du eine Anime-Folge zu Ende (Crunchyroll, AniWorld, HiAnime, ADN u. a.), trägt Sakura sie in deiner AniList-Liste als gesehen ein – nie rückwärts.</p>
+    ${a.connected ? `<p>Verbunden als ${esc(a.name)}</p>${a.log.length ? `<p style="color:var(--usuzumi);font-size:14px">${a.log.slice(0, 5).map(l => esc(l.text)).join('<br>')}</p>` : ''}
+      <div class="row" style="justify-content:flex-start"><button class="btn" id="al-out">Trennen</button></div>`
+    : `<div class="row" style="justify-content:flex-start"><button class="btn primary" id="al-in">Mit AniList verbinden</button></div>`}`;
+  if ($('#al-in')) $('#al-in').onclick = () => api.call('anilistConnect');
+  if ($('#al-out')) $('#al-out').onclick = async () => { await api.call('anilistLogout'); bindAniList(); };
+}
+
 // ---------------- Bildschirmzeit (wie am PC, bleibt nur auf diesem Handy)
 const fmtDur = s => { const m = Math.round(s / 60); return m < 1 ? 'unter 1 Min.' : m < 60 ? m + ' Min.' : Math.floor(m / 60) + ' Std.' + (m % 60 ? ' ' + (m % 60) + ' Min.' : ''); };
 async function screentime() {
@@ -681,6 +694,7 @@ async function settings() {
     <label class="sw"><input type="checkbox" id="vd-intro"${p.skipIntro !== false ? ' checked' : ''}><span>Intro und Rückblick überspringen</span></label>
     <label class="sw"><input type="checkbox" id="vd-next"${p.autoNext !== false ? ' checked' : ''}><span>Nächste Folge automatisch starten</span></label>
   </section>
+  <section id="anilist-sec"></section>
   <section>
     <h2>Cookie-Banner</h2>
     <label class="sw"><input type="checkbox" id="ck-on"${p.cookieReject !== false ? ' checked' : ''}><span>Cookie-Banner automatisch ablehnen</span></label>
@@ -716,6 +730,7 @@ async function settings() {
     <div class="row" style="justify-content:flex-start"><button class="btn danger" id="clr">Verlauf und Cache löschen</button></div>
   </section>`;
   $('#engine').onchange = e => api.call('setPrefs', { searchEngine: e.target.value });
+  bindAniList();
   // Ruhemodus
   api.call('quietGet').then(q => {
     if (!q) return;
