@@ -70,7 +70,7 @@ class PasswordVault(ctx: Context) {
     /** Liste ohne Passwörter */
     fun list(): JSONArray = JSONArray(entries.map { e ->
         JSONObject().put("id", e.optString("id")).put("origin", e.optString("origin")).put("host", hostOf(e.optString("origin")))
-            .put("username", e.optString("username")).put("updatedAt", e.optLong("updatedAt"))
+            .put("username", e.optString("username")).put("updatedAt", e.optLong("updatedAt")).put("leaked", e.optInt("leaked", 0))
     }.sortedWith(compareBy<JSONObject>({ it.optString("host") }, { it.optString("username") })))
 
     fun count() = entries.size
@@ -89,10 +89,22 @@ class PasswordVault(ctx: Context) {
         if (password.isEmpty() || broken) return
         val now = System.currentTimeMillis()
         val e = entries.firstOrNull { it.optString("origin") == origin && it.optString("username") == username }
-        if (e != null) e.put("password", password.take(1000)).put("updatedAt", now)
+        if (e != null) e.put("password", password.take(1000)).put("updatedAt", now).put("leaked", 0)
         else entries.add(JSONObject().put("id", SyncModel.newId()).put("origin", origin).put("username", username.take(300))
             .put("password", password.take(1000)).put("createdAt", now).put("updatedAt", now))
         changed()
+    }
+
+    /** Alle Passwörter gegen Datenlecks prüfen (im Hintergrund aufrufen). Ergebnis: geprüft, betroffen */
+    fun leakCheck(): JSONObject {
+        val cache = HashMap<String, String>()
+        var leaked = 0
+        for (e in entries.toList()) {
+            val n = Pwned.count(e.optString("password"), cache)
+            e.put("leaked", n); if (n > 0) leaked++
+        }
+        save()
+        return JSONObject().put("checked", entries.size).put("leaked", leaked)
     }
 
     fun remove(id: String) {

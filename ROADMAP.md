@@ -129,7 +129,7 @@ Vorbild ist der „Beta Browser“ (https://beta-browser.de/). Jede Etappe wird 
 
 ## Etappe 14 – Sakura 1.1
 - [x] Handy: Oberfläche in 8 Sprachen (Menüs, Meldungen, Fenster).
-- [ ] Handy: Bildschirmzeit, Warnung vor Betrugsseiten, Passwort-Leck-Prüfung.
+- [x] Handy: Bildschirmzeit, Warnung vor Betrugsseiten, Passwort-Leck-Prüfung.
 - [ ] Handy: Ruhemodus und „Cookie-Banner melden“.
 - [ ] Handy: Gemeinsam schauen und AniList.
 - [ ] Handy: Profile und Konto-Tabs (wo das Handy es unterstützt).

@@ -350,3 +350,109 @@ object GameDeals {
         return cache
     }
 }
+
+// ================================================================ Bildschirmzeit (wie desktop/lib/screentime.js, nur auf diesem Handy)
+class ScreenTime(private val store: Store) {
+    private fun data(): JSONObject = store.data.optJSONObject("screenTime") ?: JSONObject().also { store.data.put("screenTime", it) }
+    private fun dayKey(ts: Long): String = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(java.util.Date(ts))
+    var off: Boolean
+        get() = store.data.optBoolean("screenTimeOff", false)
+        set(v) { store.data.put("screenTimeOff", v); store.save() }
+
+    fun add(host: String, seconds: Double, now: Long = System.currentTimeMillis()) {
+        val h = host.lowercase(Locale.ROOT).removePrefix("www.")
+        if (h.isEmpty() || seconds <= 0 || off) return
+        val d = data(); val k = dayKey(now)
+        val day = d.optJSONObject(k) ?: JSONObject().also { d.put(k, it) }
+        day.put(h, Math.round(day.optDouble(h, 0.0) + seconds))
+        if (day.length() > 400) { // sehr viele Seiten: die kleinsten verwerfen
+            val small = day.keys().asSequence().toList().sortedBy { day.optLong(it) }.take(100)
+            small.forEach { day.remove(it) }
+        }
+        val cut = dayKey(now - 30 * 864e5.toLong())
+        d.keys().asSequence().toList().filter { it < cut }.forEach { d.remove(it) }
+    }
+
+    /** heute (Seiten sortiert) und die letzten 7 Tage – gleiches Format wie am PC */
+    fun summary(now: Long = System.currentTimeMillis()): JSONObject {
+        val d = data()
+        val today = d.optJSONObject(dayKey(now)) ?: JSONObject()
+        val sites = today.keys().asSequence().map { it to today.optLong(it) }.sortedByDescending { it.second }.toList()
+        val week = JSONArray()
+        val cal = Calendar.getInstance()
+        for (i in 6 downTo 0) {
+            val ts = now - i * 864e5.toLong()
+            val day = d.optJSONObject(dayKey(ts)) ?: JSONObject()
+            cal.timeInMillis = ts
+            week.put(JSONObject().put("day", cal.get(Calendar.DAY_OF_WEEK) - 1)
+                .put("seconds", day.keys().asSequence().sumOf { day.optLong(it) }).put("today", i == 0))
+        }
+        return JSONObject().put("total", sites.sumOf { it.second })
+            .put("sites", JSONArray(sites.take(15).map { JSONObject().put("host", it.first).put("seconds", it.second) }))
+            .put("week", week).put("off", off)
+    }
+    fun clear() { store.data.put("screenTime", JSONObject()); store.save() }
+}
+
+// ================================================================ Warnung vor Betrugsseiten (wie desktop/lib/phishing.js)
+class PhishGuard(private val dir: File) {
+    private val file = File(dir, "phishing-liste.txt")
+    @Volatile private var set: Set<String> = emptySet()
+    private val allowed = HashSet<String>() // „Trotzdem öffnen“ – bis zum Neustart der App
+    init { Thread { try { if (file.exists()) set = parse(file.readText()) } catch (_: Exception) { } }.start() }
+
+    private fun parse(text: String): Set<String> = text.lineSequence().map { it.trim().lowercase(Locale.ROOT) }
+        .filter { it.isNotEmpty() && it[0] != '#' && it[0] != '!' && Regex("^[a-z0-9.-]+\\.[a-z0-9-]+$").matches(it) }.toHashSet()
+
+    val size get() = set.size
+
+    /** Domain oder eine übergeordnete Domain steht auf der Liste */
+    fun isPhishing(host: String?): Boolean {
+        var h = (host ?: return false).lowercase(Locale.ROOT).trimEnd('.')
+        if (h.isEmpty() || synchronized(allowed) { allowed.contains(h) }) return false
+        while (h.contains('.')) { if (set.contains(h)) return true; h = h.substringAfter('.') }
+        return false
+    }
+    fun allow(host: String) { synchronized(allowed) { allowed.add(host.lowercase(Locale.ROOT)) } }
+
+    /** Höchstens einmal am Tag neu laden (im Hintergrund aufrufen) */
+    fun refresh() {
+        if (set.isNotEmpty() && System.currentTimeMillis() - file.lastModified() < 864e5) return
+        for (url in URLS) {
+            try {
+                val c = URL(url).openConnection() as HttpURLConnection
+                c.connectTimeout = 15000; c.readTimeout = 30000
+                if (c.responseCode != 200) continue
+                val text = c.inputStream.bufferedReader().use { it.readText() }
+                val s = parse(text)
+                if (s.size < 100) continue // offensichtlich kaputt
+                set = s; file.writeText(text); return
+            } catch (_: Exception) { }
+        }
+    }
+    companion object {
+        val URLS = listOf("https://malware-filter.gitlab.io/malware-filter/phishing-filter-domains.txt",
+            "https://curbengh.github.io/phishing-filter/phishing-filter-domains.txt")
+    }
+}
+
+// ================================================================ Passwort-Leck-Prüfung (Have I Been Pwned, k-Anonymität wie am PC)
+object Pwned {
+    /** Wie oft das Passwort in Datenlecks vorkommt – gesendet werden nur die ersten 5 Zeichen des SHA-1-Prüfwerts */
+    fun count(password: String, cache: HashMap<String, String>): Int {
+        val hex = java.security.MessageDigest.getInstance("SHA-1").digest(password.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02X".format(it) }
+        val prefix = hex.substring(0, 5); val rest = hex.substring(5)
+        val body = cache.getOrPut(prefix) {
+            val c = URL("https://api.pwnedpasswords.com/range/$prefix").openConnection() as HttpURLConnection
+            c.setRequestProperty("Add-Padding", "true"); c.connectTimeout = 15000; c.readTimeout = 20000
+            if (c.responseCode != 200) throw java.io.IOException("HTTP " + c.responseCode)
+            c.inputStream.bufferedReader().use { it.readText() }
+        }
+        for (line in body.lineSequence()) {
+            val p = line.trim().split(':')
+            if (p.size == 2 && p[0].equals(rest, ignoreCase = true)) return p[1].trim().toIntOrNull() ?: 0
+        }
+        return 0
+    }
+}

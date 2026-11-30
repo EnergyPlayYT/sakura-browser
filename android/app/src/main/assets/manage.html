@@ -102,6 +102,16 @@
   #main.enter { animation: glass-in .35s cubic-bezier(.32, .72, 0, 1); }
   @keyframes glass-in { from { opacity: 0; transform: translateY(8px); } }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  /* Bildschirmzeit */
+  .st-week { display: flex; gap: 8px; align-items: flex-end; height: 130px; padding: 12px; border-radius: 16px; background: rgba(var(--washi-rgb), .05); }
+  .st-col { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 6px; }
+  .st-col i { width: 100%; border-radius: 6px; background: rgba(var(--sakura-rgb), .35); }
+  .st-col.on i { background: var(--sakura); }
+  .st-col small { color: var(--usuzumi); font-size: 11px; }
+  .st-site { margin: 8px 0 12px; }
+  .st-site div { display: flex; justify-content: space-between; gap: 10px; font-size: 15px; }
+  .st-site small { color: var(--usuzumi); }
+  .st-site b { display: block; height: 4px; margin-top: 5px; border-radius: 2px; background: var(--sakura); }
 </style>
 </head>
 <body>
@@ -116,6 +126,7 @@
   <a href="#timetravel" id="t-timetravel">Zeitreise</a>
   <a href="#tempmail" id="t-tempmail">Wegwerf-Mail</a>
   <a href="#focus" id="t-focus">Fokus</a>
+  <a href="#screentime" id="t-screentime">Bildschirmzeit</a>
   <a href="#scripts" id="t-scripts">Skripte</a>
   <a href="#settings" id="t-settings">Einstellungen</a>
 </nav>
@@ -148,10 +159,10 @@ function route() {
   main.classList.remove('enter'); void main.offsetWidth; main.classList.add('enter'); // sanft einblenden beim Reiterwechsel
   for (const a of document.querySelectorAll('nav a')) a.classList.toggle('on', a.id === 't-' + k);
   if (k.startsWith('read-')) { for (const a of document.querySelectorAll('nav a')) a.classList.toggle('on', a.id === 't-readlist'); clearTimeout(dlTimer); readItem(k.slice(5)); return; }
-  document.title = { bookmarks: 'Lesezeichen', history: 'Verlauf', downloads: 'Downloads', readlist: 'Leseliste', notes: 'Notizen', settings: 'Einstellungen', scripts: 'Eigene Skripte', passwords: 'Passwörter', watches: 'Preiswecker', timetravel: 'Zeitreise', tempmail: 'Wegwerf-E-Mail', focus: 'Fokus-Modus' }[k] || 'Sakura';
+  document.title = { bookmarks: 'Lesezeichen', history: 'Verlauf', downloads: 'Downloads', readlist: 'Leseliste', notes: 'Notizen', settings: 'Einstellungen', scripts: 'Eigene Skripte', passwords: 'Passwörter', watches: 'Preiswecker', timetravel: 'Zeitreise', tempmail: 'Wegwerf-E-Mail', focus: 'Fokus-Modus', screentime: 'Bildschirmzeit' }[k] || 'Sakura';
   clearTimeout(dlTimer);
   clearTimeout(tmTimer);
-  ({ bookmarks, history, downloads, readlist, notes, settings, scripts, passwords, watches, timetravel, tempmail, focus }[k] || bookmarks)();
+  ({ bookmarks, history, downloads, readlist, notes, settings, scripts, passwords, watches, timetravel, tempmail, focus, screentime }[k] || bookmarks)();
 }
 addEventListener('hashchange', route);
 
@@ -159,6 +170,27 @@ function item(it, extra) {
   return `<div class="item" data-id="${esc(it.id)}"><span class="fav">${esc(letter(it.title || it.url))}</span>
     <div class="txt" data-url="${esc(it.url)}"><div>${esc(it.title || it.url)}</div><small>${esc(host(it.url))}</small></div>${extra}</div>`;
 }
+// ---------------- Bildschirmzeit (wie am PC, bleibt nur auf diesem Handy)
+const fmtDur = s => { const m = Math.round(s / 60); return m < 1 ? 'unter 1 Min.' : m < 60 ? m + ' Min.' : Math.floor(m / 60) + ' Std.' + (m % 60 ? ' ' + (m % 60) + ' Min.' : ''); };
+async function screentime() {
+  const d = await api.call('screenTime');
+  if (location.hash !== '#screentime' || !d) return;
+  const lang = document.documentElement.lang || 'de';
+  const days = [0, 1, 2, 3, 4, 5, 6].map(i => new Date(2024, 0, 7 + i).toLocaleDateString(lang, { weekday: 'short' }));
+  const max = Math.max(1, ...d.week.map(w => w.seconds));
+  const top = d.sites.length ? d.sites[0].seconds : 1;
+  main.innerHTML = `<div style="padding:12px 8px">
+    <small style="color:var(--usuzumi)">Heute</small>
+    <div style="font:400 34px/1.2 var(--mincho);margin:2px 0 14px">${esc(fmtDur(d.total))}</div>
+    <div class="st-week">${d.week.map(w => `<div class="st-col${w.today ? ' on' : ''}"><i style="height:${Math.round(4 + 96 * w.seconds / max)}%"></i><small>${esc(days[w.day])}</small></div>`).join('')}</div>
+    ${d.sites.length ? `<h3 style="font:400 17px var(--mincho);margin:20px 0 8px">Heute am längsten</h3>` + d.sites.map(s => `<div class="st-site"><div><span>${esc(s.host)}</span><small>${esc(fmtDur(s.seconds))}</small></div><b style="width:${Math.max(2, Math.round(100 * s.seconds / top))}%"></b></div>`).join('') : '<p class="empty">Heute noch keine Zeit auf Webseiten.</p>'}
+    <p style="color:var(--usuzumi);font-size:14px;margin-top:16px">Bleibt nur auf diesem Handy, wird nicht synchronisiert. Private Tabs zählen nicht.</p>
+    <label class="sw"><input type="checkbox" id="st-on"${d.off ? '' : ' checked'}><span>Bildschirmzeit aufzeichnen</span></label>
+    <div class="row" style="justify-content:flex-start"><button class="btn danger" id="st-clear">Daten löschen</button></div></div>`;
+  $('#st-on').onchange = e => api.call('screenTimeOff', !e.target.checked);
+  $('#st-clear').onclick = async () => { if (confirm('Alle Daten der Bildschirmzeit löschen?')) { await api.call('screenTimeClear'); screentime(); } };
+}
+
 // ---------------- Lesezeichen
 async function bookmarks(filter = '') {
   const all = (await api.call('bookmarks')) || [];
@@ -303,8 +335,8 @@ async function passwords(filter = '') {
   const st = await api.call('pwState');
   if (location.hash !== '#passwords' || !st) return;
   const head = `<div style="padding:12px 8px 4px">
-      <label style="display:flex;gap:10px;align-items:center;margin:6px 0"><input type="checkbox" id="pw-man"${st.manager ? ' checked' : ''}><span>Passwörter speichern und auf Webseiten einfügen</span></label>
-      <label style="display:flex;gap:10px;align-items:center;margin:6px 0"><input type="checkbox" id="pw-sync"${st.sync ? ' checked' : ''}><span>Mit deinen anderen Geräten abgleichen (Ende-zu-Ende-verschlüsselt)</span></label>
+      <label class="sw"><input type="checkbox" id="pw-man"${st.manager ? ' checked' : ''}><span>Passwörter speichern und auf Webseiten einfügen</span></label>
+      <label class="sw"><input type="checkbox" id="pw-sync"${st.sync ? ' checked' : ''}><span>Mit deinen anderen Geräten abgleichen (Ende-zu-Ende-verschlüsselt)</span></label>
       ${!st.syncOn ? '<p style="color:var(--usuzumi);font-size:14px">Damit deine PC-Passwörter hier erscheinen, verbinde das Handy unter Einstellungen → Synchronisation mit deinem Sync-Code.</p>' : ''}
       ${st.broken ? '<p class="err">Die gespeicherten Passwörter lassen sich auf diesem Handy nicht öffnen.</p>' : ''}</div>`;
   const bind = () => {
@@ -323,13 +355,22 @@ async function passwords(filter = '') {
   if (all.locked) { passwords(); return; }
   const q = filter.toLowerCase();
   const list = all.filter(e => !q || e.host.toLowerCase().includes(q) || (e.username || '').toLowerCase().includes(q));
-  main.innerHTML = head + `<input class="search" placeholder="Passwörter durchsuchen" value="${esc(filter)}">` +
+  const leaks = all.filter(e => e.leaked).length;
+  main.innerHTML = head + (all.length && !filter ? `<div class="row" style="justify-content:flex-start;margin:6px 8px;gap:10px;align-items:center"><button class="btn" id="pw-leak">Auf Datenlecks prüfen</button><small id="pw-leak-info" style="color:var(--usuzumi)">${leaks ? esc(leaks === 1 ? 'Ein Passwort ist in Datenlecks aufgetaucht.' : `${leaks} Passwörter sind in Datenlecks aufgetaucht.`) : ''}</small></div>` : '') +
+    `<input class="search" placeholder="Passwörter durchsuchen" value="${esc(filter)}">` +
     (list.length ? list.map(e => `<div class="item" data-id="${esc(e.id)}"><span class="fav">${esc(letter(e.host))}</span>
-      <div class="txt"><div>${esc(e.host)}</div><small>${esc(e.username || '(ohne Benutzername)')}</small><small class="pw-shown" hidden></small></div>
+      <div class="txt"><div>${esc(e.host)}</div><small>${esc(e.username || '(ohne Benutzername)')}</small>${e.leaked ? '<small class="err">In Datenlecks gefunden – ändere dieses Passwort</small>' : ''}<small class="pw-shown" hidden></small></div>
       <button class="btn" data-act="show" style="height:36px;padding:0 10px">Zeigen</button><button class="btn" data-act="copy" style="height:36px;padding:0 10px">Kopieren</button>
       <button class="ib" data-act="del" aria-label="Löschen">✕</button></div>`).join('')
     : `<p class="empty">${all.length ? 'Keine Treffer.' : 'Noch keine Passwörter. Wenn du dich auf einer Seite anmeldest, fragt Sakura, ob es das Passwort speichern soll.'}</p>`);
   bind();
+  if ($('#pw-leak')) $('#pw-leak').onclick = async () => {
+    const b = $('#pw-leak'); b.disabled = true; b.textContent = 'Wird geprüft …';
+    const r = await api.call('pwLeakCheck');
+    if (r && r.error) { $('#pw-leak-info').textContent = r.error; b.disabled = false; b.textContent = 'Auf Datenlecks prüfen'; return; }
+    await passwords();
+    const info = $('#pw-leak-info'); if (info && r && !r.locked) info.textContent = r.leaked ? (r.leaked === 1 ? 'Ein Passwort ist in Datenlecks aufgetaucht.' : `${r.leaked} Passwörter sind in Datenlecks aufgetaucht.`) : 'Keines deiner Passwörter ist in bekannten Datenlecks aufgetaucht.';
+  };
   const s = main.querySelector('.search');
   s.oninput = () => { const pos = s.selectionStart; passwords(s.value).then(() => { const n = main.querySelector('.search'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } }); };
   main.onclick = async e => {
@@ -616,6 +657,7 @@ async function settings() {
     <h2>Werbeblocker</h2>
     <label class="sw"><input type="checkbox" id="ab"${p.adblock ? ' checked' : ''}><span>Werbung und Tracker blockieren</span></label>
     <label class="sw"><input type="checkbox" id="abx"${p.adblockExtended ? ' checked' : ''}><span>Erweiterte Liste (rund 80.000 Domains)</span></label>
+    <label class="sw"><input type="checkbox" id="phw"${p.phishWarn !== false ? ' checked' : ''}><span>Vor bekannten Betrugs- und Phishing-Seiten warnen</span></label>
     <p id="abinfo">${Number(p.blocklistSize).toLocaleString('de-DE')} Domains auf der Sperrliste.</p>
     <label class="f">Ausnahmen – hier nichts blockieren (eine Seite pro Zeile)<textarea id="allow" spellcheck="false">${esc((p.adblockAllow || []).join('\n'))}</textarea></label>
   </section>
@@ -690,6 +732,7 @@ async function settings() {
   $('#accent-reset').onclick = () => setDesign({ accent: '' });
   $('#dark').onchange = e => api.call('setPrefs', { siteTheme: e.target.checked ? 'force' : 'dark' });
   $('#ab').onchange = e => api.call('setPrefs', { adblock: e.target.checked });
+  $('#phw').onchange = e => api.call('setPrefs', { phishWarn: e.target.checked });
   $('#abx').onchange = async e => {
     $('#abinfo').textContent = e.target.checked ? 'Liste wird geladen …' : '';
     const r = await api.call('setPrefs', { adblockExtended: e.target.checked });

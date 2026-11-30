@@ -116,6 +116,14 @@ class MainActivity : ComponentActivity() {
     private lateinit var assetLoader: WebViewAssetLoader
     private lateinit var updates: UpdateCheck
     private lateinit var watches: Watches
+    private lateinit var screenTime: ScreenTime
+    private lateinit var phish: PhishGuard
+    private val stHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var stLast = 0L
+    private var stTicks = 0
+    private val stTick = object : Runnable {
+        override fun run() { screenTimeTick(); stHandler.postDelayed(this, 15000) }
+    }
     private lateinit var timeTravel: TimeTravel
     private lateinit var tempMail: TempMail
     private lateinit var vault: PasswordVault
@@ -199,6 +207,9 @@ class MainActivity : ComponentActivity() {
 
         updates = UpdateCheck(this)
         watches = Watches(store)
+        screenTime = ScreenTime(store)
+        phish = PhishGuard(filesDir)
+        bg.execute { phish.refresh() }
         timeTravel = TimeTravel(java.io.File(filesDir, "zeitreise"))
         tempMail = TempMail(store)
         vault = PasswordVault(this)
@@ -234,8 +245,22 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Bildschirmzeit: Zeit für die Seite im aktiven Tab gutschreiben (nur solange Sakura sichtbar ist, nie in privaten Tabs) */
+    private fun screenTimeTick() {
+        val now = System.currentTimeMillis()
+        val dt = if (stLast == 0L) 0.0 else ((now - stLast) / 1000.0).coerceAtMost(60.0)
+        stLast = now
+        val t = active ?: return
+        if (t.isPrivate || dt <= 0) return
+        val u = realUrl(t)
+        if (!u.startsWith("http")) return
+        screenTime.add(Uri.parse(u).host ?: return, dt, now)
+        if (++stTicks % 4 == 0) store.save()
+    }
+
     override fun onResume() {
         super.onResume()
+        stLast = System.currentTimeMillis(); stHandler.removeCallbacks(stTick); stHandler.postDelayed(stTick, 15000)
         active?.web?.onResume()
         if (sync.configured) sync.syncNow()
         updates.checkDaily { offerUpdate(it) }
@@ -248,6 +273,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        screenTimeTick(); stLast = 0L; stHandler.removeCallbacks(stTick)
         super.onPause()
         active?.web?.onPause()
         saveTabs()
@@ -815,6 +841,12 @@ class MainActivity : ComponentActivity() {
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
             // Eigene Sakura-Seiten dunkel, alle anderen Webseiten mit weißem Grund (viele setzen keinen eigenen)
             view.setBackgroundColor(if (url.startsWith(ASSETS)) yoru else Color.WHITE)
+            if (url.startsWith("http") && store.prefs().optBoolean("phishWarn", true) && phish.isPhishing(Uri.parse(url).host)) {
+                // Bekannte Betrugsseite → Warnseite (gleiche wie am PC)
+                view.stopLoading()
+                view.loadUrl("${ASSETS}error.html?u=${Uri.encode(url)}&c=phish")
+                return
+            }
             if (url.startsWith("http") && Focus.blocks(Uri.parse(url).host, store.data.optJSONObject("focus"))) {
                 // Fokus-Modus: gesperrte Seite → Hinweisseite (gleiche wie am PC)
                 val until = java.text.SimpleDateFormat("HH:mm", java.util.Locale.GERMANY).format(java.util.Date(Focus.activeUntil(store.data.optJSONObject("focus"))))
@@ -1014,6 +1046,21 @@ class MainActivity : ComponentActivity() {
         val str = (arg as? String) ?: ""
         when (msg.optString("cmd")) {
             "platform" -> send("android")
+            "screenTime" -> send(screenTime.summary())
+            "screenTimeClear" -> { screenTime.clear(); send(true) }
+            "screenTimeOff" -> { screenTime.off = arg == true; send(true) }
+            "phishAllow" -> {
+                val h = Uri.parse(str).host
+                if (h != null && str.startsWith("http") && tab.url.startsWith("${ASSETS}error.html")) { phish.allow(h); send(true) } else send(false)
+            }
+            "phishInfo" -> send(JSONObject().put("size", phish.size))
+            "pwLeakCheck" -> {
+                if (System.currentTimeMillis() >= pwUnlockedUntil) { send(JSONObject().put("locked", true)); return }
+                bg.execute {
+                    val r = try { vault.leakCheck() } catch (e: Exception) { JSONObject().put("error", I18n.t("Die Prüfung ist gerade nicht möglich. Prüf deine Internetverbindung.")) }
+                    runOnUiThread { send(r) }
+                }
+            }
             "langGet" -> send(JSONObject().put("choice", store.data.optString("language", "auto")).put("current", I18n.lang)
                 .put("langs", JSONArray(I18n.LANGS.map { JSONArray().put(it.first).put(it.second) })))
             "langSet" -> {
@@ -1583,6 +1630,7 @@ class MainActivity : ComponentActivity() {
         sections.add("Werkzeuge" to listOf(
             "Wegwerf-E-Mail" to { openManage("tempmail") },
             "Fokus-Modus" to { openManage("focus") },
+            "Bildschirmzeit" to { openManage("screentime") },
             "Eigene Skripte" to { openManage("scripts") }))
 
         val wrap = LinearLayout(this).apply {

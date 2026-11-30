@@ -47,11 +47,15 @@
     document.querySelector('.seal').textContent = '!';
     const r = document.getElementById('retry');
     r.textContent = 'Zurück in Sicherheit';
-    r.onclick = () => { if (history.length > 1) history.back(); else location.href = 'sakura://newtab/'; };
+    r.onclick = () => { if (history.length > 1) history.back(); else location.href = window.sakuraNative ? 'newtab.html' : 'sakura://newtab/'; };
     const a = document.getElementById('anyway');
-    if (window.sakura && /^https?:/i.test(u)) {
+    // Brücke: am PC window.sakura, am Handy window.sakuraNative
+    const bridge = window.sakura || (window.sakuraNative && (port => { let n = 0; const wait = {};
+      port.onmessage = e => { const m = JSON.parse(e.data); if (wait[m.id]) { wait[m.id](m.result); delete wait[m.id]; } };
+      return { call: (cmd, arg) => new Promise(res => { const id = ++n; wait[id] = res; port.postMessage(JSON.stringify({ id, cmd, arg })); }) }; })(window.sakuraNative));
+    if (bridge && /^https?:/i.test(u)) {
       a.hidden = false;
-      a.onclick = async () => { if (await window.sakura.call('phishAllow', u)) location.replace(u); };
+      a.onclick = async () => { if (await bridge.call('phishAllow', u)) location.replace(u); };
     }
   }
   if (q.get('c') === 'focus') {
@@ -60,7 +64,7 @@
     document.querySelector('.seal').textContent = '集';
     const r = document.getElementById('retry');
     r.textContent = 'Zurück';
-    r.onclick = () => { if (history.length > 1) history.back(); else location.href = 'sakura://newtab/'; };
+    r.onclick = () => { if (history.length > 1) history.back(); else location.href = window.sakuraNative ? 'newtab.html' : 'sakura://newtab/'; };
   }
   const h = hints[q.get('c') === 'phish' ? 'phish' : q.get('c') === 'focus' ? 'focus' : String(code)];
   if (h) { document.getElementById('h').textContent = h[0]; document.getElementById('hint').textContent = h[1]; }
