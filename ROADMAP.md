@@ -137,7 +137,7 @@ Vorbild ist der „Beta Browser“ (https://beta-browser.de/). Jede Etappe wird 
 - [x] Handy: Video-Werkzeuge (Kino-Modus, Helligkeit, Lautstärke, Sleep-Timer), Zoom und Dunkelmodus pro Seite, Webseite als App, Link-Vorschau, Live-Benachrichtigungen, Twitch-Emotes.
 - [x] Zwei-Faktor-Codes im Passwortmanager (PC und Handy, abgeglichen).
 - [x] Passkeys: Anmelden ohne Passwort (PC und Handy).
-- [ ] Bildschirmfoto-Werkzeug: Ausschnitt oder ganze Seite, malen, markieren, unkenntlich machen (PC und Handy).
+- [x] Bildschirmfoto-Werkzeug: Ausschnitt oder ganze Seite, malen, markieren, unkenntlich machen (PC und Handy).
 - [ ] Controller-Steuerung (PC und Handy).
 - [ ] Android-TV: Sakura mit der TV-Fernbedienung bedienen.
 - [ ] Microsoft Store: Texte, Sprachen und Bilder aktualisieren.

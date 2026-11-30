@@ -1039,6 +1039,35 @@ class MainActivity : ComponentActivity() {
         bg.execute { live.check({ c -> LiveJob.notifyLive(this, c) }); runOnUiThread { store.save() } }
     }
 
+    // ---------- Bildschirmfoto: sichtbaren Bereich aufnehmen und im Editor (assets/screenshot.html, wie am PC) bearbeiten
+    private var pendingShot: String? = null
+    private fun takeShot(t: Tab) {
+        val w = t.web.width; val h = t.web.height
+        if (w <= 0 || h <= 0) return
+        val bmp = try { android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888) } catch (_: OutOfMemoryError) { toast("Auf dieser Seite geht kein Bildschirmfoto."); return }
+        t.web.draw(android.graphics.Canvas(bmp))
+        val out = java.io.ByteArrayOutputStream()
+        bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out); bmp.recycle()
+        pendingShot = "data:image/png;base64," + android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
+        newTab("${ASSETS}screenshot.html", opener = t)
+    }
+    /** Bild in „Bilder/Sakura“ speichern – Ergebnis: Adresse für Teilen/Kopieren */
+    private fun saveShot(data: String): Uri? {
+        if (!data.startsWith("data:image/png;base64,") || data.length > 60_000_000) return null
+        val bytes = try { android.util.Base64.decode(data.substringAfter(','), android.util.Base64.DEFAULT) } catch (_: Exception) { return null }
+        val name = "Sakura " + java.text.SimpleDateFormat("yyyy-MM-dd HH.mm.ss", java.util.Locale.ROOT).format(java.util.Date()) + ".png"
+        return try {
+            val values = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, name)
+                put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
+                if (Build.VERSION.SDK_INT >= 29) put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, android.os.Environment.DIRECTORY_PICTURES + "/Sakura")
+            }
+            val uri = contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
+            contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+            uri
+        } catch (_: Exception) { null }
+    }
+
     // ---------- Webseite als App: Verknüpfung auf dem Startbildschirm (wie „Webseite als App“ am PC)
     private fun pinWebApp(t: Tab) {
         val url = realUrl(t)
@@ -1764,6 +1793,14 @@ class MainActivity : ComponentActivity() {
             "anilistInfo" -> send(anilist.info())
             "anilistConnect" -> { newTab(AniList.AUTH_URL); send(true) }
             "anilistLogout" -> { anilist.logout(); send(anilist.info()) }
+            "shotData" -> send(if (tab.url.startsWith("${ASSETS}screenshot.html") && pendingShot != null) JSONObject().put("img", pendingShot).put("canShare", true) else null)
+            "shotSave" -> { val u = saveShot(str); send(if (u != null) JSONObject().put("ok", true).put("where", I18n.t("Bilder/Sakura")) else JSONObject().put("error", I18n.t("Speichern ging nicht."))) }
+            "shotShare" -> { val u = saveShot(str); if (u != null) startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), I18n.t("Teilen"))); send(u != null) }
+            "shotCopy" -> {
+                val u = saveShot(str)
+                if (u != null) (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newUri(contentResolver, "Sakura", u))
+                send(u != null)
+            }
             "screenTime" -> send(screenTime.summary())
             "screenTimeClear" -> { screenTime.clear(); send(true) }
             "screenTimeOff" -> { screenTime.off = arg == true; send(true) }
@@ -2364,6 +2401,7 @@ class MainActivity : ComponentActivity() {
                 items.add("Video schweben lassen" to { startPip(t) })
                 LiveWatch.channelFromUrl(realUrl(t))?.let { ch -> items.add((if (live.has(ch.optString("key"))) "Live-Benachrichtigung aus" else "Bei Live benachrichtigen") to { toggleLive(t) }) }
                 items.add("Ansicht, Video und Ton …" to { showViewSheet(t) })
+                items.add("Bildschirmfoto …" to { takeShot(t) })
                 items.add((if (party != null) "Gemeinsam schauen – im Raum" else "Gemeinsam schauen …") to { showParty(t) })
                 items.add((if (watches.has(realUrl(t))) "Preiswecker öffnen" else "Preis beobachten") to { if (watches.has(realUrl(t))) openManage("watches") else watchPage(t) })
             }

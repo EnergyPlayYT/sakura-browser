@@ -414,7 +414,7 @@ function prepareSession(ses, isPrivate) {
       if (!BG_FILE.test(name)) return new Response('Nicht gefunden', { status: 404 });
       return net.fetch(pathToFileURL(path.join(__dirname, 'backgrounds', name)).toString());
     }
-    const name = { newtab: 'newtab.html', error: 'error.html', settings: 'settings.html', multistream: 'multistream.html', readlist: 'readlist.html', welcome: 'welcome.html' }[u.hostname];
+    const name = { newtab: 'newtab.html', error: 'error.html', settings: 'settings.html', multistream: 'multistream.html', readlist: 'readlist.html', welcome: 'welcome.html', screenshot: 'screenshot.html' }[u.hostname];
     const file = name ? path.join(__dirname, 'pages', name) : path.join(__dirname, 'pages', u.hostname, u.pathname);
     if (!file.startsWith(path.join(__dirname, 'pages'))) return new Response('Nicht gefunden', { status: 404 });
     return net.fetch(pathToFileURL(file).toString());
@@ -1662,19 +1662,27 @@ async function captureFullPage(wc) {
   }
 }
 
+// Bildschirmfoto: aufnehmen und im Editor (sakura://screenshot) zuschneiden, malen, markieren, unkenntlich machen
+let pendingShot = null;
 async function screenshot(w, full = false) {
   const a = w.active;
   if (!a) return;
   let img = null;
   if (full) try { img = await captureFullPage(a.view.webContents); } catch { img = null; }
   if (!img || img.isEmpty()) img = await a.view.webContents.capturePage();
-  const r = await dialog.showSaveDialog(w.win, {
-    title: 'Bildschirmfoto speichern', defaultPath: path.join(app.getPath('pictures'), 'Sakura ' + stamp() + '.png'),
-    filters: [{ name: 'PNG-Bild', extensions: ['png'] }]
-  });
-  if (r.canceled || !r.filePath) { clipboard.writeImage(img); return; }
-  fs.writeFileSync(r.filePath, img.toPNG());
+  if (!img || img.isEmpty()) { w.ui.webContents.send('toast', 'Auf dieser Seite geht kein Bildschirmfoto.'); return; }
+  pendingShot = img.toDataURL();
+  w.newTab('sakura://screenshot/', { index: w.tabs.indexOf(a) + 1 });
 }
+/** Bild in die Zwischenablage (Electron 45: Zwischenablage wie im Web mit ClipboardItem) */
+async function writeClipboardImage(img) {
+  try {
+    const { ClipboardItem } = require('electron');
+    await clipboard.write([new ClipboardItem({ 'image/png': new Blob([img.toPNG()], { type: 'image/png' }) })]);
+    return true;
+  } catch (e) { console.error('Bild kopieren', e && e.message); return false; }
+}
+const shotImage = d => (typeof d === 'string' && /^data:image\/png;base64,/.test(d) && d.length < 80e6) ? nativeImage.createFromDataURL(d) : null;
 
 // Cookie-Banner automatisch ablehnen (assets/cookie-reject.js)
 let cookieScript = null;
@@ -3128,7 +3136,7 @@ const uiCommands = {
     if (!e) return false;
     clipboard.writeText(e.password);
     // nach 30 Sekunden wieder aus der Zwischenablage nehmen
-    setTimeout(() => { if (clipboard.readText() === e.password) clipboard.writeText(''); }, 30000);
+    setTimeout(() => { Promise.resolve(clipboard.readText()).then(t => { if (t === e.password) clipboard.writeText(''); }).catch(() => {}); }, 30000);
     return true;
   },
   pwUpdate: (w, { id, patch }) => { try { vault.update(String(id), patch || {}); return { ok: true }; } catch (e) { return { error: e.message }; } },
@@ -3140,7 +3148,7 @@ const uiCommands = {
     const c = vault.totpCode(String(id));
     if (!c) return false;
     clipboard.writeText(c.code);
-    setTimeout(() => { if (clipboard.readText() === c.code) clipboard.writeText(''); }, 30000);
+    setTimeout(() => { Promise.resolve(clipboard.readText()).then(t => { if (t === c.code) clipboard.writeText(''); }).catch(() => {}); }, 30000);
     return c;
   },
   pwImport: async w => {
@@ -3751,6 +3759,22 @@ const pageCommands = {
     if (cmd === 'done' && arg && arg.restart === true && (store.data.language || 'auto') !== 'auto' && I18n.pick(store.data.language, app.getLocale()) !== startLang) { wc.loadURL(NEWTAB).catch(() => {}); setTimeout(() => { app.relaunch(); app.quit(); }, 700); return true; }
     if (cmd === 'done') { wc.loadURL(NEWTAB).catch(() => {}); return true; }
     return null;
+  },
+  // Bildschirmfoto-Editor (sakura://screenshot): Bild holen, speichern, kopieren
+  shotData: (wc, arg, from = {}) => (from.top && /^sakura:\/\/screenshot\//.test(from.url || '') && pendingShot ? { img: pendingShot, canShare: false } : null),
+  shotSave: async (wc, d, from = {}) => {
+    if (!from.top || !/^sakura:\/\/screenshot\//.test(from.url || '')) return null;
+    const img = shotImage(d); if (!img) return { error: 'Das Bild ist zu groß.' };
+    const w = [...windows].find(x => x.tabs.some(t => t.view.webContents === wc));
+    const r = await dialog.showSaveDialog(w ? w.win : undefined, { title: 'Bildschirmfoto speichern', defaultPath: path.join(app.getPath('pictures'), 'Sakura ' + stamp() + '.png'), filters: [{ name: 'PNG-Bild', extensions: ['png'] }] });
+    if (r.canceled || !r.filePath) return null;
+    fs.writeFileSync(r.filePath, img.toPNG());
+    return { ok: true, where: path.basename(r.filePath) };
+  },
+  shotCopy: (wc, d, from = {}) => {
+    if (!from.top || !/^sakura:\/\/screenshot\//.test(from.url || '')) return false;
+    const img = shotImage(d); if (!img) return false;
+    return writeClipboardImage(img);
   },
   // Startseite: nur die Widget-Einstellungen
   setWidgetPrefs: (wc, arg, from = {}) => {
