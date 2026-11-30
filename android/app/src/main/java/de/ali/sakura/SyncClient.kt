@@ -15,7 +15,7 @@ import java.util.concurrent.Executors
  *  2. Eigenes Firebase-Projekt: Firestore-Dokument users/{uid}/sync/main mit dem Feld „payload“
  */
 class SyncClient(ctx: Context, private val store: Store) {
-    private val sp = ctx.getSharedPreferences("sync", Context.MODE_PRIVATE)
+    private val sp = ctx.getSharedPreferences(Profiles.prefsName(ctx, "sync"), Context.MODE_PRIVATE)
     private val main = Handler(Looper.getMainLooper())
     private val net = Executors.newSingleThreadExecutor()
     private var idToken: String? = null

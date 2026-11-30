@@ -19,7 +19,7 @@ import javax.crypto.spec.GCMParameterSpec
  * damit der Abgleich über das Ende-zu-Ende-verschlüsselte Sync-Paket funktioniert. Nur vom UI-Thread benutzen.
  */
 class PasswordVault(ctx: Context) {
-    private val file = File(ctx.filesDir, "passwoerter.bin")
+    private val file = File(Profiles.dir(ctx), "passwoerter.bin")
     private var entries = mutableListOf<JSONObject>()
     private var tombs = mutableListOf<JSONObject>()
     private var never = mutableListOf<String>()

@@ -46,6 +46,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 class Tab(val id: Int, val web: WebView, val isPrivate: Boolean, val openerId: Int?) {
+    /** Konto-Tab 1–5 mit eigenen Cookies und Anmeldungen (0 = normaler Tab) */
+    var account = 0
     var title = "Neuer Tab"
     var url = MainActivity.NEWTAB
     @Volatile var pageHost: String? = null
@@ -162,6 +164,8 @@ class MainActivity : ComponentActivity() {
         "fuji" to ("Lila" to 0xFFB9A3E3.toInt()), "momiji" to ("Rot" to 0xFFE5677F.toInt()), "sumi" to ("Grau" to 0xFFA59EB8.toInt())
     )
     private var active: Tab? = null
+    /** Beim Profilwechsel nichts mehr speichern (die Tabs gehören schon dem alten Profil) */
+    private var switchingProfile = false
     private var tabCounter = 0
 
     private lateinit var content: FrameLayout
@@ -227,7 +231,7 @@ class MainActivity : ComponentActivity() {
         anilist = AniList(store)
         phish = PhishGuard(filesDir)
         bg.execute { phish.refresh(); flushCookieReports() }
-        timeTravel = TimeTravel(java.io.File(filesDir, "zeitreise"))
+        timeTravel = TimeTravel(java.io.File(Profiles.dir(this), "zeitreise"))
         tempMail = TempMail(store)
         vault = PasswordVault(this)
         sync.passwords = vault
@@ -397,12 +401,19 @@ class MainActivity : ComponentActivity() {
 
     // ================================================================ Tabs
     @SuppressLint("SetJavaScriptEnabled")
-    private fun newTab(url: String?, isPrivate: Boolean = false, background: Boolean = false, opener: Tab? = null, lazy: Boolean = false, load: Boolean = true): Tab {
+    private fun newTab(url: String?, isPrivate: Boolean = false, background: Boolean = false, opener: Tab? = null, lazy: Boolean = false, load: Boolean = true, account: Int = opener?.account ?: 0): Tab {
         val web = WebView(this)
-        if (isPrivate && profilesSupported) {
+        // Eigene Cookies und Anmeldungen: privat, Konto-Tab oder ein anderes Sakura-Profil
+        val acc = if (isPrivate || !profilesSupported) 0 else account.coerceIn(0, 5)
+        val webProfile = when {
+            isPrivate -> PRIVATE_PROFILE
+            acc > 0 -> Profiles.accountProfile(this, acc)
+            else -> Profiles.webProfile(this)
+        }
+        if (webProfile != null && profilesSupported) {
             try {
-                ProfileStore.getInstance().getOrCreateProfile(PRIVATE_PROFILE)
-                WebViewCompat.setProfile(web, PRIVATE_PROFILE)
+                ProfileStore.getInstance().getOrCreateProfile(webProfile)
+                WebViewCompat.setProfile(web, webProfile)
             } catch (_: Exception) { }
         }
         web.setBackgroundColor(if (url == null || url.startsWith(ASSETS)) yoru else Color.WHITE)
@@ -425,6 +436,7 @@ class MainActivity : ComponentActivity() {
         applyDark(web)
 
         val tab = Tab(++tabCounter, web, isPrivate, opener?.id)
+        tab.account = acc
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             WebViewCompat.addWebMessageListener(web, "sakuraNative", setOf(ORIGIN)) { _, message, _, isMainFrame, reply ->
                 if (isMainFrame) handleBridge(tab, message.data ?: "", reply)
@@ -564,24 +576,27 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun saveTabs() {
+        if (switchingProfile) return
         val list = tabs.filter { !it.isPrivate }
         val arr = JSONArray()
         val tabGroups = JSONArray()
         val times = JSONArray()
-        list.forEach { arr.put(it.web.url ?: it.pendingUrl ?: it.url); tabGroups.put(it.group ?: ""); times.put(it.lastActive) }
+        val accounts = JSONArray()
+        list.forEach { arr.put(it.web.url ?: it.pendingUrl ?: it.url); tabGroups.put(it.group ?: ""); times.put(it.lastActive); accounts.put(it.account) }
         val gs = JSONArray()
         for (g in groups.values) gs.put(JSONObject().put("id", g.id).put("name", g.name).put("color", g.color).put("collapsed", g.collapsed))
-        getSharedPreferences("tabs", MODE_PRIVATE).edit()
+        getSharedPreferences(Profiles.prefsName(this, "tabs"), MODE_PRIVATE).edit()
             .putString("urls", arr.toString())
             .putString("tabGroups", tabGroups.toString())
             .putString("lastActive", times.toString())
+            .putString("accounts", accounts.toString())
             .putString("groups", gs.toString())
             .putInt("active", list.indexOf(active).coerceAtLeast(0))
             .apply()
     }
 
     private fun restoreTabs(): Boolean {
-        val sp = getSharedPreferences("tabs", MODE_PRIVATE)
+        val sp = getSharedPreferences(Profiles.prefsName(this, "tabs"), MODE_PRIVATE)
         val arr = try { JSONArray(sp.getString("urls", "[]")) } catch (_: Exception) { JSONArray() }
         if (arr.length() == 0) return false
         val act = sp.getInt("active", 0)
@@ -594,8 +609,9 @@ class MainActivity : ComponentActivity() {
         }
         val tg = try { JSONArray(sp.getString("tabGroups", "[]")) } catch (_: Exception) { JSONArray() }
         val times = try { JSONArray(sp.getString("lastActive", "[]")) } catch (_: Exception) { JSONArray() }
+        val accs = try { JSONArray(sp.getString("accounts", "[]")) } catch (_: Exception) { JSONArray() }
         val created = (0 until arr.length()).map { i ->
-            newTab(arr.optString(i), background = true, lazy = true).also { t ->
+            newTab(arr.optString(i), background = true, lazy = true, account = accs.optInt(i, 0)).also { t ->
                 t.group = tg.optString(i).takeIf { it.isNotEmpty() && groups.containsKey(it) }
                 times.optLong(i, 0L).takeIf { it > 0 }?.let { t.lastActive = it }
             }
@@ -701,6 +717,17 @@ class MainActivity : ComponentActivity() {
         val top = host.removePrefix("www.")
         val hard = cookieHard().any { top == it || top.endsWith(".$it") }
         view.evaluateJavascript((if (hard) "window.__sakuraCookieHard = true;\n" else "") + cookieScript, null)
+    }
+
+    // ---------- Konto-Tabs: bis zu fünf getrennte Anmeldungen (z. B. zwei Google-Konten)
+    private fun accountName(k: Int): String =
+        store.prefs().optJSONArray("containerNames")?.optString(k - 1)?.trim()?.takeIf { it.isNotEmpty() && it != "null" } ?: I18n.t("Konto {0}", k)
+
+    private fun chooseAccount(url: String?) {
+        val labels = (1..5).map { accountName(it) }.toTypedArray()
+        I18n.dialog(AlertDialog.Builder(this).setTitle(if (url == null) "Neuer Konto-Tab" else "In Konto-Tab öffnen")
+            .setItems(labels) { _, i -> newTab(url ?: NEWTAB, account = i + 1); if (url == null) address.requestFocus() }
+            .setNegativeButton("Abbrechen", null).show())
     }
 
     // ---------- Gemeinsam schauen (wie am PC) und AniList
@@ -1272,6 +1299,34 @@ class MainActivity : ComponentActivity() {
             "quietGet" -> send(JSONObject().put("cfg", Quiet.normalize(store.data.optJSONObject("quiet"))).put("now", Quiet.active(store.data.optJSONObject("quiet"))))
             "quietSet" -> { store.data.put("quiet", Quiet.normalize(obj)); store.save(); refreshStartPages()
                 send(JSONObject().put("cfg", Quiet.normalize(store.data.optJSONObject("quiet"))).put("now", Quiet.active(store.data.optJSONObject("quiet")))) }
+            "profiles" -> send(JSONObject().put("list", Profiles.list(this)).put("current", Profiles.current(this)).put("supported", profilesSupported).put("max", Profiles.MAX))
+            "profileAdd" -> {
+                if (!profilesSupported) { send(JSONObject().put("error", I18n.t("Dein Android System WebView ist zu alt für getrennte Profile – aktualisiere es im Play Store."))); return }
+                val id = Profiles.add(this, obj.optString("name").ifBlank { I18n.t("Neues Profil") }, obj.optString("color", "sora"))
+                send(if (id == null) JSONObject().put("error", I18n.t("Mehr Profile gehen nicht.")) else JSONObject().put("ok", true).put("id", id))
+            }
+            "profileRename" -> { Profiles.rename(this, obj.optString("id"), obj.optString("name")); send(true) }
+            "profileSwitch" -> {
+                val id = str
+                if ((0 until Profiles.list(this).length()).none { Profiles.list(this).getJSONObject(it).optString("id") == id }) { send(false); return }
+                send(true)
+                content.postDelayed({
+                    saveTabs(); store.save()
+                    switchingProfile = true
+                    for (t in tabs.toList()) t.web.destroy()
+                    tabs.clear(); active = null
+                    Profiles.switchTo(this, id)
+                    recreate()
+                }, 150)
+            }
+            "profileRemove" -> {
+                val id = str
+                val ok = Profiles.remove(this, id)
+                if (ok && profilesSupported) {
+                    for (name in listOf("sakura_profil_$id") + (1..5).map { "sakura_konto_${id}_$it" }) try { ProfileStore.getInstance().deleteProfile(name) } catch (_: Exception) { }
+                }
+                send(ok)
+            }
             "anilistInfo" -> send(anilist.info())
             "anilistConnect" -> { newTab(AniList.AUTH_URL); send(true) }
             "anilistLogout" -> { anilist.logout(); send(anilist.info()) }
@@ -1830,7 +1885,8 @@ class MainActivity : ComponentActivity() {
         val sections = mutableListOf<Pair<String, List<Pair<String, () -> Unit>>>>()
         sections.add("Neu" to listOf(
             "Neuer Tab" to { newTab(NEWTAB); address.requestFocus(); Unit },
-            "Neuer privater Tab" to { newTab(NEWTAB, isPrivate = true); Unit }))
+            "Neuer privater Tab" to { newTab(NEWTAB, isPrivate = true); Unit }) +
+            (if (profilesSupported) listOf("Neuer Konto-Tab …" to { chooseAccount(null) }) else emptyList()))
         if (page && t != null) {
             val items = mutableListOf<Pair<String, () -> Unit>>(
                 "Auf der Seite suchen" to { openFind() },
@@ -1844,6 +1900,7 @@ class MainActivity : ComponentActivity() {
                 items.add("An Gerät senden …" to { sendToDevice(t) })
                 items.add("Zur Leseliste" to { addToReadlist(t) })
                 items.add("Notiz zur Seite …" to { editNote(t) })
+                if (profilesSupported) items.add("In Konto-Tab öffnen …" to { chooseAccount(realUrl(t)) })
                 items.add((if (party != null) "Gemeinsam schauen – im Raum" else "Gemeinsam schauen …") to { showParty(t) })
                 items.add((if (watches.has(realUrl(t))) "Preiswecker öffnen" else "Preis beobachten") to { if (watches.has(realUrl(t))) openManage("watches") else watchPage(t) })
             }
@@ -2143,7 +2200,7 @@ class MainActivity : ComponentActivity() {
                     ellipsize = android.text.TextUtils.TruncateAt.END
                 })
                 texts.addView(TextView(this).apply {
-                    text = (if (t.isPrivate) I18n.t("Privat") + " – " else "") + (hostOf(displayUrl(t.url)) ?: I18n.t("Startseite")) +
+                    text = (if (t.isPrivate) I18n.t("Privat") + " – " else if (t.account > 0) accountName(t.account) + " – " else "") + (hostOf(displayUrl(t.url)) ?: I18n.t("Startseite")) +
                         when (wilt(t)) { 1 -> " · " + I18n.t("welkt"); 2 -> " · " + I18n.t("verblüht"); 3 -> " · " + I18n.t("vertrocknet"); else -> "" }
                     tag = I18n.RAW
                     setTextColor(getColor(R.color.usuzumi)); textSize = 12.5f; maxLines = 1

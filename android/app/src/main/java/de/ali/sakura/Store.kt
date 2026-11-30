@@ -8,7 +8,7 @@ import java.util.concurrent.Executors
 
 /** Lokale Daten. Wird nur vom UI-Thread benutzt. */
 class Store(ctx: Context) {
-    private val file = File(ctx.filesDir, "sakura-data.json")
+    private val file = File(Profiles.dir(ctx), "sakura-data.json")
     private val io = Executors.newSingleThreadExecutor()
     var data: JSONObject = try { JSONObject(file.readText()) } catch (e: Exception) { SyncModel.emptyData() }
     /** (Art der Änderung, soll synchronisiert werden) */
