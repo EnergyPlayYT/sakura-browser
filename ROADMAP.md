@@ -135,7 +135,7 @@ Vorbild ist der „Beta Browser“ (https://beta-browser.de/). Jede Etappe wird 
 - [x] Handy: Profile und Konto-Tabs (wo das Handy es unterstützt).
 - [x] Handy: Bild-in-Bild, Sitzungen, Lesezeichen aufräumen, Tab-Suche, Bilder rückwärts suchen, Textmarker, KI-Seitenleiste.
 - [x] Handy: Video-Werkzeuge (Kino-Modus, Helligkeit, Lautstärke, Sleep-Timer), Zoom und Dunkelmodus pro Seite, Webseite als App, Link-Vorschau, Live-Benachrichtigungen, Twitch-Emotes.
-- [ ] Zwei-Faktor-Codes im Passwortmanager (PC und Handy, abgeglichen).
+- [x] Zwei-Faktor-Codes im Passwortmanager (PC und Handy, abgeglichen).
 - [ ] Passkeys: Anmelden ohne Passwort (PC und Handy).
 - [ ] Bildschirmfoto-Werkzeug: Ausschnitt oder ganze Seite, malen, markieren, unkenntlich machen (PC und Handy).
 - [ ] Controller-Steuerung (PC und Handy).

@@ -203,9 +203,57 @@ if (/^https?:$/.test(location.protocol)) {
     box = host;
     document.documentElement.appendChild(host);
   }
+  // ---------- Zwei-Faktor-Code: in Code-Felder den aktuellen Code aus Sakura einfügen (nur nach Klick)
+  const OTP_HINT = /one-time|otp|totp|2fa|mfa|two.?factor|verif|security.?code|auth.*code|einmal|bestätigungs|sicherheitscode|^code$|pin.?code/i;
+  const isOtp = el => el instanceof HTMLInputElement && !isPw(el) && ['text', 'tel', 'number', ''].includes(el.type) && visible(el) && !el.readOnly &&
+    (/one-time-code/.test(el.autocomplete || '') || (OTP_HINT.test([el.name, el.id, el.placeholder, el.getAttribute('aria-label')].join(' ')) && (el.maxLength < 0 || el.maxLength <= 10)) || (el.maxLength === 1 && el.inputMode === 'numeric'));
+  function fillOtp(field, code) {
+    // Einzelne Kästchen (ein Feld pro Ziffer): der Reihe nach füllen
+    if (field.maxLength === 1) {
+      const scope = field.form || field.parentElement.parentElement || document;
+      const boxes = [...scope.querySelectorAll('input')].filter(i => i.maxLength === 1 && visible(i));
+      const start = Math.max(0, boxes.indexOf(field));
+      [...code].forEach((d, i) => { if (boxes[start + i]) setValue(boxes[start + i], d); });
+      return;
+    }
+    setValue(field, code);
+  }
+  async function offerOtp(field) {
+    const list = await ipcRenderer.invoke('otp-accounts');
+    if (!list || !list.length || document.activeElement !== field) return;
+    closeBox();
+    const host = document.createElement('div');
+    const r = field.getBoundingClientRect();
+    host.style.cssText = `position:fixed;left:${Math.round(r.left)}px;top:${Math.round(r.bottom + 4)}px;z-index:2147483647;`;
+    const sr = host.attachShadow({ mode: 'closed' });
+    const st = document.createElement('style');
+    st.textContent = `.b{min-width:220px;max-width:360px;background:#2C2950;color:#EEE7E2;border-radius:10px;padding:6px;box-shadow:0 0 0 1px rgba(238,231,226,.1),0 12px 30px rgba(4,2,12,.5);font:13px "Segoe UI",Roboto,sans-serif}
+      .h{padding:4px 8px 6px;color:#A59EB8;font-size:11.5px} button{all:unset;display:block;box-sizing:border-box;width:100%;padding:8px 10px;border-radius:7px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      button:hover,button:focus{background:rgba(242,179,197,.16)}`;
+    const b = document.createElement('div'); b.className = 'b';
+    const head = document.createElement('div'); head.className = 'h'; head.textContent = 'Zwei-Faktor-Code von Sakura';
+    b.appendChild(head);
+    for (const a of list) {
+      const btn = document.createElement('button');
+      btn.textContent = 'Code einfügen' + (a.username ? ' – ' + a.username : '');
+      btn.addEventListener('mousedown', async e => {
+        e.preventDefault();
+        if (!e.isTrusted) return;
+        const code = await ipcRenderer.invoke('otp-fill', a.id);
+        closeBox();
+        if (code) fillOtp(field, code);
+      });
+      b.appendChild(btn);
+    }
+    sr.append(st, b);
+    box = host;
+    document.documentElement.appendChild(host);
+  }
+
   window.addEventListener('focusin', e => {
     const t = e.target;
     if (!(t instanceof HTMLInputElement) || !e.isTrusted) return;
+    if (isOtp(t)) { offerOtp(t); return; }
     if (isPw(t) || pwFields().length) offer(t); else closeBox();
   }, true);
   window.addEventListener('focusout', () => setTimeout(() => { if (box && !box.matches(':focus-within')) closeBox(); }, 150), true);

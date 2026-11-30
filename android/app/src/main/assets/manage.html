@@ -434,7 +434,7 @@ async function passwords(filter = '') {
     `<input class="search" placeholder="Passwörter durchsuchen" value="${esc(filter)}">` +
     (list.length ? list.map(e => `<div class="item" data-id="${esc(e.id)}"><span class="fav">${esc(letter(e.host))}</span>
       <div class="txt"><div>${esc(e.host)}</div><small>${esc(e.username || '(ohne Benutzername)')}</small>${e.leaked ? '<small class="err">In Datenlecks gefunden – ändere dieses Passwort</small>' : ''}<small class="pw-shown" hidden></small></div>
-      <button class="btn" data-act="show" style="height:36px;padding:0 10px">Zeigen</button><button class="btn" data-act="copy" style="height:36px;padding:0 10px">Kopieren</button>
+      <button class="btn${e.totp ? ' on' : ''}" data-act="otp" style="height:36px;padding:0 10px" aria-label="Zwei-Faktor-Code">2FA</button><button class="btn" data-act="show" style="height:36px;padding:0 10px">Zeigen</button><button class="btn" data-act="copy" style="height:36px;padding:0 10px">Kopieren</button>
       <button class="ib" data-act="del" aria-label="Löschen">✕</button></div>`).join('')
     : `<p class="empty">${all.length ? 'Keine Treffer.' : 'Noch keine Passwörter. Wenn du dich auf einer Seite anmeldest, fragt Sakura, ob es das Passwort speichern soll.'}</p>`);
   bind();
@@ -451,6 +451,41 @@ async function passwords(filter = '') {
     const b = e.target.closest('[data-act]'); if (!b) return;
     const row = b.closest('.item'), id = row.dataset.id;
     if (b.dataset.act === 'copy') { if (await api.call('pwCopy', id)) b.textContent = 'Kopiert'; else passwords(); }
+    if (b.dataset.act === 'otp') {
+      const T = (x, ...v) => (window.SakuraI18n ? SakuraI18n.t(x, ...v) : x.replace(/\{(\d)\}/g, (m, i) => v[i]));
+      const out = row.querySelector('.pw-shown');
+      const entry = all.find(x => x.id === id);
+      clearInterval(window.__otpTimer);
+      if (entry && entry.totp) {
+        if (!out.hidden && out.dataset.otp) { out.hidden = true; out.dataset.otp = ''; return; }
+        const c = await api.call('pwTotpCopy', id); if (!c) { passwords(); return; }
+        out.dataset.otp = '1'; out.hidden = false;
+        const draw = cc => { out.innerHTML = `<b style="font:600 17px monospace;color:var(--sakura);letter-spacing:.06em">${esc(cc.code.replace(/^(\d{3})(\d+)$/, '$1 $2'))}</b> · ${esc(T('noch {0} s', cc.left))} · ${esc(T('kopiert'))} · <a href="#" data-otp-del style="color:var(--usuzumi)">${esc(T('Schlüssel entfernen'))}</a>`; };
+        draw(c);
+        window.__otpTimer = setInterval(async () => { if (out.hidden || !out.isConnected) { clearInterval(window.__otpTimer); return; } const n = await api.call('pwTotpCode', id); if (n) draw(n); }, 1000);
+        out.onclick = async ev => { if (!ev.target.closest('[data-otp-del]')) return; ev.preventDefault(); clearInterval(window.__otpTimer);
+          if (confirm(T('Zwei-Faktor-Schlüssel für dieses Konto entfernen? Den Code bekommst du dann nur noch über deine andere App.'))) { await api.call('pwTotpSet', { id, text: '' }); passwords(); } };
+        return;
+      }
+      const form = document.createElement('div');
+      form.style.cssText = 'padding:10px 8px;border-bottom:1px solid var(--line)';
+      form.innerHTML = `<p style="margin:0 0 8px;font-size:14px;color:var(--usuzumi)">Schalte auf der Webseite die Zwei-Faktor-Anmeldung mit einer „Authenticator-App“ ein. Scanne dann den QR-Code oder füge den Schlüssel darunter ein – Sakura erzeugt danach die Codes.</p>
+        <input name="k" placeholder="Schlüssel, z. B. JBSW Y3DP EHPK 3PXP" spellcheck="false" autocomplete="off" style="width:100%">
+        <p class="err" hidden></p>
+        <div class="row" style="gap:8px;margin-top:8px;justify-content:flex-start"><button class="btn" data-x="scan">QR-Code scannen</button><button class="btn" data-x="cancel">Abbrechen</button><button class="btn primary" data-x="save">Speichern</button></div>`;
+      row.after(form);
+      const save = async text => {
+        const r = await api.call('pwTotpSet', { id, text });
+        if (r && r.error) { const m = form.querySelector('.err'); m.textContent = r.error; m.hidden = false; return; }
+        passwords();
+      };
+      form.onclick = async ev => {
+        const x = ev.target.dataset.x; ev.stopPropagation();
+        if (x === 'cancel') passwords();
+        if (x === 'save') save(form.querySelector('[name=k]').value);
+        if (x === 'scan') { const r = await api.call('syncScan'); if (typeof r === 'string' && r) save(r); else if (r && r.error) { const m = form.querySelector('.err'); m.textContent = r.error; m.hidden = false; } }
+      };
+    }
     if (b.dataset.act === 'show') {
       const out = row.querySelector('.pw-shown');
       if (!out.hidden) { out.hidden = true; out.textContent = ''; b.textContent = 'Zeigen'; return; }

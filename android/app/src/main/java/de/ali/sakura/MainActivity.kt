@@ -94,7 +94,28 @@ class MainActivity : ComponentActivity() {
   scan();
   var mo = new MutationObserver(scan); mo.observe(document.documentElement, { childList: true, subtree: true });
   setTimeout(function () { mo.disconnect(); }, 15000);
+  // Zwei-Faktor-Code: Sakura bietet beim Tippen in ein Code-Feld den Code an
+  var OTP = /one-time|otp|totp|2fa|mfa|two.?factor|verif|security.?code|auth.*code|einmal|bestätigungs|sicherheitscode|^code$|pin.?code/i, otpAsked = null;
+  document.addEventListener('focusin', function (e) {
+    var el = e.target;
+    if (!(el instanceof HTMLInputElement) || el.type === 'password' || el === otpAsked) return;
+    var hint = [el.name, el.id, el.placeholder, el.getAttribute('aria-label')].join(' ');
+    if (/one-time-code/.test(el.autocomplete || '') || (OTP.test(hint) && (el.maxLength < 0 || el.maxLength <= 10)) || (el.maxLength === 1 && el.inputMode === 'numeric')) { otpAsked = el; send({ t: 'otp' }); }
+  }, true);
 })();"""
+        /** Zwei-Faktor-Code einfügen – auch in einzelne Kästchen (ein Feld pro Ziffer) */
+        const val OTP_FILL_JS = """function (code) {
+  var setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+  var put = function (el, v) { el.focus(); setter.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
+  var f = document.activeElement instanceof HTMLInputElement ? document.activeElement : document.querySelector('input[autocomplete=one-time-code]');
+  if (!f) return;
+  if (f.maxLength === 1) {
+    var scope = f.form || f.parentElement.parentElement || document;
+    var boxes = Array.prototype.filter.call(scope.querySelectorAll('input'), function (i) { return i.maxLength === 1 && i.offsetParent !== null; });
+    var start = Math.max(0, boxes.indexOf(f));
+    code.split('').forEach(function (d, i) { if (boxes[start + i]) put(boxes[start + i], d); });
+  } else put(f, code);
+}"""
         /** Benutzername und Passwort einfügen (wie Tippen, damit die Seite es mitbekommt) */
         const val PW_FILL_JS = """function (u, pw) {
   var vis = function (x) { return x.offsetParent !== null; };
@@ -1886,6 +1907,20 @@ class MainActivity : ComponentActivity() {
                 .put("manager", store.prefs().optBoolean("passwordManager", true)).put("sync", store.prefs().optBoolean("passwordSync", true)).put("syncOn", sync.configured))
             "pwUnlock" -> unlockPasswords { ok -> send(ok) }
             "pwList" -> send(if (System.currentTimeMillis() < pwUnlockedUntil) vault.list() else JSONObject().put("locked", true))
+            "pwTotpSet" -> {
+                if (System.currentTimeMillis() >= pwUnlockedUntil) { send(JSONObject().put("locked", true)); return }
+                val err = vault.setTotp(obj.optString("id"), obj.optString("text").take(1000))
+                send(if (err == null) JSONObject().put("ok", true) else JSONObject().put("error", err))
+            }
+            "pwTotpCode" -> {
+                val c = if (System.currentTimeMillis() < pwUnlockedUntil) vault.totpCode(str) else null
+                send(c?.let { JSONObject().put("code", it.first).put("left", it.second) })
+            }
+            "pwTotpCopy" -> {
+                val c = if (System.currentTimeMillis() < pwUnlockedUntil) vault.totpCode(str) else null
+                if (c != null) (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Sakura", c.first))
+                send(c?.let { JSONObject().put("code", it.first).put("left", it.second) })
+            }
             "pwCopy", "pwReveal" -> {
                 val e = if (System.currentTimeMillis() < pwUnlockedUntil) vault.reveal(str) else null
                 if (e != null && msg.optString("cmd") == "pwCopy") {
@@ -2130,6 +2165,18 @@ class MainActivity : ComponentActivity() {
                         val e = accounts[i]
                         if (PasswordVault.originOf(tab.web.url) != origin) return@setItems
                         tab.web.evaluateJavascript("($PW_FILL_JS)(${JSONObject.quote(e.optString("username"))}, ${JSONObject.quote(e.optString("password"))})", null)
+                    }
+                    .setNegativeButton("Nicht jetzt", null).show().also { I18n.dialog(it) }
+            }
+            "otp" -> {
+                val accounts = vault.totpAccountsFor(origin)
+                if (accounts.isEmpty() || tab !== active) return
+                val names = accounts.map { I18n.t("Code einfügen") + (it.optString("username").takeIf { u -> u.isNotEmpty() }?.let { u -> " – $u" } ?: "") }.toTypedArray()
+                AlertDialog.Builder(this).setTitle(I18n.t("Zwei-Faktor-Code für {0}", host))
+                    .setItems(names) { _, i ->
+                        if (PasswordVault.originOf(tab.web.url) != origin) return@setItems
+                        val c = vault.totpCode(accounts[i].optString("id"), origin) ?: return@setItems
+                        tab.web.evaluateJavascript("($OTP_FILL_JS)(${JSONObject.quote(c.first)})", null)
                     }
                     .setNegativeButton("Nicht jetzt", null).show().also { I18n.dialog(it) }
             }

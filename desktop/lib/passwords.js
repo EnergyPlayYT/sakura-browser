@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const M = require('./model');
+const TOTP = require('./totp');
 
 const MAX_ENTRIES = 5000;
 
@@ -65,7 +66,7 @@ class Vault {
   list() {
     this.load();
     return this.entries
-      .map(e => ({ id: e.id, origin: e.origin, host: hostOf(e.origin), username: e.username, updatedAt: e.updatedAt, lastUsed: e.lastUsed || 0, leaked: e.leaked || 0 }))
+      .map(e => ({ id: e.id, origin: e.origin, host: hostOf(e.origin), username: e.username, updatedAt: e.updatedAt, lastUsed: e.lastUsed || 0, leaked: e.leaked || 0, totp: !!e.totp }))
       .sort((a, b) => a.host.localeCompare(b.host, 'de') || a.username.localeCompare(b.username, 'de'));
   }
 
@@ -126,6 +127,34 @@ class Vault {
     this.changed();
   }
 
+  /** Zwei-Faktor-Schlüssel setzen ('' = entfernen). Ergebnis: true oder Fehlermeldung */
+  setTotp(id, text) {
+    this.load();
+    const e = this.entries.find(x => x.id === id);
+    if (!e) return 'Eintrag nicht gefunden.';
+    if (!text) delete e.totp;
+    else {
+      const cfg = TOTP.parse(text);
+      if (!cfg) return 'Das ist kein gültiger Schlüssel. Er steht unter dem QR-Code, meist als „Schlüssel“ oder „Setup-Key“ (Buchstaben A–Z und Zahlen 2–7).';
+      e.totp = TOTP.store(cfg);
+    }
+    e.updatedAt = Date.now();
+    this.save();
+    this.changed();
+    return true;
+  }
+  /** Aktueller Code eines Eintrags – nur wenn die Seite genau passt (oder ohne Seite für die Verwaltung) */
+  totpCode(id, url) {
+    const e = this.reveal(id, url);
+    return e && e.totp ? TOTP.code(e.totp) : null;
+  }
+  /** Konten einer Seite mit Zwei-Faktor-Code – nur Benutzernamen */
+  totpAccountsFor(url) {
+    this.load();
+    const o = originOf(url);
+    return o ? this.entries.filter(e => e.origin === o && e.totp).map(e => ({ id: e.id, username: e.username })) : [];
+  }
+
   /** Alle gespeicherten Passwörter löschen (die Liste „Nie speichern“ bleibt) */
   clear() { this.load(); for (const e of this.entries) this.tomb(e.id); this.entries = []; this.save(); this.changed(); }
 
@@ -140,7 +169,7 @@ class Vault {
     this.load();
     const cut = Date.now() - 60 * 864e5;
     this.tombs = this.tombs.filter(t => (t.updatedAt || 0) > cut);
-    return [...this.entries.map(e => ({ id: e.id, origin: e.origin, username: e.username, password: e.password, createdAt: e.createdAt || e.updatedAt, updatedAt: e.updatedAt || 0 })), ...this.tombs];
+    return [...this.entries.map(e => ({ id: e.id, origin: e.origin, username: e.username, password: e.password, ...(e.totp ? { totp: e.totp } : {}), createdAt: e.createdAt || e.updatedAt, updatedAt: e.updatedAt || 0 })), ...this.tombs];
   }
   /** Zusammengeführte Liste übernehmen. Ergebnis: Anzahl Änderungen */
   applySync(list) {
@@ -159,7 +188,7 @@ class Vault {
       if (!originOf(it.origin) || typeof it.password !== 'string' || !it.password) continue;
       if (this.tombs.some(t => t.id === it.id && (t.updatedAt || 0) >= (it.updatedAt || 0))) continue;
       if (cur) {
-        if ((it.updatedAt || 0) > (cur.updatedAt || 0)) { Object.assign(cur, { origin: it.origin, username: String(it.username || ''), password: it.password, updatedAt: it.updatedAt, leaked: 0 }); n++; }
+        if ((it.updatedAt || 0) > (cur.updatedAt || 0)) { Object.assign(cur, { origin: it.origin, username: String(it.username || ''), password: it.password, updatedAt: it.updatedAt, leaked: 0 }); if (typeof it.totp === 'string' && it.totp) cur.totp = it.totp.slice(0, 400); else delete cur.totp; n++; }
         continue;
       }
       // Gleiches Konto auf zwei Geräten getrennt gespeichert: neueren Eintrag behalten, den anderen begraben
@@ -169,7 +198,7 @@ class Vault {
         else { this.tombs.push({ id: it.id, deleted: true, updatedAt: Date.now() }); continue; }
       }
       if (this.entries.length >= MAX_ENTRIES) continue;
-      this.entries.push({ id: it.id, origin: it.origin, username: String(it.username || '').slice(0, 300), password: it.password.slice(0, 1000), createdAt: it.createdAt || it.updatedAt, updatedAt: it.updatedAt || Date.now() });
+      this.entries.push({ id: it.id, origin: it.origin, username: String(it.username || '').slice(0, 300), password: it.password.slice(0, 1000), ...(typeof it.totp === 'string' && it.totp ? { totp: it.totp.slice(0, 400) } : {}), createdAt: it.createdAt || it.updatedAt, updatedAt: it.updatedAt || Date.now() });
       n++;
     }
     if (n || this.tombs.length !== tombsBefore) { try { this.save(); } catch {} }

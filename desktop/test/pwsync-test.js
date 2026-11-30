@@ -47,6 +47,21 @@ const safe = {
   await pc.sync.syncNow(); await handy.sync.syncNow(); await pc.sync.syncNow();
   assert(!handy.vault.list().some(e => e.host === 'login.example'), 'gelöscht am Handy');
   assert(!pc.vault.list().some(e => e.host === 'login.example'), 'bleibt gelöscht');
+  // Zwei-Faktor-Schlüssel reist mit (PC → Handy), Code ist auf beiden Geräten gleich, Entfernen kommt auch an
+  await new Promise(r => setTimeout(r, 5));
+  const shop = pc.vault.list().find(e => e.host === 'shop.example');
+  assert.equal(pc.vault.setTotp(shop.id, 'JBSW Y3DP EHPK 3PXP'), true);
+  assert.notEqual(pc.vault.setTotp(shop.id, 'kein schlüssel'), true, 'ungültiger Schlüssel abgelehnt');
+  await pc.sync.syncNow(); await handy.sync.syncNow(); await pc.sync.syncNow();
+  const hs = handy.vault.list().find(e => e.host === 'shop.example');
+  assert(hs.totp, 'Schlüssel am Handy');
+  assert.equal(handy.vault.totpCode(hs.id).code, pc.vault.totpCode(shop.id).code, 'gleicher Code');
+  assert.deepEqual(handy.vault.totpAccountsFor('https://shop.example/login').map(a => a.id), [hs.id]);
+  assert.equal(handy.vault.totpCode(hs.id, 'https://andere.example/'), null, 'nur auf der richtigen Seite');
+  await new Promise(r => setTimeout(r, 5));
+  pc.vault.setTotp(shop.id, '');
+  await pc.sync.syncNow(); await handy.sync.syncNow();
+  assert(!handy.vault.list().find(e => e.host === 'shop.example').totp, 'Entfernen kommt an');
   // Passwort-Abgleich aus → Gerät reicht Passwörter unverändert weiter
   handy.store.setPrefs({ passwordSync: false });
   const before = handy.vault.list().length;

@@ -1473,6 +1473,8 @@ async function renderWatches() {
 api.on('watches-changed', () => { if (panelKind === 'watches') renderWatches(); });
 
 // ------------------------------------------------------------ Passwörter
+let otpTimer = null;
+const T = (t, ...v) => (window.SakuraI18n ? SakuraI18n.t(t, ...v) : t.replace(/\{(\d)\}/g, (m, i) => v[i]));
 async function renderPasswords(filter = '', note = null) {
   const body = $('#panel-body');
   const d = await api.call('pwList');
@@ -1500,6 +1502,7 @@ async function renderPasswords(filter = '', note = null) {
           <small class="pw-val" hidden></small></div>
         <button class="icon small" data-act="show" title="Passwort anzeigen"><svg><use href="#i-eye"/></svg></button>
         <button class="icon small" data-act="copy" title="Passwort kopieren"><svg><use href="#i-copy"/></svg></button>
+        <button class="icon small${e.totp ? ' on' : ''}" data-act="otp" title="${e.totp ? 'Zwei-Faktor-Code anzeigen und kopieren' : 'Zwei-Faktor-Code einrichten'}"><svg><use href="#i-key"/></svg></button>
         <button class="icon small" data-act="edit" title="Bearbeiten"><svg><use href="#i-edit"/></svg></button>
         <button class="icon small" data-act="del" title="Löschen"><svg><use href="#i-trash"/></svg></button></div>`).join('')
       : `<p class="p-empty">${d.entries.length ? 'Keine Treffer.' : 'Noch keine Passwörter. Melde dich auf einer Seite an – Sakura fragt dann, ob es das Passwort speichern soll. Oder importiere sie aus Chrome, Edge oder Firefox.'}</p>`}
@@ -1525,6 +1528,42 @@ async function renderPasswords(filter = '', note = null) {
     }
     if (b.dataset.act === 'copy') { await api.call('pwCopy', id); b.title = 'Kopiert – wird nach 30 Sekunden gelöscht'; b.classList.add('done'); }
     if (b.dataset.act === 'del') { if (await uiConfirm('Dieses Passwort löschen?', 'Löschen', true)) { await api.call('pwDelete', id); renderPasswords(s.value); } }
+    if (b.dataset.act === 'otp') {
+      const entry = d.entries.find(x => x.id === id);
+      if (entry.totp) {
+        // Code zeigen (läuft mit) und kopieren
+        const v = row.querySelector('.pw-val');
+        clearInterval(otpTimer);
+        if (!v.hidden && v.dataset.otp) { v.hidden = true; v.dataset.otp = ''; return; }
+        const c = await api.call('pwTotpCopy', id);
+        if (!c || c.locked) return;
+        v.dataset.otp = '1'; v.hidden = false;
+        const draw = cc => { v.innerHTML = `<b class="otp">${esc(cc.code.replace(/^(\d{3})(\d+)$/, '$1 $2'))}</b> · ${esc(T('noch {0} s', cc.left))} · ${esc(T('kopiert'))} · <a href="#" data-otp-del>${esc(T('Schlüssel entfernen'))}</a>`; };
+        draw(c);
+        otpTimer = setInterval(async () => { if (v.hidden || !v.isConnected) { clearInterval(otpTimer); return; } const n = await api.call('pwTotpCode', id); if (n && !n.locked) draw(n); }, 1000);
+        v.onclick = async ev => { if (!ev.target.closest('[data-otp-del]')) return; ev.preventDefault(); clearInterval(otpTimer);
+          if (await uiConfirm('Zwei-Faktor-Schlüssel für dieses Konto entfernen? Den Code bekommst du dann nur noch über deine andere App.', 'Entfernen', true)) { await api.call('pwTotpSet', { id, text: '' }); renderPasswords(s.value); } };
+        return;
+      }
+      const form = document.createElement('div');
+      form.className = 'p-edit';
+      form.innerHTML = `<p class="pw-hint" style="margin:0 0 6px">Schalte auf der Webseite die Zwei-Faktor-Anmeldung mit einer „Authenticator-App“ ein. Unter dem QR-Code steht ein Schlüssel – füge ihn hier ein. Sakura erzeugt dann die Codes.</p>
+        <input name="k" placeholder="Schlüssel, z. B. JBSW Y3DP EHPK 3PXP" aria-label="Schlüssel" spellcheck="false" autocomplete="off">
+        <p class="msg-error" hidden></p>
+        <div class="row"><button class="btn" data-x="cancel">Abbrechen</button><button class="btn primary" data-x="save">Speichern</button></div>`;
+      row.replaceWith(form);
+      form.querySelector('input').focus();
+      form.onclick = async ev => {
+        const x = ev.target.dataset.x;
+        ev.stopPropagation();
+        if (x === 'cancel') renderPasswords(s.value);
+        if (x === 'save') {
+          const r = await api.call('pwTotpSet', { id, text: form.querySelector('[name=k]').value });
+          if (r && r.error) { const m = form.querySelector('.msg-error'); m.textContent = r.error; m.hidden = false; return; }
+          renderPasswords(s.value);
+        }
+      };
+    }
     if (b.dataset.act === 'edit') {
       const entry = d.entries.find(x => x.id === id);
       const form = document.createElement('div');

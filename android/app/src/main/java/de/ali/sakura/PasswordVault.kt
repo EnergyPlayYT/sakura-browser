@@ -70,7 +70,7 @@ class PasswordVault(ctx: Context) {
     /** Liste ohne Passwörter */
     fun list(): JSONArray = JSONArray(entries.map { e ->
         JSONObject().put("id", e.optString("id")).put("origin", e.optString("origin")).put("host", hostOf(e.optString("origin")))
-            .put("username", e.optString("username")).put("updatedAt", e.optLong("updatedAt")).put("leaked", e.optInt("leaked", 0))
+            .put("username", e.optString("username")).put("updatedAt", e.optLong("updatedAt")).put("leaked", e.optInt("leaked", 0)).put("totp", e.optString("totp").isNotEmpty())
     }.sortedWith(compareBy<JSONObject>({ it.optString("host") }, { it.optString("username") })))
 
     fun count() = entries.size
@@ -107,6 +107,21 @@ class PasswordVault(ctx: Context) {
         return JSONObject().put("checked", entries.size).put("leaked", leaked)
     }
 
+    /** Zwei-Faktor-Schlüssel setzen ("" = entfernen). Ergebnis: null = gut, sonst Fehlermeldung */
+    fun setTotp(id: String, text: String): String? {
+        val e = entries.firstOrNull { it.optString("id") == id } ?: return I18n.t("Eintrag nicht gefunden.")
+        if (text.isBlank()) e.remove("totp")
+        else e.put("totp", Totp.store(Totp.parse(text) ?: return I18n.t("Das ist kein gültiger Schlüssel. Er steht unter dem QR-Code, meist als „Schlüssel“ oder „Setup-Key“ (Buchstaben A–Z und Zahlen 2–7).")))
+        e.put("updatedAt", System.currentTimeMillis())
+        changed(); return null
+    }
+    fun totpCode(id: String, origin: String? = null): Pair<String, Int>? {
+        val e = entries.firstOrNull { it.optString("id") == id } ?: return null
+        if (origin != null && e.optString("origin") != origin) return null
+        return e.optString("totp").takeIf { it.isNotEmpty() }?.let { Totp.code(it) }
+    }
+    fun totpAccountsFor(origin: String): List<JSONObject> = entries.filter { it.optString("origin") == origin && it.optString("totp").isNotEmpty() }
+
     fun remove(id: String) {
         if (entries.removeAll { it.optString("id") == id }) { tomb(id); changed() }
     }
@@ -119,6 +134,7 @@ class PasswordVault(ctx: Context) {
         return JSONArray(entries.map { e ->
             JSONObject().put("id", e.optString("id")).put("origin", e.optString("origin")).put("username", e.optString("username"))
                 .put("password", e.optString("password")).put("createdAt", e.optLong("createdAt", e.optLong("updatedAt"))).put("updatedAt", e.optLong("updatedAt"))
+                .also { o -> e.optString("totp").takeIf { it.isNotEmpty() }?.let { o.put("totp", it) } }
         } + tombs)
     }
 
@@ -140,7 +156,11 @@ class PasswordVault(ctx: Context) {
             if (!origin.startsWith("http") || pw.isEmpty()) continue
             if (tombs.any { t -> t.optString("id") == id && t.optLong("updatedAt") >= at }) continue
             if (cur != null) {
-                if (at > cur.optLong("updatedAt")) { cur.put("origin", origin).put("username", it.optString("username")).put("password", pw).put("updatedAt", at); n++ }
+                if (at > cur.optLong("updatedAt")) {
+                    cur.put("origin", origin).put("username", it.optString("username")).put("password", pw).put("updatedAt", at)
+                    if (it.optString("totp").isNotEmpty()) cur.put("totp", it.optString("totp").take(400)) else cur.remove("totp")
+                    n++
+                }
                 continue
             }
             val twin = entries.firstOrNull { e -> e.optString("origin") == origin && e.optString("username") == it.optString("username") }
@@ -149,7 +169,8 @@ class PasswordVault(ctx: Context) {
                 else { tombs.add(JSONObject().put("id", id).put("deleted", true).put("updatedAt", System.currentTimeMillis())); continue }
             }
             entries.add(JSONObject().put("id", id).put("origin", origin).put("username", it.optString("username").take(300))
-                .put("password", pw.take(1000)).put("createdAt", it.optLong("createdAt", at)).put("updatedAt", at))
+                .put("password", pw.take(1000)).put("createdAt", it.optLong("createdAt", at)).put("updatedAt", at)
+                .also { o -> it.optString("totp").takeIf { t -> t.isNotEmpty() }?.let { t -> o.put("totp", t.take(400)) } })
             n++
         }
         if (n > 0 || tombs.size != tombsBefore) save()

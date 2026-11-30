@@ -3133,6 +3133,16 @@ const uiCommands = {
   },
   pwUpdate: (w, { id, patch }) => { try { vault.update(String(id), patch || {}); return { ok: true }; } catch (e) { return { error: e.message }; } },
   pwDelete: (w, id) => { vault.remove(String(id)); return true; },
+  // Zwei-Faktor-Codes (lib/totp.js)
+  pwTotpSet: (w, { id, text } = {}) => { const r = vault.setTotp(String(id), String(text || '').slice(0, 1000)); return r === true ? { ok: true } : { error: r }; },
+  pwTotpCode: (w, id) => vault.totpCode(String(id)),
+  pwTotpCopy: (w, id) => {
+    const c = vault.totpCode(String(id));
+    if (!c) return false;
+    clipboard.writeText(c.code);
+    setTimeout(() => { if (clipboard.readText() === c.code) clipboard.writeText(''); }, 30000);
+    return c;
+  },
   pwImport: async w => {
     const r = await dialog.showOpenDialog(w.win, { title: 'Passwort-Export wählen (CSV)', properties: ['openFile'], filters: [{ name: 'CSV-Datei', extensions: ['csv'] }] });
     if (r.canceled || !r.filePaths[0]) return null;
@@ -3830,7 +3840,7 @@ const SETTINGS_COMMANDS = new Set([
 ]);
 
 // PIN-Sperre: diese Befehle liefern nur { locked: true }, solange gesperrt ist
-for (const k of ['history', 'removeHistory', 'pwList', 'pwReveal', 'pwCopy', 'pwUpdate', 'pwDelete', 'pwImport', 'pwCheck', 'pwClear']) {
+for (const k of ['history', 'removeHistory', 'pwList', 'pwReveal', 'pwCopy', 'pwUpdate', 'pwDelete', 'pwImport', 'pwCheck', 'pwClear', 'pwTotpSet', 'pwTotpCode', 'pwTotpCopy']) {
   const fn = uiCommands[k];
   uiCommands[k] = (w, arg) => pinLock && pinLock.locked() ? { locked: true } : fn(w, arg);
 }
@@ -4077,6 +4087,17 @@ app.whenReady().then(async () => {
     if (!f || typeof href !== 'string' || !/^https?:\/\//i.test(href) || href.length > 4000) return;
     if (store.prefs().linkPreview === false) return;
     f.t.w.openLinkPreview(href, f.t.view.webContents.session);
+  });
+  // Zwei-Faktor-Code auf der Seite einfügen: welche Konten haben einen Code? Code nur nach echtem Klick
+  ipcMain.handle('otp-accounts', e => {
+    if (store.prefs().passwordManager === false || streamerActive() || !tabOfSender(e.sender) || (pinLock && pinLock.locked())) return [];
+    return vault.available ? vault.totpAccountsFor(e.senderFrame ? e.senderFrame.url : '') : [];
+  });
+  ipcMain.handle('otp-fill', (e, id) => {
+    const f = tabOfSender(e.sender);
+    if (!f || store.prefs().passwordManager === false || !(f.t.lastInput && Date.now() - f.t.lastInput < 3000) || !vault.available || (pinLock && pinLock.locked())) return null;
+    const c = vault.totpCode(String(id), e.senderFrame ? e.senderFrame.url : '');
+    return c ? c.code : null;
   });
   ipcMain.handle('pw-gen-ok', e => store.prefs().passwordManager !== false && !!tabOfSender(e.sender));
   ipcMain.handle('pw-fill', (e, id) => {
