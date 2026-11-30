@@ -3,11 +3,12 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// Eine Versionsnummer für beide Apps: kommt aus desktop/package.json (z. B. 1.4.2 → versionCode 10402)
+// Eine Versionsnummer für beide Apps: kommt aus desktop/package.json (z. B. 1.4.2 → versionCode 1040002).
+// Platz für bis zu 9999 Zwischenversionen – 1.1.0 (1010000) ist so größer als 1.0.150 (früher 10150).
 val sakuraVersion: String = Regex("\"version\"\\s*:\\s*\"([0-9.]+)\"")
     .find(rootProject.file("../desktop/package.json").readText())?.groupValues?.get(1) ?: "1.0.0"
 val sakuraVersionCode: Int = sakuraVersion.split(".").map { it.toIntOrNull() ?: 0 }
-    .let { (it.getOrElse(0) { 0 } * 10000) + (it.getOrElse(1) { 0 } * 100) + it.getOrElse(2) { 0 } }
+    .let { (it.getOrElse(0) { 0 } * 1_000_000) + (it.getOrElse(1) { 0 } * 10_000) + it.getOrElse(2) { 0 } }
 
 // Hintergrundbilder der Startseite liegen nur einmal im Repo (desktop/backgrounds) –
 // beim Bauen werden sie als assets/backgrounds/ in die App kopiert.

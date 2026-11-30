@@ -141,4 +141,4 @@ Vorbild ist der „Beta Browser“ (https://beta-browser.de/). Jede Etappe wird 
 - [x] Controller-Steuerung (PC und Handy).
 - [x] Android-TV: Sakura mit der TV-Fernbedienung bedienen.
 - [x] Microsoft Store: Texte, Sprachen und Bilder aktualisieren.
-- [ ] Version 1.1.0 veröffentlichen.
+- [x] Version 1.1.0 veröffentlichen.
