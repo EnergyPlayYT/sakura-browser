@@ -159,7 +159,9 @@ async function applyTheme(p) {
 applyTheme();
 
 function route() {
-  const k = (location.hash || '#bookmarks').slice(1);
+  let k = (location.hash || '#bookmarks').slice(1);
+  // #settings-bar: Einstellungen öffnen und zur Leiste springen (langes Drücken auf einen Knopf unten)
+  if (k === 'settings-bar') { k = 'settings'; window.__jumpBar = true; }
   main.classList.remove('enter'); void main.offsetWidth; main.classList.add('enter'); // sanft einblenden beim Reiterwechsel
   for (const a of document.querySelectorAll('nav a')) a.classList.toggle('on', a.id === 't-' + k);
   if (k.startsWith('read-')) { for (const a of document.querySelectorAll('nav a')) a.classList.toggle('on', a.id === 't-readlist'); clearTimeout(dlTimer); readItem(k.slice(5)); return; }
@@ -231,6 +233,42 @@ async function sessions() {
     if (b.dataset.act === 'open') api.call('sessionOpen', id);
     if (b.dataset.act === 'del') { await api.call('sessionRemove', id); sessions(); }
   };
+}
+
+// ---------------- Leiste unten: bis zu 6 Knöpfe nach Wahl, Adressleiste oben oder unten
+async function bindBar() {
+  const sec = $('#bar-sec'); if (!sec) return;
+  const d = await api.call('barGet'); if (!d) return;
+  const T = (x, ...v) => (window.SakuraI18n ? SakuraI18n.t(x, ...v) : x.replace(/\{(\d)\}/g, (m, i) => v[i]));
+  const label = id => T((d.all.find(a => a.id === id) || { label: id }).label);
+  const draw = () => {
+    const on = d.buttons, off = d.all.map(a => a.id).filter(id => !on.includes(id));
+    sec.innerHTML = `<h2>Leiste und Adressleiste</h2>
+      <label class="f">Adressleiste<select id="bar-pos"><option value="top">Oben</option><option value="bottom">Unten (über den Knöpfen)</option></select></label>
+      <p>Knöpfe in der Leiste unten – höchstens 6. Das Menü bleibt immer dabei. Tipp: einen Knopf gedrückt halten öffnet diese Einstellung.</p>
+      <p style="color:var(--sakura);font-size:13px">${esc(T('{0} von 6', on.length))}</p>
+      ${on.map((id, i) => `<div class="item bar-on" data-id="${esc(id)}"><div class="txt"><div>${esc(label(id))}</div></div>
+        <button class="ib" data-act="up" aria-label="Nach oben"${i === 0 ? ' disabled' : ''}>↑</button><button class="ib" data-act="down" aria-label="Nach unten"${i === on.length - 1 ? ' disabled' : ''}>↓</button>
+        ${id === 'menu' ? '<span style="width:36px"></span>' : '<button class="ib" data-act="del" aria-label="Entfernen">✕</button>'}</div>`).join('')}
+      <details style="margin-top:10px"${on.length < 6 ? '' : ' hidden'}><summary style="cursor:pointer;color:var(--sakura)">Knopf hinzufügen</summary>
+        ${off.map(id => `<div class="item" data-id="${esc(id)}"><div class="txt"><div>${esc(label(id))}</div></div><button class="btn" data-act="add" style="height:34px;padding:0 12px">Hinzufügen</button></div>`).join('')}
+      </details>
+      <div class="row" style="justify-content:flex-start;margin-top:8px"><button class="btn" id="bar-reset">Standard wiederherstellen</button></div>`;
+    $('#bar-pos').value = d.addressBottom ? 'bottom' : 'top';
+    $('#bar-pos').onchange = e => save({ addressBottom: e.target.value === 'bottom' });
+    $('#bar-reset').onclick = () => save({ buttons: ['back', 'forward', 'home', 'tabs', 'menu'], addressBottom: false });
+  };
+  const save = async patch => { const r = await api.call('barSet', { buttons: d.buttons, ...patch }); if (r) { d.buttons = r.buttons; d.addressBottom = r.addressBottom; } draw(); };
+  sec.onclick = e => {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    const id = b.closest('.item').dataset.id, list = [...d.buttons], i = list.indexOf(id);
+    if (b.dataset.act === 'add' && list.length < 6) { list.splice(Math.max(0, list.indexOf('menu')), 0, id); save({ buttons: list }); }
+    if (b.dataset.act === 'del') { list.splice(i, 1); save({ buttons: list }); }
+    if (b.dataset.act === 'up' && i > 0) { [list[i - 1], list[i]] = [list[i], list[i - 1]]; save({ buttons: list }); }
+    if (b.dataset.act === 'down' && i < list.length - 1) { [list[i + 1], list[i]] = [list[i], list[i + 1]]; save({ buttons: list }); }
+  };
+  draw();
+  if (window.__jumpBar) { window.__jumpBar = false; sec.style.scrollMarginTop = '64px'; setTimeout(() => sec.scrollIntoView(), 150); }
 }
 
 // ---------------- Bildschirmzeit (wie am PC, bleibt nur auf diesem Handy)
@@ -751,6 +789,7 @@ async function settings() {
     <h2>Suche</h2>
     <label class="f">Suchmaschine<select id="engine">${p.engines.map(e => `<option value="${e}"${e === p.searchEngine ? ' selected' : ''}>${NAMES[e] || e}</option>`).join('')}</select></label>
   </section>
+  <section id="bar-sec"></section>
   <section id="design">
     <h2>Design</h2>
     <div class="themes folded">${(window.SakuraThemes ? SakuraThemes.list : []).map(t => `
@@ -838,6 +877,7 @@ async function settings() {
   $('#engine').onchange = e => api.call('setPrefs', { searchEngine: e.target.value });
   bindAniList();
   bindProfiles();
+  bindBar();
   $('#tw-emotes').onchange = e => api.call('setPrefs', { twitchEmotes: e.target.checked });
   const liveDraw = list => {
     const T = x => (window.SakuraI18n ? SakuraI18n.t(x) : x);

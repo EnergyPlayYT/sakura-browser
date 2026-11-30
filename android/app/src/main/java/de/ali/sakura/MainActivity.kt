@@ -385,6 +385,7 @@ class MainActivity : ComponentActivity() {
         findViewById<View>(R.id.findPrev).setOnClickListener { active?.web?.findNext(false) }
         findViewById<View>(R.id.findClose).setOnClickListener { closeFind() }
         setupSwipes()
+        applyBar()
 
         address.setOnEditorActionListener { _, action, _ ->
             if (action == EditorInfo.IME_ACTION_GO || action == EditorInfo.IME_ACTION_DONE) {
@@ -528,6 +529,81 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private var navSwipe: (Int) -> Unit = {}
+
+    // ---------- Untere Leiste anpassen: bis zu 6 Knöpfe nach Wahl, Adressleiste oben oder unten
+    private class BarAction(val id: String, val label: String, val icon: Int)
+    private val barActions = listOf(
+        BarAction("back", "Zurück", R.drawable.ic_back), BarAction("forward", "Vorwärts", R.drawable.ic_forward),
+        BarAction("home", "Startseite", R.drawable.ic_home), BarAction("tabs", "Tabs", 0), BarAction("menu", "Menü", R.drawable.ic_menu),
+        BarAction("newtab", "Neuer Tab", R.drawable.ic_plus), BarAction("private", "Neuer privater Tab", R.drawable.ic_private),
+        BarAction("reload", "Neu laden", R.drawable.ic_reload), BarAction("ki", "KI fragen", R.drawable.ic_ki),
+        BarAction("tempmail", "Wegwerf-E-Mail", R.drawable.ic_mail), BarAction("bookmarks", "Lesezeichen", R.drawable.ic_star),
+        BarAction("history", "Verlauf", R.drawable.ic_history), BarAction("readlist", "Leseliste und Notizen", R.drawable.ic_book),
+        BarAction("passwords", "Passwörter", R.drawable.ic_key), BarAction("downloads", "Downloads", R.drawable.ic_down),
+        BarAction("share", "Teilen", R.drawable.ic_share), BarAction("screenshot", "Bildschirmfoto", R.drawable.ic_camera),
+        BarAction("find", "Auf der Seite suchen", R.drawable.ic_search), BarAction("readaloud", "Vorlesen", R.drawable.ic_speaker),
+        BarAction("translate", "Seite übersetzen", R.drawable.ic_translate), BarAction("screentime", "Bildschirmzeit", R.drawable.ic_hourglass),
+        BarAction("focus", "Fokus-Modus", R.drawable.ic_focus))
+    private val BAR_DEFAULT = listOf("back", "forward", "home", "tabs", "menu")
+    private val fixedBarViews = HashMap<String, View>()
+
+    private fun barConfig(): JSONObject = store.data.optJSONObject("mobileBar") ?: JSONObject()
+    private fun barButtons(): List<String> {
+        val a = barConfig().optJSONArray("buttons")
+        var list = (if (a == null) BAR_DEFAULT else (0 until a.length()).map { a.optString(it) })
+            .filter { id -> barActions.any { it.id == id } }.distinct().take(6)
+        if ("menu" !in list) list = (if (list.size >= 6) list.take(5) else list) + "menu" // das Menü bleibt immer erreichbar
+        return list
+    }
+
+    private fun runBarAction(id: String) {
+        val t = active
+        when (id) {
+            "newtab" -> { newTab(NEWTAB); address.requestFocus() }
+            "private" -> newTab(NEWTAB, isPrivate = true)
+            "reload" -> t?.web?.reload()
+            "ki" -> showKi()
+            "tempmail", "bookmarks", "history", "readlist", "passwords", "downloads", "screentime", "focus" -> openManage(id)
+            "share" -> t?.let { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, it.title).putExtra(Intent.EXTRA_TEXT, realUrl(it)), I18n.t("Teilen"))) }
+            "screenshot" -> t?.let { if (realUrl(it).startsWith("http")) takeShot(it) else toast("Auf dieser Seite geht kein Bildschirmfoto.") }
+            "find" -> openFind()
+            "readaloud" -> t?.let { readAloud(it) }
+            "translate" -> t?.let { translate(it) }
+        }
+    }
+
+    /** Leiste nach der Einstellung aufbauen und die Adressleiste oben oder unten anordnen */
+    private fun applyBar() {
+        val bar = bottomBar as LinearLayout
+        if (fixedBarViews.isEmpty()) {
+            fixedBarViews["back"] = btnBack; fixedBarViews["forward"] = btnForward
+            fixedBarViews["home"] = findViewById(R.id.btnHome); fixedBarViews["tabs"] = findViewById(R.id.btnTabs); fixedBarViews["menu"] = findViewById(R.id.btnMenu)
+        }
+        bar.removeAllViews()
+        for (id in barButtons()) {
+            val a = barActions.first { it.id == id }
+            val v = fixedBarViews[id] ?: ImageButton(this).apply {
+                setImageResource(a.icon); setBackgroundResource(R.drawable.ripple); scaleType = ImageView.ScaleType.CENTER
+                setOnClickListener { runBarAction(id) }
+            }.also { fixedBarViews[id] = it }
+            v.contentDescription = I18n.t(a.label)
+            if (id != "tabs") v.setOnLongClickListener { openManage("settings-bar"); true } // gedrückt halten = Leiste anpassen
+            (v.parent as? ViewGroup)?.removeView(v)
+            bar.addView(v, LinearLayout.LayoutParams(0, -1, 1f))
+            onSwipe(v, navSwipe)
+        }
+        // Adressleiste oben (Standard) oder unten über den Knöpfen
+        val col = findViewById<LinearLayout>(R.id.column)
+        val bottom = barConfig().optBoolean("addressBottom", false)
+        val order = if (bottom) listOf<View>(content, findBar, progress, topBar, bottomBar) else listOf<View>(topBar, progress, content, findBar, bottomBar)
+        if ((0 until col.childCount).map { col.getChildAt(it) } != order) {
+            col.removeAllViews()
+            for (v in order) col.addView(v)
+        }
+        updateUi()
+    }
+
     private fun setupSwipes() {
         // Adressleiste: nach links wischen = nächster Tab, nach rechts = vorheriger (nur solange nicht getippt wird)
         val tabSwipe: (Int) -> Unit = { dir ->
@@ -541,7 +617,7 @@ class MainActivity : ComponentActivity() {
         onSwipe(address, tabSwipe)
         onSwipe(findViewById(R.id.addressBox), tabSwipe)
         // Untere Leiste: nach rechts wischen = zurück, nach links = vor
-        val navSwipe: (Int) -> Unit = { dir ->
+        navSwipe = { dir ->
             val w = active?.web
             if (w != null) {
                 if (dir > 0 && w.canGoBack()) w.goBack()
@@ -1841,6 +1917,15 @@ class MainActivity : ComponentActivity() {
                 val u = saveShot(str)
                 if (u != null) (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newUri(contentResolver, "Sakura", u))
                 send(u != null)
+            }
+            "barGet" -> send(JSONObject().put("buttons", JSONArray(barButtons())).put("addressBottom", barConfig().optBoolean("addressBottom", false))
+                .put("all", JSONArray(barActions.map { JSONObject().put("id", it.id).put("label", it.label) })))
+            "barSet" -> {
+                val list = obj.optJSONArray("buttons")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: barButtons()
+                store.data.put("mobileBar", JSONObject().put("buttons", JSONArray(list.filter { id -> barActions.any { it.id == id } }.distinct().take(6)))
+                    .put("addressBottom", if (obj.has("addressBottom")) obj.optBoolean("addressBottom") else barConfig().optBoolean("addressBottom", false)))
+                store.save(); applyBar()
+                send(JSONObject().put("buttons", JSONArray(barButtons())).put("addressBottom", barConfig().optBoolean("addressBottom", false)))
             }
             "screenTime" -> send(screenTime.summary())
             "screenTimeClear" -> { screenTime.clear(); send(true) }
