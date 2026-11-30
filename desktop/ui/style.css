@@ -13,7 +13,7 @@
   --sakura-rgb: 242, 179, 197;
   /* Die Farben überschreibt das gewählte Design (pages/themes.js) */
   --line: rgba(var(--washi-rgb), .09);
-  --mincho: "Yu Mincho", "YuMincho", "Hiragino Mincho ProN", "Noto Serif JP", "Noto Serif CJK JP", Georgia, serif;
+  --mincho: "Segoe UI Variable Display", "Segoe UI", Roboto, system-ui, -apple-system, sans-serif;
   --gothic: "Segoe UI Variable Text", "Segoe UI", "Yu Gothic UI", system-ui, sans-serif;
   --tabbar: 40px;
   --toolbar: 46px;

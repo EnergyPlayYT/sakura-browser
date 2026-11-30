@@ -75,7 +75,7 @@
     const st = document.createElement('style'); st.textContent = `
       .b{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:2147483647;display:flex;align-items:center;gap:6px;padding:6px 8px 6px 14px;border-radius:24px;
         background:rgba(28,26,51,.92);color:#EEE7E2;font:13px/1 "Segoe UI",system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.12);backdrop-filter:blur(14px)}
-      .s{width:22px;height:22px;display:grid;place-items:center;border-radius:6px;background:#D9566F;color:#fff;font:600 13px/1 serif;margin-right:4px}
+      .s{width:22px;height:22px;display:grid;place-items:center;border-radius:6px;background:#D9566F;color:#fff;font:600 13px/1 "Segoe UI Variable Display", "Segoe UI", Roboto, system-ui, -apple-system, sans-serif;margin-right:4px}
       span.l{color:#A59EB8;min-width:118px}
       button{all:unset;cursor:pointer;padding:7px 11px;border-radius:16px;background:rgba(238,231,226,.1)} button:hover{background:rgba(238,231,226,.18)}
       button.p{background:#F2B3C5;color:#16142A;font-weight:600}`;

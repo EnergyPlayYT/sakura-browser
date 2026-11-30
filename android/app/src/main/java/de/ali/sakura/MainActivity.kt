@@ -971,7 +971,7 @@ class MainActivity : ComponentActivity() {
         val dlg = Dialog(this)
         val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundResource(R.drawable.sheet_bg); setPadding(dp(10), dp(10), dp(10), dp(10)) }
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val title = TextView(this).apply { text = kiProvider().second; textSize = 17f; typeface = Typeface.SERIF; setTextColor(getColor(R.color.washi)); setPadding(dp(8), 0, 0, 0) }
+        val title = TextView(this).apply { text = kiProvider().second; textSize = 17f; typeface = Typeface.DEFAULT; setTextColor(getColor(R.color.washi)); setPadding(dp(8), 0, 0, 0) }
         bar.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
         fun chip(label: String, onClick: () -> Unit) = TextView(this).apply {
             text = I18n.t(label); textSize = 13.5f; setTextColor(getColor(R.color.washi)); setBackgroundResource(R.drawable.glass_card)
@@ -1051,7 +1051,7 @@ class MainActivity : ComponentActivity() {
         val host = Uri.parse(realUrl(t)).host
         val dlg = Dialog(this)
         val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundResource(R.drawable.sheet_bg); setPadding(dp(18), dp(14), dp(18), dp(18)) }
-        fun label(s: String, big: Boolean = false) = TextView(this).apply { text = s; setTextColor(getColor(if (big) R.color.washi else R.color.usuzumi)); textSize = if (big) 20f else 13.5f; if (big) typeface = Typeface.SERIF; setPadding(0, dp(if (big) 0 else 12), 0, dp(4)) }
+        fun label(s: String, big: Boolean = false) = TextView(this).apply { text = s; setTextColor(getColor(if (big) R.color.washi else R.color.usuzumi)); textSize = if (big) 20f else 13.5f; if (big) typeface = Typeface.DEFAULT; setPadding(0, dp(if (big) 0 else 12), 0, dp(4)) }
         fun slider(min: Int, max: Int, value: Int, fmt: (Int) -> String, onSet: (Int) -> Unit): View {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             val v = TextView(this).apply { text = fmt(value); setTextColor(getColor(R.color.washi)); textSize = 14f; minWidth = dp(56) }
@@ -2567,7 +2567,7 @@ class MainActivity : ComponentActivity() {
         for ((title, items) in sections) {
             list.addView(TextView(this).apply {
                 text = title
-                setTextColor(getColor(R.color.usuzumi)); textSize = 13f; typeface = Typeface.SERIF
+                setTextColor(getColor(R.color.usuzumi)); textSize = 13f; typeface = Typeface.DEFAULT
                 setPadding(dp(8), dp(12), 0, dp(6))
             })
             val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundResource(R.drawable.glass_card) }
@@ -2752,7 +2752,7 @@ class MainActivity : ComponentActivity() {
             text = "Tabs"
             contentDescription = "Tabs. Lange auf einen Tab drücken, um ihn zu gruppieren"
             textSize = 22f
-            typeface = Typeface.SERIF
+            typeface = Typeface.DEFAULT
             setTextColor(getColor(R.color.washi))
             setPadding(dp(8), 0, 0, dp(8))
         }
@@ -2798,7 +2798,7 @@ class MainActivity : ComponentActivity() {
                     header.addView(View(this).apply { setBackgroundColor(color) }, LinearLayout.LayoutParams(dp(12), dp(12)).apply { marginEnd = dp(10) })
                     header.addView(TextView(this).apply {
                         text = g.name.ifEmpty { "Unbenannte Gruppe" }
-                        setTextColor(color); textSize = 15f; typeface = Typeface.SERIF
+                        setTextColor(color); textSize = 15f; typeface = Typeface.DEFAULT
                     }, LinearLayout.LayoutParams(0, -2, 1f))
                     header.addView(TextView(this).apply {
                         text = (if (g.collapsed) "▸ " else "▾ ") + count
@@ -2823,7 +2823,7 @@ class MainActivity : ComponentActivity() {
                     text = if (shownUrl.isEmpty()) "桜" else (t.title.trim().firstOrNull()?.uppercase() ?: "?")
                     gravity = Gravity.CENTER
                     textSize = 14f
-                    typeface = Typeface.SERIF
+                    typeface = Typeface.DEFAULT
                     setTextColor(if (t.isPrivate) Color.WHITE else getColor(R.color.sakura))
                     background = android.graphics.drawable.GradientDrawable().apply {
                         cornerRadius = dp(10).toFloat(); setColor(if (t.isPrivate) getColor(R.color.beni) else 0x29F2B3C5)
