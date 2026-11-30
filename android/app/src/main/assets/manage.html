@@ -69,11 +69,12 @@
   .script .txt { flex: 1; min-width: 0; }
   textarea.code { min-height: 260px; font: 13px/1.45 "Roboto Mono", monospace; white-space: pre; }
   textarea.matches { min-height: 72px; font: 13px/1.45 "Roboto Mono", monospace; }
-  .themes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 12px; }
+  .themes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
   .theme { display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 10px; border: 0; border-radius: 10px; background: none; color: var(--washi); font: 14px var(--gothic); text-align: left; box-shadow: inset 0 0 0 1px var(--line); }
   .theme.on { box-shadow: inset 0 0 0 2px var(--sakura); }
   .theme i { width: 24px; height: 24px; flex: none; border-radius: 50%; background: linear-gradient(135deg, var(--t-bg) 50%, var(--t-ac) 50%); box-shadow: 0 0 0 1px rgba(var(--washi-rgb), .25); }
-  .theme span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .theme { min-width: 0; }
+  .theme span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .accent { display: flex; align-items: center; gap: 12px; color: var(--usuzumi); }
   .accent input { width: 52px; height: 36px; padding: 0; background: none; box-shadow: none; }
   .item.read .txt div { color: var(--usuzumi); }

@@ -163,7 +163,9 @@
   #err { color: var(--err); font-size: 13px; margin: -4px 0 8px; }
 
   @media (max-width: 640px) {
-    main { padding: 0 20px 10vh; justify-content: flex-end; }
+    /* unten ausrichten, aber scrollbar bleiben, wenn der Inhalt höher als der Bildschirm ist */
+    main { padding: 0 20px 10vh; justify-content: flex-start; }
+    main::before { content: ''; margin-top: auto; }
     #clock { font-size: 92px; }
     #quote { position: static; margin-top: 22px; font-size: 14px; }
     #date { margin-bottom: 22px; font-size: 18px; }
