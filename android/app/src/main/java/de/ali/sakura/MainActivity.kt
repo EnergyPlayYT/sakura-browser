@@ -646,11 +646,17 @@ class MainActivity : ComponentActivity() {
     }
 
     // ---------- Webseiten abdunkeln
-    private fun applyDark(web: WebView) {
+    private fun applyDark(web: WebView, host: String? = Uri.parse(web.url ?: "").host) {
         if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
-            WebSettingsCompat.setAlgorithmicDarkeningAllowed(web.settings, store.prefs().optString("siteTheme") == "force")
+            WebSettingsCompat.setAlgorithmicDarkeningAllowed(web.settings, store.prefs().optString("siteTheme") == "force" || isDarkSite(host))
         }
     }
+    private fun siteKey(host: String?) = host?.lowercase()?.removePrefix("www.") ?: ""
+    private fun isDarkSite(host: String?): Boolean {
+        val a = store.data.optJSONArray("darkSites") ?: return false
+        val h = siteKey(host); return h.isNotEmpty() && (0 until a.length()).any { a.optString(it) == h }
+    }
+    private fun siteTextZoom(host: String?): Int = store.data.optJSONObject("textZoomSites")?.optInt(siteKey(host), 100) ?: 100
 
     private fun applyDarkAll() = tabs.forEach { applyDark(it.web) }
 
@@ -745,6 +751,7 @@ class MainActivity : ComponentActivity() {
     private fun linkMenu(t: Tab, link: String?, image: String?) {
         val items = mutableListOf<Pair<String, () -> Unit>>()
         if (link != null && link.startsWith("http")) {
+            items += "Vorschau" to { linkPreview(t, link) }
             items += "In neuem Tab öffnen" to { newTab(link, isPrivate = t.isPrivate, background = true, opener = t); toast("Im Hintergrund geöffnet") }
             if (!t.isPrivate) items += "In privatem Tab öffnen" to { newTab(link, isPrivate = true); Unit }
             if (profilesSupported && !t.isPrivate) items += "In Konto-Tab öffnen …" to { chooseAccount(link) }
@@ -895,6 +902,136 @@ class MainActivity : ComponentActivity() {
             val body = try { org.json.JSONTokener(res).nextValue() as String } catch (_: Exception) { "" }
             go(I18n.t("Fasse diese Webseite kurz auf Deutsch zusammen (Stichpunkte):\n{0}\n{1}\n\n{2}", t.title, url, body))
         } else go(I18n.t("Erkläre mir das bitte kurz auf Deutsch:\n\n{0}\n\n(Quelle: {1})", text.take(3500), url))
+    }
+
+    // ---------- Ansicht, Video und Ton (wie die Medien-Leiste am PC, assets/media.js)
+    private val mediaScript: String by lazy { try { assets.open("media.js").bufferedReader().use { it.readText() } } catch (_: Exception) { "" } }
+    private fun siteMedia(host: String?): JSONObject = store.data.optJSONObject("mediaSites")?.optJSONObject(siteKey(host)) ?: JSONObject()
+    private fun mediaApply(t: Tab, patch: JSONObject) {
+        if (mediaScript.isEmpty() || !realUrl(t).startsWith("http")) return
+        t.web.evaluateJavascript("$mediaScript\n;window.__sakuraMedia && __sakuraMedia.apply($patch)", null)
+    }
+    private fun applySiteMedia(tab: Tab, view: WebView, url: String) {
+        if (!url.startsWith("http")) return
+        val m = siteMedia(Uri.parse(url).host)
+        if (m.length() > 0 && mediaScript.isNotEmpty()) view.evaluateJavascript("$mediaScript\n;window.__sakuraMedia && __sakuraMedia.apply($m)", null)
+    }
+    private fun saveSiteMedia(host: String?, key: String, value: Any) {
+        val h = siteKey(host); if (h.isEmpty()) return
+        val all = store.data.optJSONObject("mediaSites") ?: JSONObject().also { store.data.put("mediaSites", it) }
+        val m = all.optJSONObject(h) ?: JSONObject().also { all.put(h, it) }
+        m.put(key, value)
+        if (m.optInt("brightness", 100) == 100 && m.optInt("bass", 0) == 0 && !m.optBoolean("dialog")) all.remove(h)
+        store.save()
+    }
+
+    private var sleepRun: Runnable? = null
+    private fun setSleep(minutes: Int, t: Tab?) {
+        sleepRun?.let { content.removeCallbacks(it) }; sleepRun = null
+        for (x in tabs) if (realUrl(x).startsWith("http") && mediaScript.isNotEmpty()) x.web.evaluateJavascript("$mediaScript\n;window.__sakuraMedia && __sakuraMedia.sleepAtEnd(false)", null)
+        when {
+            minutes > 0 -> {
+                val r = Runnable { for (x in tabs) if (realUrl(x).startsWith("http") && mediaScript.isNotEmpty()) x.web.evaluateJavascript("$mediaScript\n;window.__sakuraMedia && __sakuraMedia.pauseAll()", null); toast("Sleep-Timer: Wiedergabe angehalten. Gute Nacht!") }
+                sleepRun = r; content.postDelayed(r, minutes * 60_000L)
+                toast(I18n.t("Hält in {0} Min. an", minutes))
+            }
+            minutes == -1 && t != null -> { t.web.evaluateJavascript("$mediaScript\n;window.__sakuraMedia && __sakuraMedia.sleepAtEnd(true)", null); toast("Hält am Ende der Folge an") }
+        }
+    }
+
+    private fun showViewSheet(t: Tab) {
+        val host = Uri.parse(realUrl(t)).host
+        val dlg = Dialog(this)
+        val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundResource(R.drawable.sheet_bg); setPadding(dp(18), dp(14), dp(18), dp(18)) }
+        fun label(s: String, big: Boolean = false) = TextView(this).apply { text = s; setTextColor(getColor(if (big) R.color.washi else R.color.usuzumi)); textSize = if (big) 20f else 13.5f; if (big) typeface = Typeface.SERIF; setPadding(0, dp(if (big) 0 else 12), 0, dp(4)) }
+        fun slider(min: Int, max: Int, value: Int, fmt: (Int) -> String, onSet: (Int) -> Unit): View {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            val v = TextView(this).apply { text = fmt(value); setTextColor(getColor(R.color.washi)); textSize = 14f; minWidth = dp(56) }
+            val bar = SeekBar(this).apply { this.max = max - min; progress = value - min
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(sb: SeekBar?, p: Int, user: Boolean) { v.text = fmt(p + min); if (user) onSet(p + min) }
+                    override fun onStartTrackingTouch(sb: SeekBar?) {}
+                    override fun onStopTrackingTouch(sb: SeekBar?) {}
+                }) }
+            row.addView(bar, LinearLayout.LayoutParams(0, -2, 1f)); row.addView(v); return row
+        }
+        fun switch(text: String, on: Boolean, onSet: (Boolean) -> Unit) = Switch(this).apply { this.text = text; isChecked = on; setTextColor(getColor(R.color.washi)); textSize = 15f; setPadding(0, dp(8), 0, dp(8)); setOnCheckedChangeListener { _, b -> onSet(b) } }
+        wrap.addView(label(I18n.t("Ansicht, Video und Ton"), true))
+        wrap.addView(label(I18n.t("Textgröße auf {0}", siteKey(host))))
+        wrap.addView(slider(50, 200, siteTextZoom(host), { "$it %" }) { z ->
+            val all = store.data.optJSONObject("textZoomSites") ?: JSONObject().also { store.data.put("textZoomSites", it) }
+            if (z == 100) all.remove(siteKey(host)) else all.put(siteKey(host), z)
+            store.save(); t.web.settings.textZoom = z
+        })
+        wrap.addView(switch(I18n.t("Diese Seite dunkel anzeigen"), isDarkSite(host)) { on ->
+            val set = (store.data.optJSONArray("darkSites")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()).toMutableSet()
+            if (on) set.add(siteKey(host)) else set.remove(siteKey(host))
+            store.data.put("darkSites", JSONArray(set.toList())); store.save(); applyDark(t.web, host); t.web.reload()
+        })
+        val m = siteMedia(host)
+        wrap.addView(label(I18n.t("Video")))
+        wrap.addView(switch(I18n.t("Kino-Modus – alles außer dem Video abdunkeln"), false) { on -> mediaApply(t, JSONObject().put("cinema", on)) })
+        wrap.addView(label(I18n.t("Helligkeit")))
+        wrap.addView(slider(30, 200, m.optInt("brightness", 100), { "$it %" }) { b -> saveSiteMedia(host, "brightness", b); mediaApply(t, JSONObject().put("brightness", b)) })
+        wrap.addView(label(I18n.t("Lautstärke")))
+        wrap.addView(slider(0, 200, 100, { "$it %" }) { v -> mediaApply(t, JSONObject().put("volume", v)) })
+        wrap.addView(switch(I18n.t("Dialog-Verstärker – Stimmen deutlicher"), m.optBoolean("dialog")) { on -> saveSiteMedia(host, "dialog", on); mediaApply(t, JSONObject().put("dialog", on)) })
+        wrap.addView(label(I18n.t("Sleep-Timer")))
+        val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for ((v, l) in listOf(0 to "Aus", 15 to "15 Min.", 30 to "30 Min.", 60 to "1 Std.", -1 to "Ende der Folge")) {
+            chips.addView(TextView(this).apply { text = I18n.t(l); textSize = 13f; setTextColor(getColor(R.color.washi)); setBackgroundResource(R.drawable.glass_card)
+                setPadding(dp(10), dp(8), dp(10), dp(8)); setOnClickListener { setSleep(v, t); dlg.dismiss() } },
+                LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6) })
+        }
+        wrap.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(chips) })
+        dlg.setContentView(ScrollView(this).apply { addView(wrap) })
+        dlg.window?.apply { setBackgroundDrawableResource(android.R.color.transparent); setLayout(-1, -2); setGravity(Gravity.BOTTOM) }
+        I18n.dialog(dlg.apply { show() })
+    }
+
+    // ---------- Webseite als App: Verknüpfung auf dem Startbildschirm (wie „Webseite als App“ am PC)
+    private fun pinWebApp(t: Tab) {
+        val url = realUrl(t)
+        if (!url.startsWith("http")) { toast("Diese Seite kann nicht gespeichert werden"); return }
+        if (Build.VERSION.SDK_INT < 26) { toast("Das geht erst ab Android 8."); return }
+        val sm = getSystemService(android.content.pm.ShortcutManager::class.java)
+        if (sm == null || !sm.isRequestPinShortcutSupported) { toast("Dein Startbildschirm unterstützt keine Verknüpfungen."); return }
+        val label = t.title.trim().ifEmpty { hostOf(url) ?: "Sakura" }.take(30)
+        val icon = t.web.favicon?.takeIf { it.width >= 16 }?.let { android.graphics.drawable.Icon.createWithBitmap(android.graphics.Bitmap.createScaledBitmap(it, 192, 192, true)) }
+            ?: android.graphics.drawable.Icon.createWithResource(this, R.mipmap.ic_launcher)
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url), this, MainActivity::class.java)
+        val info = android.content.pm.ShortcutInfo.Builder(this, "web-" + url.hashCode()).setShortLabel(label).setIcon(icon).setIntent(intent).build()
+        sm.requestPinShortcut(info, null)
+    }
+
+    // ---------- Link-Vorschau: Seite in einem Fenster von unten ansehen, ohne den Tab zu wechseln
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun linkPreview(t: Tab, link: String) {
+        val web = WebView(this)
+        web.settings.javaScriptEnabled = true; web.settings.domStorageEnabled = true
+        web.settings.userAgentString = t.web.settings.userAgentString
+        web.webViewClient = WebViewClient()
+        if (t.isPrivate || t.account > 0) {
+            // gleiche Anmeldung wie der Tab (privat bzw. Konto)
+            val name = if (t.isPrivate) PRIVATE_PROFILE else Profiles.accountProfile(this, t.account)
+            if (profilesSupported) try { WebViewCompat.setProfile(web, name) } catch (_: Exception) { }
+        } else Profiles.webProfile(this)?.let { if (profilesSupported) try { WebViewCompat.setProfile(web, it) } catch (_: Exception) { } }
+        web.loadUrl(link)
+        val dlg = Dialog(this)
+        val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundResource(R.drawable.sheet_bg); setPadding(dp(10), dp(10), dp(10), dp(10)) }
+        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        bar.addView(TextView(this).apply { text = hostOf(link) ?: link; tag = I18n.RAW; textSize = 15f; setTextColor(getColor(R.color.washi)); maxLines = 1; setPadding(dp(8), 0, 0, 0) }, LinearLayout.LayoutParams(0, -2, 1f))
+        bar.addView(TextView(this).apply { text = I18n.t("Als Tab öffnen"); textSize = 13.5f; setTextColor(getColor(R.color.washi)); setBackgroundResource(R.drawable.glass_card)
+            setPadding(dp(12), dp(8), dp(12), dp(8)); setOnClickListener { dlg.dismiss(); newTab(web.url ?: link, isPrivate = t.isPrivate, opener = t) } },
+            LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6) })
+        bar.addView(TextView(this).apply { text = "✕"; textSize = 15f; setTextColor(getColor(R.color.washi)); setBackgroundResource(R.drawable.glass_card)
+            setPadding(dp(12), dp(8), dp(12), dp(8)); setOnClickListener { dlg.dismiss() } })
+        wrap.addView(bar, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        wrap.addView(web, LinearLayout.LayoutParams(-1, 0, 1f))
+        dlg.setContentView(wrap)
+        dlg.window?.apply { setBackgroundDrawableResource(android.R.color.transparent); setLayout(-1, (resources.displayMetrics.heightPixels * 0.8).toInt()); setGravity(Gravity.BOTTOM) }
+        dlg.setOnDismissListener { web.destroy() }
+        I18n.dialog(dlg.apply { show() })
     }
 
     // ---------- Konto-Tabs: bis zu fünf getrennte Anmeldungen (z. B. zwei Google-Konten)
@@ -1283,6 +1420,7 @@ class MainActivity : ComponentActivity() {
             }
             val host = hostOf(url)
             applyDataSaver(tab, host)
+            if (url.startsWith("http")) { view.settings.textZoom = siteTextZoom(host); applyDark(view, host) }
             if (host != tab.pageHost) tab.blocked = 0
             tab.pageHost = host
             tab.url = url
@@ -1297,6 +1435,7 @@ class MainActivity : ComponentActivity() {
             runUserScripts(view, url)
             runPartyAndAnime(tab, view, url)
             paintHighlights(tab, view, url)
+            applySiteMedia(tab, view, url)
             remindNote(tab, url)
             timeTravelSnap(tab, url)
             if (url.startsWith("http") && store.prefs().optBoolean("passwordManager", true)) view.evaluateJavascript(PW_PAGE_JS, null)
@@ -2134,9 +2273,11 @@ class MainActivity : ComponentActivity() {
                 items.add("Notiz zur Seite …" to { editNote(t) })
                 if (profilesSupported) items.add("In Konto-Tab öffnen …" to { chooseAccount(realUrl(t)) })
                 items.add("Video schweben lassen" to { startPip(t) })
+                items.add("Ansicht, Video und Ton …" to { showViewSheet(t) })
                 items.add((if (party != null) "Gemeinsam schauen – im Raum" else "Gemeinsam schauen …") to { showParty(t) })
                 items.add((if (watches.has(realUrl(t))) "Preiswecker öffnen" else "Preis beobachten") to { if (watches.has(realUrl(t))) openManage("watches") else watchPage(t) })
             }
+            if (!priv) items.add("Als App auf den Startbildschirm" to { pinWebApp(t) })
             items.add("Zur Startseite hinzufügen" to {
                 val u = realUrl(t)
                 store.saveShortcut(null, t.title.take(40).ifBlank { hostOf(u) ?: u }, u)
