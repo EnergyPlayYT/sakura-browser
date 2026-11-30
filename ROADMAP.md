@@ -139,6 +139,6 @@ Vorbild ist der „Beta Browser“ (https://beta-browser.de/). Jede Etappe wird 
 - [x] Passkeys: Anmelden ohne Passwort (PC und Handy).
 - [x] Bildschirmfoto-Werkzeug: Ausschnitt oder ganze Seite, malen, markieren, unkenntlich machen (PC und Handy).
 - [x] Controller-Steuerung (PC und Handy).
-- [ ] Android-TV: Sakura mit der TV-Fernbedienung bedienen.
+- [x] Android-TV: Sakura mit der TV-Fernbedienung bedienen.
 - [ ] Microsoft Store: Texte, Sprachen und Bilder aktualisieren.
 - [ ] Version 1.1.0 veröffentlichen.
