@@ -536,6 +536,13 @@ async function bindPin(msg = '', ok = false) {
     ${st.enabled ? field('pin-old', 'Bisherige PIN') : ''}
     ${field('pin-new', st.enabled ? 'Neue PIN' : 'PIN')}
     <div class="row"><button class="btn primary" id="pin-save">${st.enabled ? 'PIN ändern' : 'PIN festlegen'}</button>${st.enabled ? '<button class="btn" id="pin-del">PIN entfernen</button>' : ''}</div>`;
+  // Windows Hello für Passkeys: Zustand anzeigen (nur Windows)
+  api.call('winHelloInfo').then(h => {
+    if (!h || h.platform !== 'win32' || !$('#pin-sec')) return;
+    const l = h.last;
+    const last = l ? `Letzte Passkey-Anfrage: ${l.host} (${l.kind === 'create' ? 'einrichten' : 'anmelden'}) – ${l.step}${l.msg ? ': ' + l.msg : ''}` : 'Noch keine Passkey-Anfrage seit dem Start.';
+    $('#pin-sec').insertAdjacentHTML('beforeend', `<p id="wh-info">Windows Hello für Passkeys: ${h.ok ? (h.uvpa ? 'bereit' : 'verbunden, aber keine PIN oder kein Fingerabdruck eingerichtet') + ' (Schnittstelle ' + esc(String(h.api)) + ')' : 'nicht verfügbar' + (h.error ? ' – ' + esc(h.error) : '')}<br>${esc(last)}</p>`);
+  });
   $('#pin-save').onclick = async () => {
     const r = await api.call('pinSet', { pin: $('#pin-new').value, old: $('#pin-old') ? $('#pin-old').value : '' });
     bindPin(r && r.ok ? (st.enabled ? 'PIN geändert.' : 'PIN festgelegt – Verlauf und Passwörter sind jetzt geschützt.') : (r && r.error) || 'Das hat nicht geklappt.', !!(r && r.ok));

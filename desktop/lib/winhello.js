@@ -260,9 +260,11 @@ class WinHello {
 }
 
 /** Nur unter Windows mit webauthn.dll; sonst null (dann bleibt alles wie bisher) */
+const status = { tried: false, error: '' };
 function open() {
-  if (process.platform !== 'win32') return null;
-  try { return new WinHello({ koffi: require('koffi') }); } catch (e) { console.warn('Windows Hello nicht verfügbar:', e.message); return null; }
+  status.tried = true;
+  if (process.platform !== 'win32') { status.error = 'nur unter Windows'; return null; }
+  try { return new WinHello({ koffi: require('koffi') }); } catch (e) { status.error = String(e && e.message || e).slice(0, 300); console.warn('Windows Hello nicht verfügbar:', e.message); return null; }
 }
 
-module.exports = { WinHello, open, API_TO_MAKE_OPT, API_TO_GET_OPT };
+module.exports = { WinHello, open, status, API_TO_MAKE_OPT, API_TO_GET_OPT };
