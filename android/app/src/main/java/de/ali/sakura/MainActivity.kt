@@ -458,6 +458,7 @@ class MainActivity : ComponentActivity() {
                 if (isMainFrame) onPasswordMessage(tab, sourceOrigin.toString(), message.data ?: "")
             }
         }
+        web.setOnLongClickListener { longPress(tab) }
         web.webViewClient = PageClient(tab)
         web.webChromeClient = ChromeClient(tab)
         web.setDownloadListener { dlUrl, ua, disposition, mime, _ -> download(dlUrl, ua, disposition, mime) }
@@ -717,6 +718,76 @@ class MainActivity : ComponentActivity() {
         val top = host.removePrefix("www.")
         val hard = cookieHard().any { top == it || top.endsWith(".$it") }
         view.evaluateJavascript((if (hard) "window.__sakuraCookieHard = true;\n" else "") + cookieScript, null)
+    }
+
+    // ---------- Langes Drücken auf Links und Bilder (wie das Rechtsklick-Menü am PC)
+    private fun copyToClipboard(text: String, done: String) {
+        (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+            .setPrimaryClip(android.content.ClipData.newPlainText("Sakura", text))
+        toast(done)
+    }
+
+    private fun longPress(t: Tab): Boolean {
+        val r = t.web.hitTestResult
+        val extra = r.extra ?: return false
+        when (r.type) {
+            WebView.HitTestResult.SRC_ANCHOR_TYPE -> { linkMenu(t, extra, null); return true }
+            WebView.HitTestResult.IMAGE_TYPE -> { linkMenu(t, null, extra); return true }
+            WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE -> {
+                // Bild mit Link: die Linkadresse holt WebView getrennt
+                val h = android.os.Handler(mainLooper) { m -> linkMenu(t, m.data.getString("url")?.takeIf { it.startsWith("http") }, extra); true }
+                t.web.requestFocusNodeHref(h.obtainMessage()); return true
+            }
+        }
+        return false
+    }
+
+    private fun linkMenu(t: Tab, link: String?, image: String?) {
+        val items = mutableListOf<Pair<String, () -> Unit>>()
+        if (link != null && link.startsWith("http")) {
+            items += "In neuem Tab öffnen" to { newTab(link, isPrivate = t.isPrivate, background = true, opener = t); toast("Im Hintergrund geöffnet") }
+            if (!t.isPrivate) items += "In privatem Tab öffnen" to { newTab(link, isPrivate = true); Unit }
+            if (profilesSupported && !t.isPrivate) items += "In Konto-Tab öffnen …" to { chooseAccount(link) }
+            items += "Link kopieren" to { copyToClipboard(link, "Link kopiert") }
+            items += "Link teilen …" to { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link), I18n.t("Teilen"))) }
+        }
+        if (image != null && (image.startsWith("http") || image.startsWith("data:"))) {
+            if (image.startsWith("http")) items += "Bild in neuem Tab öffnen" to { newTab(image, isPrivate = t.isPrivate, background = true, opener = t); toast("Im Hintergrund geöffnet") }
+            items += "Bild speichern" to { download(image, t.web.settings.userAgentString, null, null) }
+            if (image.startsWith("http")) {
+                items += "Bildadresse kopieren" to { copyToClipboard(image, "Bildadresse kopiert") }
+                val enc = Uri.encode(image)
+                items += "Bild rückwärts suchen: Google Lens" to { newTab("https://lens.google.com/uploadbyurl?url=$enc", isPrivate = t.isPrivate, opener = t); Unit }
+                items += "Bild rückwärts suchen: Bing" to { newTab("https://www.bing.com/images/search?view=detailv2&iss=sbi&q=imgurl:$enc", isPrivate = t.isPrivate, opener = t); Unit }
+                items += "Bild rückwärts suchen: Yandex" to { newTab("https://yandex.com/images/search?rpt=imageview&url=$enc", isPrivate = t.isPrivate, opener = t); Unit }
+            }
+        }
+        if (items.isEmpty()) return
+        val title = (link ?: image ?: "").let { if (it.startsWith("data:")) I18n.t("Bild") else it.take(120) }
+        I18n.dialog(AlertDialog.Builder(this).setTitle(title)
+            .setItems(items.map { I18n.t(it.first) }.toTypedArray()) { _, i -> items[i].second() }.show())
+    }
+
+    // ---------- Bild-in-Bild: Video schwebt über anderen Apps weiter (per Menü oder beim Verlassen im Vollbild)
+    private fun pipParams(): android.app.PictureInPictureParams? = if (Build.VERSION.SDK_INT >= 26)
+        android.app.PictureInPictureParams.Builder().setAspectRatio(android.util.Rational(16, 9)).build() else null
+
+    private fun startPip(t: Tab) {
+        if (Build.VERSION.SDK_INT < 26 || !packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) { toast("Bild-in-Bild geht auf diesem Handy nicht."); return }
+        // Video der Seite in den Vollbildmodus holen, dann schweben lassen
+        t.web.evaluateJavascript("""(function(){var v=[].slice.call(document.querySelectorAll('video')).sort(function(a,b){return (b.paused?0:1e9)+b.clientWidth*b.clientHeight-((a.paused?0:1e9)+a.clientWidth*a.clientHeight);})[0];
+          if(!v)return 'none'; if(v.paused)v.play().catch(function(){}); var f=v.requestFullscreen||v.webkitRequestFullscreen; if(f){f.call(v).catch(function(){});} return 'ok';})()""") { r ->
+            if (r?.contains("none") == true) { toast("Auf dieser Seite läuft kein Video."); return@evaluateJavascript }
+            content.postDelayed({ try { pipParams()?.let { enterPictureInPictureMode(it) } } catch (_: Exception) { } }, 600)
+        }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        // Video läuft im Vollbild und du gehst zum Startbildschirm → als Bild-in-Bild weiterlaufen lassen
+        if (customView != null && Build.VERSION.SDK_INT >= 26 && packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+            try { pipParams()?.let { enterPictureInPictureMode(it) } } catch (_: Exception) { }
+        }
     }
 
     // ---------- Konto-Tabs: bis zu fünf getrennte Anmeldungen (z. B. zwei Google-Konten)
@@ -1901,6 +1972,7 @@ class MainActivity : ComponentActivity() {
                 items.add("Zur Leseliste" to { addToReadlist(t) })
                 items.add("Notiz zur Seite …" to { editNote(t) })
                 if (profilesSupported) items.add("In Konto-Tab öffnen …" to { chooseAccount(realUrl(t)) })
+                items.add("Video schweben lassen" to { startPip(t) })
                 items.add((if (party != null) "Gemeinsam schauen – im Raum" else "Gemeinsam schauen …") to { showParty(t) })
                 items.add((if (watches.has(realUrl(t))) "Preiswecker öffnen" else "Preis beobachten") to { if (watches.has(realUrl(t))) openManage("watches") else watchPage(t) })
             }
