@@ -790,6 +790,113 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // ---------- Textmarker (wie am PC, assets/highlight.js): markierten Text gelb hinterlegen, bleibt beim nächsten Besuch
+    private val hlScript: String by lazy { try { assets.open("highlight.js").bufferedReader().use { it.readText() } } catch (_: Exception) { "" } }
+    private val hlCss = "::highlight(sakura-gelb){background-color:rgba(255,214,10,.5)}::highlight(sakura-rosa){background-color:rgba(242,140,175,.5)}::highlight(sakura-gruen){background-color:rgba(120,220,140,.45)}::highlight(sakura-blau){background-color:rgba(120,180,255,.45)}"
+    private fun hlPrefix() = "(function(){if(!document.getElementById('sakura-hl-css')){var s=document.createElement('style');s.id='sakura-hl-css';s.textContent=${JSONObject.quote(hlCss)};(document.head||document.documentElement).appendChild(s);}})();\n$hlScript\n"
+    private fun hlList(url: String): JSONArray? = store.noteKey(url)?.let { store.data.optJSONObject("highlights")?.optJSONArray(it) }
+
+    private fun paintHighlights(tab: Tab, view: WebView, url: String) {
+        if (tab.isPrivate || hlScript.isEmpty()) return
+        val list = hlList(url) ?: return
+        if (list.length() == 0) return
+        view.evaluateJavascript(hlPrefix() + ";window.__sakuraHL && __sakuraHL.paint($list)", null)
+    }
+
+    private fun highlightSelection(t: Tab) {
+        val url = realUrl(t)
+        val key = store.noteKey(url)
+        if (t.isPrivate || key == null || hlScript.isEmpty()) { toast("Markieren geht hier leider nicht."); return }
+        t.web.evaluateJavascript(hlPrefix() + ";JSON.stringify(window.__sakuraHL ? __sakuraHL.addSelection('gelb') : null)") { res ->
+            val r = try { JSONObject(org.json.JSONTokener(res).nextValue() as String) } catch (_: Exception) { null }
+            if (r == null || r.optString("text").isEmpty()) { toast("Markieren geht hier leider nicht."); return@evaluateJavascript }
+            val all = store.data.optJSONObject("highlights") ?: JSONObject().also { store.data.put("highlights", it) }
+            val list = all.optJSONArray(key) ?: JSONArray().also { all.put(key, it) }
+            list.put(JSONObject().put("id", SyncModel.newId()).put("text", r.optString("text").take(5000)).put("prefix", r.optString("prefix").take(40))
+                .put("suffix", r.optString("suffix").take(40)).put("color", "gelb").put("url", url).put("title", t.title).put("at", System.currentTimeMillis()))
+            store.save()
+            toast("Markiert")
+        }
+    }
+
+    /** Beim Markieren von Text auf einer Webseite: „Markieren“ und „KI fragen“ zu Kopieren/Teilen dazulegen */
+    override fun onActionModeStarted(mode: android.view.ActionMode) {
+        super.onActionModeStarted(mode)
+        val t = active ?: return
+        if (currentFocus !is WebView || !realUrl(t).startsWith("http")) return
+        if (!t.isPrivate) mode.menu.add(I18n.t("Markieren")).setOnMenuItemClickListener { highlightSelection(t); mode.finish(); true }
+        mode.menu.add(I18n.t("KI fragen")).setOnMenuItemClickListener {
+            t.web.evaluateJavascript("String(window.getSelection())") { res ->
+                val text = try { org.json.JSONTokener(res).nextValue() as String } catch (_: Exception) { "" }
+                if (text.isNotBlank()) kiAsk(t, "ask", text)
+            }
+            mode.finish(); true
+        }
+    }
+
+    // ---------- KI-Fenster (am PC die KI-Seitenleiste): ChatGPT, Gemini oder Mistral mit dem eigenen Konto
+    private val kiProviders = listOf(
+        Triple("chatgpt", "ChatGPT", "https://chatgpt.com/" to "https://chatgpt.com/?q="),
+        Triple("gemini", "Google Gemini", "https://gemini.google.com/app" to null),
+        Triple("mistral", "Mistral", "https://chat.mistral.ai/chat" to "https://chat.mistral.ai/chat?q="))
+    private var kiWeb: WebView? = null
+    private fun kiProvider() = kiProviders.firstOrNull { it.first == store.data.optJSONObject("ki")?.optString("provider") } ?: kiProviders[0]
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun showKi(loadUrl: String? = null) {
+        val web = kiWeb ?: WebView(this).also { w ->
+            w.settings.javaScriptEnabled = true; w.settings.domStorageEnabled = true
+            w.settings.userAgentString = w.settings.userAgentString.replace("; wv)", ")").replace(Regex("Version/\\d+\\.\\d+ "), "")
+            w.webViewClient = WebViewClient()
+            kiWeb = w
+            w.loadUrl(kiProvider().third.first)
+        }
+        if (loadUrl != null) web.loadUrl(loadUrl)
+        (web.parent as? ViewGroup)?.removeView(web)
+        val dlg = Dialog(this)
+        val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundResource(R.drawable.sheet_bg); setPadding(dp(10), dp(10), dp(10), dp(10)) }
+        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val title = TextView(this).apply { text = kiProvider().second; textSize = 17f; typeface = Typeface.SERIF; setTextColor(getColor(R.color.washi)); setPadding(dp(8), 0, 0, 0) }
+        bar.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
+        fun chip(label: String, onClick: () -> Unit) = TextView(this).apply {
+            text = I18n.t(label); textSize = 13.5f; setTextColor(getColor(R.color.washi)); setBackgroundResource(R.drawable.glass_card)
+            setPadding(dp(12), dp(8), dp(12), dp(8)); setOnClickListener { onClick() }
+        }
+        bar.addView(chip("Seite zusammenfassen") { active?.let { kiAsk(it, "summary", "") } }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6) })
+        bar.addView(chip("Anbieter") {
+            I18n.dialog(AlertDialog.Builder(this).setTitle("Anbieter").setItems(kiProviders.map { it.second }.toTypedArray()) { _, i ->
+                store.data.put("ki", JSONObject().put("provider", kiProviders[i].first)); store.save()
+                title.text = kiProviders[i].second; web.loadUrl(kiProviders[i].third.first)
+            }.show())
+        }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6) })
+        bar.addView(chip("✕") { dlg.dismiss() })
+        wrap.addView(bar, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        wrap.addView(web, LinearLayout.LayoutParams(-1, 0, 1f))
+        dlg.setContentView(wrap)
+        dlg.window?.apply {
+            setBackgroundDrawableResource(android.R.color.transparent)
+            setLayout(-1, (resources.displayMetrics.heightPixels * 0.85).toInt())
+            setGravity(Gravity.BOTTOM)
+        }
+        dlg.setOnDismissListener { (web.parent as? ViewGroup)?.removeView(web) }
+        I18n.dialog(dlg.apply { show() })
+    }
+
+    /** Frage oder Zusammenfassung an den gewählten Anbieter (ChatGPT/Mistral über die Adresse, Gemini über die Zwischenablage) */
+    private fun kiAsk(t: Tab, kind: String, text: String) {
+        val url = realUrl(t)
+        if (kind == "summary" && !url.startsWith("http")) { toast("Öffne zuerst eine Webseite."); return }
+        val go = { prompt: String ->
+            val p = kiProvider()
+            if (p.third.second != null) showKi(p.third.second + Uri.encode(prompt))
+            else { copyToClipboard(prompt, I18n.t("Text kopiert – füge ihn bei {0} ein.", p.second)); showKi() }
+        }
+        if (kind == "summary") t.web.evaluateJavascript("(document.body ? document.body.innerText : '').replace(/\\s+/g, ' ').trim().slice(0, 3500)") { res ->
+            val body = try { org.json.JSONTokener(res).nextValue() as String } catch (_: Exception) { "" }
+            go(I18n.t("Fasse diese Webseite kurz auf Deutsch zusammen (Stichpunkte):\n{0}\n{1}\n\n{2}", t.title, url, body))
+        } else go(I18n.t("Erkläre mir das bitte kurz auf Deutsch:\n\n{0}\n\n(Quelle: {1})", text.take(3500), url))
+    }
+
     // ---------- Konto-Tabs: bis zu fünf getrennte Anmeldungen (z. B. zwei Google-Konten)
     private fun accountName(k: Int): String =
         store.prefs().optJSONArray("containerNames")?.optString(k - 1)?.trim()?.takeIf { it.isNotEmpty() && it != "null" } ?: I18n.t("Konto {0}", k)
@@ -1189,6 +1296,7 @@ class MainActivity : ComponentActivity() {
             runVideoHelper(view, url)
             runUserScripts(view, url)
             runPartyAndAnime(tab, view, url)
+            paintHighlights(tab, view, url)
             remindNote(tab, url)
             timeTravelSnap(tab, url)
             if (url.startsWith("http") && store.prefs().optBoolean("passwordManager", true)) view.evaluateJavascript(PW_PAGE_JS, null)
@@ -2047,6 +2155,7 @@ class MainActivity : ComponentActivity() {
             "Preiswecker" to { openManage("watches") },
             "Zeitreise" to { openManage("timetravel") }))
         sections.add("Werkzeuge" to listOf(
+            "KI fragen" to { showKi() },
             "Wegwerf-E-Mail" to { openManage("tempmail") },
             "Fokus-Modus" to { openManage("focus") },
             "Bildschirmzeit" to { openManage("screentime") },
