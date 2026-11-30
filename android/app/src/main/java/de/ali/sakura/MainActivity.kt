@@ -66,6 +66,13 @@ class Tab(val id: Int, val web: WebView, val isPrivate: Boolean, val openerId: I
     /** Frisch von einer Seite geöffnetes Fenster: wird beim ersten Laden geprüft (Werbefenster, Klickfallen) */
     var popupFrom: Tab? = null
     var popupSuspect = false
+    /** Letztes Antippen der Seite: Zeit und Link-Ziel (falls ein Link getroffen wurde) */
+    var tapAt = 0L
+    var tapHref: String? = null
+    /** Wann diese Seite zuletzt ein Fenster geöffnet hat (Werbetrick: Fenster öffnen und die Seite selbst umleiten) */
+    var lastPopupAt = 0L
+    /** Erwartetes Ziel eines frisch geöffneten Fensters (angetippter Link) */
+    var popupExpect: String? = null
 }
 
 class TabGroup(val id: String, var name: String, var color: String, var collapsed: Boolean = false)
@@ -474,6 +481,16 @@ class MainActivity : ComponentActivity() {
         applyDark(web)
 
         val tab = Tab(++tabCounter, web, isPrivate, opener?.id)
+        // Werbeschutz: merken, worauf zuletzt getippt wurde (Link-Ziel), um umgeleitete Klicks zu erkennen
+        @SuppressLint("ClickableViewAccessibility")
+        web.setOnTouchListener { _, e ->
+            if (e.actionMasked == MotionEvent.ACTION_UP) {
+                val r = web.hitTestResult
+                tab.tapAt = System.currentTimeMillis()
+                tab.tapHref = if (r.type == WebView.HitTestResult.SRC_ANCHOR_TYPE || r.type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) r.extra else null
+            }
+            false
+        }
         tab.account = acc
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             WebViewCompat.addWebMessageListener(web, "sakuraNative", setOf(ORIGIN)) { _, message, _, isMainFrame, reply ->
@@ -1558,6 +1575,27 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
+     * Umgeleiteter Klick: Du tippst auf einen Link, die Seite will aber zu einer ganz anderen Seite
+     * (oder öffnet ein Fenster und leitet sich selbst um). Nur bei Werbeblocker an und Seite nicht auf der Ausnahmeliste.
+     */
+    private fun hijacked(t: Tab, url: String, gesture: Boolean, redirect: Boolean): Boolean {
+        if (redirect || !blocker.enabled || t.popupFrom != null) return false
+        if (t.pageHost?.let { blocker.allow.contains(it.removePrefix("www.")) } == true) return false
+        val now = System.currentTimeMillis()
+        val site = siteOf(url); val here = siteOf(t.url)
+        if (site.isEmpty() || site == here || here.isEmpty()) return false
+        // Fenster geöffnet und gleich danach die Seite selbst ohne Tippen umgeleitet
+        if (!gesture && now - t.lastPopupAt < 3000) return true
+        // Link angetippt, aber Ziel ist eine dritte Seite
+        val href = t.tapHref
+        if (gesture && href != null && now - t.tapAt < 2500 && href.startsWith("http")) {
+            val want = siteOf(href)
+            if (want.isNotEmpty() && site != want) return true
+        }
+        return false
+    }
+
+    /**
      * Erstes Laden eines Fensters, das eine Seite geöffnet hat: Werbe-Adresse oder Klickfalle (Fläche angetippt,
      * fremde Seite) → Fenster schließen und zurück. true = blockiert.
      */
@@ -1567,7 +1605,10 @@ class MainActivity : ComponentActivity() {
         t.popupFrom = null
         if (!blocker.enabled || from.pageHost?.let { blocker.allow.contains(it.removePrefix("www.")) } == true) return false
         val ad = blocker.check(Uri.parse(url).host, from.pageHost)
-        val trap = t.popupSuspect && siteOf(url) != siteOf(from.url)
+        val site = siteOf(url)
+        // Klickfalle: Fläche angetippt und fremde Seite – oder Link angetippt, aber das Fenster will ganz woanders hin
+        val expect = t.popupExpect?.let { siteOf(it) }
+        val trap = (t.popupSuspect && site != siteOf(from.url)) || (expect != null && expect.isNotEmpty() && site != expect && site != siteOf(from.url))
         if (!ad && !trap) return false
         window.decorView.post { // nicht mitten im Rückruf der WebView schließen
             if (tabs.contains(t)) closeTab(t)
@@ -1627,6 +1668,10 @@ class MainActivity : ComponentActivity() {
                 if (popupCheck(tab, uri.toString())) return true
                 // Seite springt ohne Tippen (oder per Weiterleitung) zu einer Werbe-Adresse → abbrechen
                 if ((!request.hasGesture() || request.isRedirect) && blocker.check(uri.host, tab.pageHost)) {
+                    tab.blocked++; if (tab === active) { updateUi(); toast("Werbung blockiert") }
+                    return true
+                }
+                if (hijacked(tab, uri.toString(), request.hasGesture(), request.isRedirect)) {
                     tab.blocked++; if (tab === active) { updateUi(); toast("Werbung blockiert") }
                     return true
                 }
@@ -1739,9 +1784,12 @@ class MainActivity : ComponentActivity() {
             // Klick auf einen Link → normales Fenster. Klick auf eine Fläche oder ein Video, das ein volles Fenster öffnet → verdächtig (Klickfalle)
             val ht = view.hitTestResult.type
             val viaLink = ht == WebView.HitTestResult.SRC_ANCHOR_TYPE || ht == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE
+            val expect = if (viaLink) view.hitTestResult.extra else null
+            tab.lastPopupAt = System.currentTimeMillis()
             val t = newTab(null, isPrivate = tab.isPrivate, opener = tab, load = false)
             t.popupFrom = tab
             t.popupSuspect = !viaLink && !isDialog
+            t.popupExpect = expect
             (resultMsg.obj as WebView.WebViewTransport).webView = t.web
             resultMsg.sendToTarget()
             return true
