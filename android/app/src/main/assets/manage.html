@@ -74,6 +74,8 @@
   .theme.on { box-shadow: inset 0 0 0 2px var(--sakura); }
   .theme i { width: 24px; height: 24px; flex: none; border-radius: 50%; background: linear-gradient(135deg, var(--t-bg) 50%, var(--t-ac) 50%); box-shadow: 0 0 0 1px rgba(var(--washi-rgb), .25); }
   .theme { min-width: 0; }
+  .themes.folded { grid-template-columns: minmax(0, 1fr); }
+  .themes.folded > :not(.on) { display: none; }
   .theme span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .accent { display: flex; align-items: center; gap: 12px; color: var(--usuzumi); }
   .accent input { width: 52px; height: 36px; padding: 0; background: none; box-shadow: none; }
@@ -751,8 +753,9 @@ async function settings() {
   </section>
   <section id="design">
     <h2>Design</h2>
-    <div class="themes">${(window.SakuraThemes ? SakuraThemes.list : []).map(t => `
+    <div class="themes folded">${(window.SakuraThemes ? SakuraThemes.list : []).map(t => `
       <button class="theme${t.id === (p.theme || 'sakura') ? ' on' : ''}" data-theme="${esc(t.id)}" style="--t-bg:${esc(t.yoru)};--t-ac:${esc(t.accent)}"><i></i><span>${esc(t.label)}</span></button>`).join('')}</div>
+    <button class="btn" id="themes-more" style="margin:0 0 12px">Alle Designs zeigen</button>
     <div class="row" style="justify-content:space-between;align-items:center">
       <label class="accent">Eigene Akzentfarbe <input type="color" id="accent" value="${esc(p.accent || SakuraThemes.resolve(p).colors.accent)}"></label>
       <button class="btn" id="accent-reset"${p.accent ? '' : ' hidden'}>Farbe des Designs</button>
@@ -869,6 +872,7 @@ async function settings() {
     document.querySelectorAll('[data-theme]').forEach(x => x.classList.toggle('on', x === b));
     setDesign({ theme: b.dataset.theme });
   });
+  ((btn, grid) => { btn.onclick = () => { const f = grid.classList.toggle('folded'); btn.textContent = (window.SakuraI18n ? SakuraI18n.t : x => x)(f ? 'Alle Designs zeigen' : 'Weniger zeigen'); }; })($('#themes-more'), document.querySelector('.themes'));
   $('#accent').onchange = e => setDesign({ accent: e.target.value });
   $('#accent-reset').onclick = () => setDesign({ accent: '' });
   $('#dark').onchange = e => api.call('setPrefs', { siteTheme: e.target.checked ? 'force' : 'dark' });

@@ -45,7 +45,11 @@
   #content .set:first-child { padding-top: 20px; }
   #content .set h3 { font-size: 19px; margin-bottom: 10px; }
   #content .set.hit h3 { color: var(--sakura); }
-  #content .themes { grid-template-columns: repeat(3, 1fr); }
+  #content .themes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* eingeklappt: nur das gewählte Design, „Alle Designs zeigen“ klappt auf */
+  #content .themes.folded { grid-template-columns: minmax(0, 360px); }
+  .themes.folded > :not(.on) { display: none; }
+  #themes-more { margin: 0 0 10px; }
   #content code { font-family: Consolas, "Cascadia Mono", monospace; }
   @media (max-width: 860px) { .wrap { grid-template-columns: 1fr; } aside { position: static; } #nav { grid-template-columns: repeat(2, 1fr); } }
 

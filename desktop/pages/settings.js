@@ -49,10 +49,11 @@ async function renderSettings() {
   </section>
   <section class="set" id="design-section">
     <h3>Design</h3>
-    <div class="themes" role="radiogroup" aria-label="Design">${p.themes.map(t => `
+    <div class="themes folded" role="radiogroup" aria-label="Design">${p.themes.map(t => `
       <button class="theme${t.id === (p.theme || 'sakura') ? ' on' : ''}" role="radio" aria-checked="${t.id === (p.theme || 'sakura')}" data-theme="${esc(t.id)}"
         style="--t-bg:${esc(t.yoru)};--t-ac:${esc(t.accent)}"><i></i><span>${esc(t.label)}</span></button>`).join('')}
     </div>
+    <button class="btn" id="themes-more">Alle Designs zeigen</button>
     <div class="row accent-row">
       <label class="accent">Eigene Akzentfarbe <input type="color" id="accent" value="${esc(p.accent || (p.themes.find(t => t.id === (p.theme || 'sakura')) || p.themes[0]).accent)}"></label>
       <button class="btn" id="accent-reset"${p.accent ? '' : ' hidden'}>Farbe des Designs verwenden</button>
@@ -345,6 +346,7 @@ function renderPerms(list) {
 function bindDesign(p) {
   const box = $('#design-section');
   const accentOf = id => (p.themes.find(t => t.id === id) || p.themes[0]).accent;
+  ((btn, grid) => { btn.onclick = () => { const f = grid.classList.toggle('folded'); btn.textContent = (window.SakuraI18n ? SakuraI18n.t : x => x)(f ? 'Alle Designs zeigen' : 'Weniger zeigen'); }; })($('#themes-more'), box.querySelector('.themes'));
   box.querySelectorAll('[data-theme]').forEach(b => {
     b.onclick = async () => {
       box.querySelectorAll('[data-theme]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b); });

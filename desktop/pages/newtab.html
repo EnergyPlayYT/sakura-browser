@@ -65,6 +65,9 @@
   #drawer h3 { display: flex; align-items: baseline; gap: 8px; margin: 18px 2px 8px; font: 400 14px var(--mincho); color: var(--usuzumi); }
   #drawer h3 small { font: 11.5px var(--gothic); margin-left: auto; }
   #d-themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+  /* eingeklappt: nur das gewählte Design, ein Tipp zeigt alle */
+  #d-themes.folded > :not(.on) { display: none; }
+  .fold-btn { margin: 8px 0 4px; padding: 7px 12px; border: 0; border-radius: 12px; background: rgba(var(--washi-rgb), .08); color: var(--washi); font: 13px var(--gothic); cursor: pointer; }
   .th { display: grid; gap: 6px; padding: 6px; border: 0; border-radius: 12px; background: rgba(var(--washi-rgb), .05); color: var(--washi); font: 11.5px/1.25 var(--gothic); cursor: pointer; text-align: left; }
   .th i { height: 34px; border-radius: 8px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); }
   .th:hover { background: rgba(var(--washi-rgb), .1); }
@@ -203,7 +206,8 @@
 <aside id="drawer" hidden aria-label="Startseite anpassen">
   <h2>Startseite anpassen<button id="drawer-x" title="Schließen" aria-label="Schließen">✕</button></h2>
   <h3>Design</h3>
-  <div id="d-themes"></div>
+  <div id="d-themes" class="folded"></div>
+  <button id="d-themes-more" class="fold-btn">Alle Designs zeigen</button>
   <h3>Widgets<small>Reihenfolge mit den Pfeilen</small></h3>
   <div id="d-widgets"></div>
   <button id="d-reset" class="link">Standard wiederherstellen</button>
@@ -405,6 +409,8 @@ function renderCal() {
 }
 // Anpassen-Leiste: Design wählen, Widgets ein-/ausschalten und umsortieren
 function paintDrawer() {
+  const fold = $('#d-themes-more');
+  if (fold && !fold.onclick) ((btn, grid) => { btn.onclick = () => { const f = grid.classList.toggle('folded'); btn.textContent = (window.SakuraI18n ? SakuraI18n.t : x => x)(f ? 'Alle Designs zeigen' : 'Weniger zeigen'); }; })(fold, $('#d-themes'));
   const cur = (widgetPrefs && widgetPrefs.theme) || 'sakura';
   const th = $('#d-themes'); th.replaceChildren();
   for (const t of (window.SakuraThemes ? SakuraThemes.list : [])) {
