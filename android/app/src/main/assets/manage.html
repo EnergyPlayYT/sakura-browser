@@ -81,6 +81,19 @@
   .err { color: var(--err); }
   details summary { color: var(--sakura); margin: 6px 0; }
   details ol { padding-left: 20px; color: var(--usuzumi); line-height: 1.6; }
+  /* Einstellungen in wenigen Gruppen zum Aufklappen (statt einer langen Liste) */
+  details.grp { margin: 0 0 10px; border-radius: 16px; background: rgba(var(--washi-rgb), .04); box-shadow: inset 0 0 0 1px var(--line); }
+  details.grp > summary { list-style: none; cursor: pointer; margin: 0; padding: 14px 44px 14px 16px; display: grid; gap: 3px; position: relative; color: var(--washi); }
+  details.grp > summary::-webkit-details-marker { display: none; }
+  details.grp > summary b { font: 500 17px var(--mincho); }
+  details.grp > summary small { color: var(--usuzumi); font-size: 13px; line-height: 1.4; }
+  details.grp > summary::after { content: ""; position: absolute; right: 20px; top: 50%; width: 8px; height: 8px; border-right: 2px solid var(--usuzumi); border-bottom: 2px solid var(--usuzumi); transform: translateY(-70%) rotate(45deg); transition: transform .2s; }
+  details.grp[open] > summary::after { transform: translateY(-25%) rotate(225deg); border-color: var(--sakura); }
+  details.grp[open] > summary b { color: var(--sakura); }
+  details.grp > section { padding: 14px 16px; border-top: 1px solid var(--line); }
+  details.grp > section[hidden] { display: none; }
+  details.grp > section h2 { font-size: 18px; }
+  .set-none { color: var(--usuzumi); padding: 16px 8px; }
   code { color: var(--washi); background: rgba(0, 0, 0, .25); padding: 1px 5px; border-radius: 4px; }
   .device h3 { margin: 14px 6px 2px; font: 400 17px var(--mincho); }
   .device h3 small { font: 12.5px var(--gothic); color: var(--usuzumi); margin-left: 6px; }
@@ -301,7 +314,7 @@ async function bindBar() {
     if (b.dataset.act === 'down' && i < list.length - 1) { [list[i + 1], list[i]] = [list[i], list[i + 1]]; save({ buttons: list }); }
   };
   draw();
-  if (window.__jumpBar) { window.__jumpBar = false; sec.style.scrollMarginTop = '64px'; setTimeout(() => sec.scrollIntoView(), 150); }
+  if (window.__jumpBar) { window.__jumpBar = false; sec.style.scrollMarginTop = '64px'; openSec(sec); setTimeout(() => sec.scrollIntoView(), 150); }
 }
 
 // ---------------- Bildschirmzeit (wie am PC, bleibt nur auf diesem Handy)
@@ -416,7 +429,7 @@ async function history(filter = '') {
   if (keep) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); }
   s.oninput = () => history(s.value);
   main.onclick = e => {
-    if (e.target.id === 'go-clear') { location.hash = '#settings'; setTimeout(() => $('#data').scrollIntoView(), 80); return; }
+    if (e.target.id === 'go-clear') { location.hash = '#settings'; setTimeout(() => { openSec($('#data')); $('#data').scrollIntoView(); }, 80); return; }
     const t = e.target.closest('.txt');
     if (t) return api.call('openUrl', t.dataset.url);
     const b = e.target.closest('[data-act=del]');
@@ -813,18 +826,70 @@ function ago(ts) {
   const m = Math.round((Date.now() - ts) / 60000);
   return m < 1 ? 'gerade eben' : m < 60 ? `vor ${m} Min.` : new Date(ts).toLocaleString('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
+// Einstellungen ordnen: wenige Gruppen mit kurzer Vorschau, immer nur eine offen, dazu ein Suchfeld.
+const SET_GROUPS = [
+  ['basis', 'Allgemein', 'Suchmaschine, Sprache, Leiste unten, Ruhemodus'],
+  ['schutz', 'Schutz und Privatsphäre', 'Werbeblocker, Cookie-Banner, Privatmodus, Daten löschen'],
+  ['look', 'Aussehen und Startseite', 'Design, Akzentfarbe, Hintergrundbilder'],
+  ['video', 'Videos und Streams', 'YouTube, Serien, Twitch, AniList'],
+  ['konto', 'Sync und Profile', 'Geräte verbinden, mehrere Profile'],
+];
+function groupSettings() {
+  let last = '';
+  try { last = sessionStorage.getItem('sakura-set-open') || ''; } catch {}
+  const about = $('#about');
+  const q = document.createElement('input');
+  q.className = 'search'; q.id = 'set-q'; q.type = 'search'; q.placeholder = 'Einstellungen durchsuchen';
+  main.insertBefore(q, main.firstChild);
+  const none = document.createElement('p');
+  none.className = 'set-none'; none.hidden = true; none.textContent = 'Keine passende Einstellung gefunden.';
+  main.insertBefore(none, about);
+  let searching = false;
+  for (const [g, title, hint] of SET_GROUPS) {
+    const d = document.createElement('details');
+    d.className = 'grp'; d.dataset.grp = g;
+    d.innerHTML = `<summary><b>${esc(title)}</b><small>${esc(hint)}</small></summary>`;
+    main.querySelectorAll(`section[data-g="${g}"]`).forEach(sec => d.appendChild(sec));
+    if (last === g) d.open = true;
+    d.addEventListener('toggle', () => {
+      if (!d.open || searching) return;
+      main.querySelectorAll('details.grp[open]').forEach(x => { if (x !== d) x.open = false; });
+      last = g; try { sessionStorage.setItem('sakura-set-open', g); } catch {}
+    });
+    main.insertBefore(d, none);
+  }
+  q.oninput = () => {
+    const v = q.value.trim().toLowerCase();
+    searching = !!v;
+    let hits = 0;
+    main.querySelectorAll('details.grp').forEach(d => {
+      let n = 0;
+      d.querySelectorAll(':scope > section').forEach(sec => {
+        const ok = !v || sec.textContent.toLowerCase().includes(v) || d.querySelector('summary b').textContent.toLowerCase().includes(v);
+        sec.hidden = !ok; if (ok) n++;
+      });
+      d.hidden = !!v && !n;
+      d.open = v ? n > 0 : d.dataset.grp === last;
+      hits += n;
+    });
+    about.hidden = !!v && !about.textContent.toLowerCase().includes(v);
+    none.hidden = !v || hits > 0 || !about.hidden;
+  };
+}
+/** Gruppe eines Abschnitts aufklappen (für Sprünge wie „Leiste anpassen“) */
+function openSec(el) { const d = el && el.closest('details.grp'); if (d) d.open = true; }
 async function settings() {
   const p = await api.call('prefs');
   const si = await api.call('syncInfo');
   main.onclick = null;
   main.innerHTML = `
-  <section id="sync">${syncHtml(si)}</section>
-  <section>
+  <section id="sync" data-g="konto">${syncHtml(si)}</section>
+  <section data-g="basis">
     <h2>Suche</h2>
     <label class="f">Suchmaschine<select id="engine">${p.engines.map(e => `<option value="${e}"${e === p.searchEngine ? ' selected' : ''}>${NAMES[e] || e}</option>`).join('')}</select></label>
   </section>
-  <section id="bar-sec"></section>
-  <section id="design">
+  <section id="bar-sec" data-g="basis"></section>
+  <section id="design" data-g="look">
     <h2>Design</h2>
     <div class="themes folded">${(window.SakuraThemes ? SakuraThemes.list : []).map(t => `
       <button class="theme${t.id === (p.theme || 'sakura') ? ' on' : ''}" data-theme="${esc(t.id)}" style="--t-bg:${esc(t.yoru)};--t-ac:${esc(t.accent)}"><i></i><span>${esc(t.label)}</span></button>`).join('')}</div>
@@ -834,19 +899,21 @@ async function settings() {
       <button class="btn" id="accent-reset"${p.accent ? '' : ' hidden'}>Farbe des Designs</button>
     </div>
   </section>
-  <section>
+  <section data-g="basis">
     <h2>Ruhemodus</h2>
     <label class="sw"><input type="checkbox" id="q-on"><span>Ruhemodus</span></label>
     <p>Zu dieser Zeit zeigt Sakura keine Meldungen (z. B. vom Preiswecker) und nimmt ruhigere, dunklere Farben.</p>
     <div class="row" style="gap:10px"><label class="f" style="flex:1">Von<input type="time" id="q-from"></label><label class="f" style="flex:1">Bis<input type="time" id="q-to"></label></div>
     <label class="f">Pausen-Erinnerung<select id="q-pause"><option value="0">Aus</option><option value="30">alle 30 Min.</option><option value="45">alle 45 Min.</option><option value="60">jede Stunde</option><option value="90">alle 90 Min.</option></select></label>
   </section>
-  <section>
+  <section data-g="basis">
     <h2>Darstellung</h2>
     <label class="f">Sprache<select id="lang" data-no-i18n></select></label>
     <label class="sw"><input type="checkbox" id="dark"${p.siteTheme === 'force' ? ' checked' : ''}><span>Auch Seiten ohne Dunkelmodus dunkel anzeigen</span></label>
+    <label class="f" style="margin-top:12px">Datensparmodus – Bilder erst auf Wunsch laden (Menü → „Bilder auf dieser Seite laden“)
+      <select id="saver"><option value="off">Aus</option><option value="mobile">Nur mit mobilen Daten</option><option value="on">Immer</option></select></label>
   </section>
-  <section>
+  <section data-g="schutz">
     <h2>Werbeblocker</h2>
     <label class="sw"><input type="checkbox" id="ab"${p.adblock ? ' checked' : ''}><span>Werbung und Tracker blockieren</span></label>
     <label class="sw"><input type="checkbox" id="abx"${p.adblockExtended ? ' checked' : ''}><span>Erweiterte Liste (rund 80.000 Domains)</span></label>
@@ -854,44 +921,42 @@ async function settings() {
     <p id="abinfo">${Number(p.blocklistSize).toLocaleString('de-DE')} Domains auf der Sperrliste.</p>
     <label class="f">Ausnahmen – hier nichts blockieren (eine Seite pro Zeile)<textarea id="allow" spellcheck="false">${esc((p.adblockAllow || []).join('\n'))}</textarea></label>
   </section>
-  <section>
+  <section data-g="video">
     <h2>YouTube</h2>
     <label class="sw"><input type="checkbox" id="yt-on"${p.youtube !== false ? ' checked' : ''}><span>Werbung in Videos überspringen und ausblenden</span></label>
     <label class="sw"><input type="checkbox" id="yt-sb"${p.ytSponsor !== false ? ' checked' : ''}><span>Sponsor-Abschnitte überspringen (SponsorBlock)</span></label>
     <label class="f">Videoqualität<select id="yt-q">${[['hd1080', '1080p (Full HD)'], ['hd720', '720p'], ['hd1440', '1440p'], ['hd2160', '2160p (4K)'], ['max', 'Höchste verfügbare'], ['auto', 'Wie YouTube es wählt']]
       .map(([v, l]) => `<option value="${v}"${(p.ytQuality || 'hd1080') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
   </section>
-  <section>
+  <section data-g="video">
     <h2>Videos und Serien</h2>
     <label class="sw"><input type="checkbox" id="vd-resume"${p.videoResume !== false ? ' checked' : ''}><span>Dort weiterschauen, wo du aufgehört hast</span></label>
     <label class="sw"><input type="checkbox" id="vd-intro"${p.skipIntro !== false ? ' checked' : ''}><span>Intro und Rückblick überspringen</span></label>
     <label class="sw"><input type="checkbox" id="vd-next"${p.autoNext !== false ? ' checked' : ''}><span>Nächste Folge automatisch starten</span></label>
   </section>
-  <section>
+  <section data-g="video">
     <h2>Twitch und YouTube</h2>
     <label class="sw"><input type="checkbox" id="tw-emotes"${p.twitchEmotes !== false ? ' checked' : ''}><span>Emotes von 7TV, BTTV und FFZ im Twitch-Chat anzeigen</span></label>
     <div id="live-list"></div>
   </section>
-  <section id="anilist-sec"></section>
-  <section id="profiles-sec"></section>
-  <section>
+  <section id="anilist-sec" data-g="video"></section>
+  <section id="profiles-sec" data-g="konto"></section>
+  <section data-g="schutz">
     <h2>Cookie-Banner</h2>
     <label class="sw"><input type="checkbox" id="ck-on"${p.cookieReject !== false ? ' checked' : ''}><span>Cookie-Banner automatisch ablehnen</span></label>
-    <label class="f" style="margin-top:12px">Datensparmodus – Bilder erst auf Wunsch laden (Menü → „Bilder auf dieser Seite laden“)
-      <select id="saver"><option value="off">Aus</option><option value="mobile">Nur mit mobilen Daten</option><option value="on">Immer</option></select></label>
-    <label class="sw"><input type="checkbox" id="todo-on"${p.ntTodo !== false ? ' checked' : ''}><span>Aufgabenliste auf der Startseite</span></label>
-    <label class="sw"><input type="checkbox" id="deals-on"${p.gameDeals ? ' checked' : ''}><span>Gaming-Deals: Gratis-Spiele auf der Startseite</span></label>
     <p>Sakura klickt bei Zustimmungsfenstern auf „Alle ablehnen“ oder „Nur notwendige“. Eine Ausnahme setzt du über das Schild.</p>
     <label class="f">Ausnahmen – hier nichts ablehnen (eine Seite pro Zeile)<textarea id="ck-allow" spellcheck="false">${esc((p.cookieAllow || []).join('\n'))}</textarea></label>
   </section>
-  <section>
+  <section data-g="look">
     <h2>Startseite</h2>
+    <label class="sw"><input type="checkbox" id="todo-on"${p.ntTodo !== false ? ' checked' : ''}><span>Aufgabenliste auf der Startseite</span></label>
+    <label class="sw"><input type="checkbox" id="deals-on"${p.gameDeals ? ' checked' : ''}><span>Gaming-Deals: Gratis-Spiele auf der Startseite</span></label>
     <label class="sw"><input type="checkbox" id="bg-builtin"${p.bgBuiltin !== false ? ' checked' : ''}><span>Sakura-Hintergrundbilder zeigen</span></label>
     <p>Die Bilder wechseln automatisch mit einem weichen Übergang. Ohne Bilder zeigt die Startseite die gezeichnete Nacht mit Kirschblüten.</p>
     <label class="f">Eigene Hintergrundbilder (Bild-Adressen, eine pro Zeile)<textarea id="bgs" spellcheck="false">${esc((p.backgrounds || []).join('\n'))}</textarea></label>
     <label class="f">Bild wechseln alle … Minuten<input id="bgmin" type="number" min="1" value="${p.bgMinutes || 1}"></label>
   </section>
-  <section>
+  <section data-g="schutz">
     <h2>Privatmodus</h2>
     <p>${p.privateProfiles
       ? 'Private Tabs speichern keinen Verlauf. Cookies und Anmeldungen aus privaten Tabs werden gelöscht, sobald der letzte private Tab geschlossen ist.'
@@ -903,11 +968,12 @@ async function settings() {
     <div class="row" style="justify-content:flex-start"><button class="btn" id="upd" hidden>Nach Updates suchen</button></div>
     <p id="updmsg"></p>
   </section>
-  <section id="data">
+  <section id="data" data-g="schutz">
     <h2>Daten</h2>
     <label class="sw"><input type="checkbox" id="ck"><span>Auch Cookies und Anmeldungen löschen</span></label>
     <div class="row" style="justify-content:flex-start"><button class="btn danger" id="clr">Verlauf und Cache löschen</button></div>
   </section>`;
+  groupSettings();
   $('#engine').onchange = e => api.call('setPrefs', { searchEngine: e.target.value });
   bindAniList();
   bindProfiles();
