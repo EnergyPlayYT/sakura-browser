@@ -14,11 +14,12 @@
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; background: var(--yoru); color: var(--washi); font: 15px/1.5 var(--gothic); }
-  nav { position: sticky; top: 0; z-index: 2; display: flex; gap: 4px; padding: 12px 12px 0; background: var(--yoru); border-bottom: 1px solid var(--line); }
+  nav { position: sticky; top: 0; z-index: 2; display: flex; gap: 6px; padding: 10px 14px; background: var(--yoru); border-bottom: 1px solid var(--line);
+    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%); }
   nav { overflow-x: auto; scrollbar-width: none; } nav::-webkit-scrollbar { display: none; }
-  nav a { flex: 1 0 auto; text-align: center; padding: 10px 8px 12px; font-size: 15px !important; color: var(--usuzumi); text-decoration: none; font: 17px var(--mincho); position: relative; }
-  nav a.on { color: var(--washi); }
-  nav a.on::after { content: ""; position: absolute; left: 30%; right: 30%; bottom: -1px; height: 2px; border-radius: 2px; background: var(--sakura); }
+  nav a { flex: none; padding: 8px 15px; border-radius: 18px; color: var(--usuzumi); text-decoration: none; font: 500 14px var(--gothic); white-space: nowrap;
+    background: rgba(var(--washi-rgb), .06); box-shadow: inset 0 0 0 1px rgba(var(--washi-rgb), .08); transition: background .2s, color .2s; }
+  nav a.on { color: var(--fukai); background: var(--sakura); box-shadow: 0 4px 14px rgba(var(--sakura-rgb), .25); font-weight: 600; }
   main { padding: 12px 12px 48px; max-width: 680px; margin: 0 auto; }
   input, select, textarea {
     width: 100%; font: 15px var(--gothic); color: var(--washi); background: var(--fukai); border: 0; outline: 0;
@@ -49,6 +50,16 @@
   h2 { margin: 0 0 10px; font: 400 21px var(--mincho); }
   p { color: var(--usuzumi); margin: 4px 0 12px; line-height: 1.55; }
   label.f { display: grid; gap: 6px; margin-bottom: 12px; color: var(--usuzumi); font-size: 14px; }
+  input[type=checkbox]:not(.sw input):not(.days input) { appearance: none; -webkit-appearance: none; width: 22px; height: 22px; flex: none; margin: 0; padding: 0; border-radius: 7px;
+    background: rgba(var(--washi-rgb), .08); box-shadow: inset 0 0 0 1.5px rgba(var(--washi-rgb), .3); position: relative; }
+  input[type=checkbox]:not(.sw input):not(.days input):checked { background: var(--sakura); box-shadow: none; }
+  input[type=checkbox]:not(.sw input):not(.days input):checked::after { content: ""; position: absolute; left: 7px; top: 3px; width: 6px; height: 11px; border: solid var(--fukai); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
+  /* Wochentage als Tipp-Knöpfe */
+  .days { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+  .days label { position: relative; flex: none; display: inline-block; width: auto; margin: 0; padding: 0; }
+  .days input { position: absolute; opacity: 0; pointer-events: none; }
+  .days span { display: inline-grid; place-items: center; min-width: 42px; height: 38px; padding: 0 10px; border-radius: 19px; background: rgba(var(--washi-rgb), .07); color: var(--usuzumi); font-size: 14px; box-shadow: inset 0 0 0 1px rgba(var(--washi-rgb), .1); }
+  .days input:checked + span { background: rgba(var(--sakura-rgb), .2); color: var(--washi); box-shadow: inset 0 0 0 1.5px var(--sakura); }
   .sw { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
   .sw input { appearance: none; -webkit-appearance: none; width: 42px; height: 24px; padding: 0; border-radius: 12px; background: rgba(var(--washi-rgb), .2); position: relative; flex: none; box-shadow: none; }
   .sw input::after { content: ""; position: absolute; width: 18px; height: 18px; top: 3px; left: 3px; border-radius: 50%; background: var(--washi); transition: transform .15s; }
@@ -164,6 +175,7 @@ function route() {
   if (k === 'settings-bar') { k = 'settings'; window.__jumpBar = true; }
   main.classList.remove('enter'); void main.offsetWidth; main.classList.add('enter'); // sanft einblenden beim Reiterwechsel
   for (const a of document.querySelectorAll('nav a')) a.classList.toggle('on', a.id === 't-' + k);
+  const onTab = document.getElementById('t-' + k); if (onTab) onTab.scrollIntoView({ inline: 'center', block: 'nearest' });
   if (k.startsWith('read-')) { for (const a of document.querySelectorAll('nav a')) a.classList.toggle('on', a.id === 't-readlist'); clearTimeout(dlTimer); readItem(k.slice(5)); return; }
   document.title = { bookmarks: 'Lesezeichen', history: 'Verlauf', downloads: 'Downloads', readlist: 'Leseliste', notes: 'Notizen', settings: 'Einstellungen', scripts: 'Eigene Skripte', passwords: 'Passwörter', watches: 'Preiswecker', timetravel: 'Zeitreise', tempmail: 'Wegwerf-E-Mail', focus: 'Fokus-Modus', screentime: 'Bildschirmzeit', sessions: 'Sitzungen' }[k] || 'Sakura';
   clearTimeout(dlTimer);
@@ -638,7 +650,8 @@ async function tempmail(note = '') {
 }
 
 // ---------------- Fokus-Modus (wie am PC)
-const DAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+// Wochentage in der Sprache der Seite (0 = Sonntag)
+const DAYS = [0, 1, 2, 3, 4, 5, 6].map(i => new Date(2024, 0, 7 + i).toLocaleDateString(document.documentElement.lang || 'de', { weekday: 'short' }).replace(/\.$/, ''));
 async function focus(note = '') {
   const d = await api.call('focusGet');
   if (location.hash !== '#focus' || !d) return;
@@ -648,8 +661,8 @@ async function focus(note = '') {
   main.innerHTML = `<div style="padding:14px 8px"><p style="color:var(--usuzumi);margin-top:0">Sperrt ablenkende Seiten, damit du dich konzentrieren kannst – etwa beim Lernen.</p>
     <div class="status${until ? ' ok' : ''}"><i></i><span>${until ? `Fokus läuft noch ${left} Min. – bis ${esc(t(until))} Uhr.` : 'Gerade kein Fokus.'}</span></div>
     <div class="row" style="justify-content:flex-start;margin:12px 0">${until && cfg.until > Date.now() ? '<button class="btn" id="f-stop">Fokus beenden</button>' : '<button class="btn primary" data-min="25">25 Min.</button><button class="btn" data-min="60">1 Stunde</button><button class="btn" data-min="120">2 Stunden</button>'}</div>
-    <label style="display:flex;gap:10px;align-items:center;margin:14px 0"><input type="checkbox" id="f-sched"${cfg.scheduled ? ' checked' : ''}><span>Zu festen Zeiten automatisch</span></label>
-    <div class="row" style="justify-content:flex-start">${[1, 2, 3, 4, 5, 6, 0].map(x => `<label style="display:flex;gap:4px;align-items:center"><input type="checkbox" data-day="${x}"${cfg.days.includes(x) ? ' checked' : ''}>${DAYS[x]}</label>`).join('')}</div>
+    <label class="sw" style="margin:10px 0 4px"><input type="checkbox" id="f-sched"${cfg.scheduled ? ' checked' : ''}><span>Zu festen Zeiten automatisch</span></label>
+    <div class="days">${[1, 2, 3, 4, 5, 6, 0].map(x => `<label><input type="checkbox" data-day="${x}"${cfg.days.includes(x) ? ' checked' : ''}><span>${DAYS[x]}</span></label>`).join('')}</div>
     <div class="row" style="justify-content:flex-start;margin:12px 0"><label class="f">Von<input type="time" id="f-from" value="${esc(cfg.from)}"></label><label class="f">Bis<input type="time" id="f-to" value="${esc(cfg.to)}"></label></div>
     <label class="f">Gesperrte Seiten (eine pro Zeile)<textarea id="f-sites" rows="6" spellcheck="false">${esc(cfg.sites.join('\n'))}</textarea></label>
     <div class="row" style="justify-content:flex-start"><button class="btn primary" id="f-save">Speichern</button></div>
