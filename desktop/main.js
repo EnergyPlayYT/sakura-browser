@@ -55,6 +55,7 @@ const PartyLib = require('./lib/party');
 const AniListLib = require('./lib/anilist');
 const WebAuthnCore = require('./lib/webauthn-core');
 const WinHello = require('./lib/winhello');
+let winHello, winHelloLast = null; // Windows Hello (lib/winhello.js) und letzte Passkey-Anfrage für die Einstellungen
 let anilist = null;
 const { Emotes } = require('./lib/emotes');
 const { Steam } = require('./lib/steam');
@@ -3469,6 +3470,13 @@ const uiCommands = {
   focusStop: () => { store.data.focus = { ...focusCfg(), until: 0 }; store.save(); focusWasOn = !!Focus.activeUntil(store.data.focus); broadcastState(); return { until: Focus.activeUntil(store.data.focus) }; },
   // PIN-Sperre für Verlauf und Passwörter
   pinStatus: () => ({ enabled: pinLock.enabled, locked: pinLock.locked() }),
+  // Zustand von Windows Hello für die Einstellungen (hilft bei der Fehlersuche)
+  winHelloInfo: async () => {
+    if (process.platform !== 'win32') return { platform: process.platform };
+    if (winHello === undefined) winHello = WinHello.open();
+    return { platform: 'win32', ok: !!winHello, api: winHello ? winHello.api : 0, uvpa: winHello ? await winHello.available() : false,
+      error: WinHello.status.error, last: winHelloLast };
+  },
   pinUnlock: (w, pin) => pinLock.unlock(String(pin || '')),
   pinLockNow: () => { pinLock.lock(); return true; },
   pinSet: (w, { pin, old } = {}) => pinLock.set(String(pin || ''), String(old || '')),
@@ -3862,7 +3870,7 @@ const SETTINGS_COMMANDS = new Set([
   'prefs', 'setPrefs', 'relaunch', 'clearHistory', 'openDataFolder', 'devices', 'copyText', 'openPanel', 'updateInfo',
   'syncInfo', 'syncLogin', 'syncLogout', 'syncUnlock', 'syncChangePassword', 'syncNow', 'syncCreateCode', 'syncConnectCode', 'syncRenewCode', 'syncDeleteCode', 'syncQr',
   'importSources', 'importRun', 'importHtml', 'containers', 'clearContainer', 'itadKey', 'setItadKey',
-  'langGet', 'langSet', 'pinStatus', 'pinSet', 'pinRemove', 'remoteStatus', 'remoteSet', 'updateCheck', 'updateInstall', 'focusGet', 'focusSet', 'focusStart', 'focusStop', 'welcomeOpen', 'webApps', 'webAppOpen', 'webAppRemove', 'discordGet', 'discordSet', 'permList', 'permRemove', 'ttInfo', 'ttSet', 'ttClear', 'quietGet', 'quietSet', 'streamerGet', 'streamerSet', 'anilistInfo', 'anilistConnect', 'anilistLogout'
+  'langGet', 'langSet', 'pinStatus', 'winHelloInfo', 'pinSet', 'pinRemove', 'remoteStatus', 'remoteSet', 'updateCheck', 'updateInstall', 'focusGet', 'focusSet', 'focusStart', 'focusStop', 'welcomeOpen', 'webApps', 'webAppOpen', 'webAppRemove', 'discordGet', 'discordSet', 'permList', 'permRemove', 'ttInfo', 'ttSet', 'ttClear', 'quietGet', 'quietSet', 'streamerGet', 'streamerSet', 'anilistInfo', 'anilistConnect', 'anilistLogout'
 ]);
 
 // PIN-Sperre: diese Befehle liefern nur { locked: true }, solange gesperrt ist
@@ -4193,13 +4201,16 @@ app.whenReady().then(async () => {
   setInterval(pauseTick, 60e3);
   // Passkeys mit Windows Hello (preload-page.js leitet navigator.credentials hierher um).
   // Herkunft und clientDataJSON bestimmt allein der Hauptprozess; nur der sichtbare Tab darf fragen.
-  let winHello, winHelloOwner = null;
+  let winHelloOwner = null;
   ipcMain.handle('webauthn', async (e, kind, opts) => {
+    let host = '';
+    try { host = new URL(e.senderFrame ? e.senderFrame.url : '').hostname; } catch {}
+    if (kind === 'create' || kind === 'get') winHelloLast = { host, kind, step: 'angefragt', msg: '', at: Date.now() };
     if (winHello === undefined) winHello = WinHello.open();
-    if (!winHello) return { fallback: true };
+    if (!winHello) { if (winHelloLast && winHelloLast.step === 'angefragt') winHelloLast.step = 'nicht verfügbar'; return { fallback: true }; }
     const w = [...windows].find(x => x.tabs.some(t => t.view.webContents === e.sender));
     const tab = w && w.tabs.find(t => t.view.webContents === e.sender);
-    if (!tab || !e.senderFrame || e.senderFrame !== e.sender.mainFrame) return { fallback: true };
+    if (!tab || !e.senderFrame || e.senderFrame !== e.sender.mainFrame) { if (winHelloLast && winHelloLast.step === 'angefragt') winHelloLast.step = 'kein Tab'; return { fallback: true }; }
     if (kind === 'uvpa') return { value: await winHello.available() };
     if (kind === 'cancel') { if (winHelloOwner === e.sender.id) winHello.cancel(); return {}; }
     if (kind !== 'create' && kind !== 'get') return { error: { name: 'NotSupportedError', message: '' } };
@@ -4214,8 +4225,10 @@ app.whenReady().then(async () => {
       const value = kind === 'create'
         ? await winHello.create(hwnd, origin, WebAuthnCore.normalizeCreate(opts, host), !!w.isPrivate)
         : await winHello.get(hwnd, origin, WebAuthnCore.normalizeGet(opts, host), !!w.isPrivate);
+      winHelloLast.step = 'ok';
       return { value };
     } catch (x) {
+      if (winHelloLast) { winHelloLast.step = 'Fehler'; winHelloLast.msg = String((x.domName || '') + ' ' + (x.message || '')).slice(0, 200); }
       return { error: { name: WebAuthnCore.domName(x.domName || ''), message: String(x.message || '').slice(0, 200) } };
     } finally { if (mine) winHelloOwner = null; }
   });
