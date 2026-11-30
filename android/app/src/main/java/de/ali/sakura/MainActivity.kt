@@ -1398,6 +1398,59 @@ class MainActivity : ComponentActivity() {
                 }
                 send(ok)
             }
+            "sessions" -> {
+                val a = store.data.optJSONArray("savedSessions") ?: JSONArray()
+                send(JSONArray((0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { x ->
+                    val ts = x.optJSONObject("snap")?.optJSONArray("tabs") ?: JSONArray()
+                    JSONObject().put("id", x.optString("id")).put("name", x.optString("name")).put("at", x.optLong("at")).put("count", ts.length())
+                        .put("titles", JSONArray((0 until minOf(4, ts.length())).map { ts.optJSONObject(it)?.let { t -> t.optString("title").ifEmpty { t.optString("url") } } ?: "" }))
+                }))
+            }
+            "sessionSave" -> {
+                val list = tabs.filter { !it.isPrivate && realUrl(it).startsWith("http") }
+                if (list.isEmpty()) { send(JSONObject().put("error", I18n.t("Es sind keine Webseiten offen."))); return }
+                val ts = JSONArray(list.map { JSONObject().put("url", realUrl(it)).put("title", it.title) })
+                val name = str.trim().take(60).ifEmpty { java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date()) }
+                val old = store.data.optJSONArray("savedSessions") ?: JSONArray()
+                val next = JSONArray().put(JSONObject().put("id", SyncModel.newId()).put("name", name).put("at", System.currentTimeMillis()).put("snap", JSONObject().put("tabs", ts)))
+                for (i in 0 until minOf(49, old.length())) next.put(old.opt(i))
+                store.data.put("savedSessions", next); store.save()
+                send(true)
+            }
+            "sessionOpen" -> {
+                val a = store.data.optJSONArray("savedSessions") ?: JSONArray()
+                val x = (0 until a.length()).mapNotNull { a.optJSONObject(it) }.firstOrNull { it.optString("id") == str }
+                val ts = x?.optJSONObject("snap")?.optJSONArray("tabs")
+                if (ts != null) for (i in 0 until ts.length()) ts.optJSONObject(i)?.optString("url")?.takeIf { it.startsWith("http") }?.let { newTab(it, background = true, lazy = true) }
+                if (ts != null) toast(I18n.t("{0} Tabs geöffnet", ts.length()))
+                send(true)
+            }
+            "sessionRemove" -> {
+                val a = store.data.optJSONArray("savedSessions") ?: JSONArray()
+                store.data.put("savedSessions", JSONArray((0 until a.length()).mapNotNull { a.optJSONObject(it) }.filter { it.optString("id") != str })); store.save()
+                send(true)
+            }
+            "bmDeadCheck" -> bg.execute {
+                // Tote Links: 404/410 oder Adresse existiert nicht mehr. Bei anderen Fehlern (Zeitüberschreitung …) lieber behalten.
+                val online = try { val t = java.net.URL("https://www.google.com/generate_204").openConnection() as java.net.HttpURLConnection; t.connectTimeout = 6000; t.readTimeout = 6000; t.responseCode in 200..399 } catch (_: Exception) { false }
+                if (!online) { runOnUiThread { send(JSONObject().put("error", I18n.t("Keine Internetverbindung – versuche es später erneut."))) }; return@execute }
+                val bms = store.bookmarks()
+                val items = (0 until bms.length()).mapNotNull { bms.optJSONObject(it) }.filter { it.optString("url").startsWith("http") }.take(400)
+                val pool = java.util.concurrent.Executors.newFixedThreadPool(6)
+                val dead = java.util.Collections.synchronizedList(ArrayList<String>())
+                for (b in items) pool.execute {
+                    try {
+                        val c = java.net.URL(b.optString("url")).openConnection() as java.net.HttpURLConnection
+                        c.requestMethod = "HEAD"; c.connectTimeout = 8000; c.readTimeout = 8000; c.instanceFollowRedirects = true
+                        c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) Sakura")
+                        var code = c.responseCode
+                        if (code == 405 || code == 403) { c.disconnect(); val g = java.net.URL(b.optString("url")).openConnection() as java.net.HttpURLConnection; g.connectTimeout = 8000; g.readTimeout = 8000; code = g.responseCode; g.disconnect() }
+                        if (code == 404 || code == 410) dead.add(b.optString("id"))
+                    } catch (_: java.net.UnknownHostException) { dead.add(b.optString("id")) } catch (_: Exception) { }
+                }
+                pool.shutdown(); pool.awaitTermination(90, java.util.concurrent.TimeUnit.SECONDS)
+                runOnUiThread { send(JSONArray(dead.toList())) }
+            }
             "anilistInfo" -> send(anilist.info())
             "anilistConnect" -> { newTab(AniList.AUTH_URL); send(true) }
             "anilistLogout" -> { anilist.logout(); send(anilist.info()) }
@@ -2200,6 +2253,16 @@ class MainActivity : ComponentActivity() {
             setPadding(dp(8), 0, 0, dp(8))
         }
         wrap.addView(head)
+        // Tab-Suche (wie Strg+Umschalt+A am PC): Titel und Adresse durchsuchen
+        var query = ""
+        val search = EditText(this).apply {
+            hint = "Tabs durchsuchen"
+            setSingleLine(); textSize = 15f
+            setTextColor(getColor(R.color.washi)); setHintTextColor(getColor(R.color.usuzumi))
+            setBackgroundResource(R.drawable.glass_card)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+        }
+        if (tabs.size > 3) wrap.addView(search, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scroll = ScrollView(this).apply { addView(list) }
         wrap.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -2215,8 +2278,10 @@ class MainActivity : ComponentActivity() {
         fill = {
             list.removeAllViews()
             var prev: String? = null
+            val q = query.trim().lowercase()
             for (t in tabs) {
-                val g = t.group?.let { groups[it] }
+                if (q.isNotEmpty() && !t.title.lowercase().contains(q) && !displayUrl(t.url).lowercase().contains(q)) continue
+                val g = t.group?.let { groups[it] }.takeIf { q.isEmpty() }
                 if (g != null && prev != g.id) {
                     val color = groupColors[g.color]?.second ?: getColor(R.color.sakura)
                     val count = tabs.count { it.group == g.id }
@@ -2295,6 +2360,11 @@ class MainActivity : ComponentActivity() {
                 } else list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
             }
         }
+        search.addTextChangedListener(object : android.text.TextWatcher {
+            override fun afterTextChanged(e: android.text.Editable?) { query = e?.toString() ?: ""; fill() }
+            override fun beforeTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
+            override fun onTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
+        })
         fill()
 
         val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, 0) }

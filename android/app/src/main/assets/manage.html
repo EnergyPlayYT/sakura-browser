@@ -127,6 +127,7 @@
   <a href="#tempmail" id="t-tempmail">Wegwerf-Mail</a>
   <a href="#focus" id="t-focus">Fokus</a>
   <a href="#screentime" id="t-screentime">Bildschirmzeit</a>
+  <a href="#sessions" id="t-sessions">Sitzungen</a>
   <a href="#scripts" id="t-scripts">Skripte</a>
   <a href="#settings" id="t-settings">Einstellungen</a>
 </nav>
@@ -159,10 +160,10 @@ function route() {
   main.classList.remove('enter'); void main.offsetWidth; main.classList.add('enter'); // sanft einblenden beim Reiterwechsel
   for (const a of document.querySelectorAll('nav a')) a.classList.toggle('on', a.id === 't-' + k);
   if (k.startsWith('read-')) { for (const a of document.querySelectorAll('nav a')) a.classList.toggle('on', a.id === 't-readlist'); clearTimeout(dlTimer); readItem(k.slice(5)); return; }
-  document.title = { bookmarks: 'Lesezeichen', history: 'Verlauf', downloads: 'Downloads', readlist: 'Leseliste', notes: 'Notizen', settings: 'Einstellungen', scripts: 'Eigene Skripte', passwords: 'Passwörter', watches: 'Preiswecker', timetravel: 'Zeitreise', tempmail: 'Wegwerf-E-Mail', focus: 'Fokus-Modus', screentime: 'Bildschirmzeit' }[k] || 'Sakura';
+  document.title = { bookmarks: 'Lesezeichen', history: 'Verlauf', downloads: 'Downloads', readlist: 'Leseliste', notes: 'Notizen', settings: 'Einstellungen', scripts: 'Eigene Skripte', passwords: 'Passwörter', watches: 'Preiswecker', timetravel: 'Zeitreise', tempmail: 'Wegwerf-E-Mail', focus: 'Fokus-Modus', screentime: 'Bildschirmzeit', sessions: 'Sitzungen' }[k] || 'Sakura';
   clearTimeout(dlTimer);
   clearTimeout(tmTimer);
-  ({ bookmarks, history, downloads, readlist, notes, settings, scripts, passwords, watches, timetravel, tempmail, focus, screentime }[k] || bookmarks)();
+  ({ bookmarks, history, downloads, readlist, notes, settings, scripts, passwords, watches, timetravel, tempmail, focus, screentime, sessions }[k] || bookmarks)();
 }
 addEventListener('hashchange', route);
 
@@ -209,6 +210,26 @@ async function bindProfiles(note = '') {
   };
 }
 
+// ---------------- Sitzungen: alle offenen Tabs unter einem Namen merken (wie am PC)
+async function sessions() {
+  const list = (await api.call('sessions')) || [];
+  if (location.hash !== '#sessions') return;
+  const T = x => (window.SakuraI18n ? SakuraI18n.t(x) : x);
+  const when = at => new Date(at).toLocaleString(document.documentElement.lang || 'de', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  main.innerHTML = `<div class="row" style="gap:8px;margin:12px 4px"><input id="ss-name" placeholder="Name, z. B. Hausaufgaben" style="flex:1"><button class="btn primary" id="ss-save">Tabs merken</button></div>` +
+    (list.length ? list.map(x => `<div class="item" data-id="${esc(x.id)}"><span class="fav">${esc(letter(x.name))}</span>
+      <div class="txt"><div>${esc(x.name)}</div><small>${esc(T('{0} Tabs').replace('{0}', x.count))} · ${esc(when(x.at))}</small><small>${esc(x.titles.join(' · '))}</small></div>
+      <button class="btn" data-act="open" style="height:36px;padding:0 10px">Öffnen</button><button class="ib" data-act="del" aria-label="Löschen">✕</button></div>`).join('')
+    : `<p class="empty">Noch keine Sitzungen. Merk dir alle offenen Tabs unter einem Namen und öffne sie später mit einem Tipp wieder.</p>`);
+  $('#ss-save').onclick = async () => { const r = await api.call('sessionSave', $('#ss-name').value); if (r && r.error) alert(r.error); sessions(); };
+  main.onclick = async e => {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    const id = b.closest('.item').dataset.id;
+    if (b.dataset.act === 'open') api.call('sessionOpen', id);
+    if (b.dataset.act === 'del') { await api.call('sessionRemove', id); sessions(); }
+  };
+}
+
 // ---------------- Bildschirmzeit (wie am PC, bleibt nur auf diesem Handy)
 const fmtDur = s => { const m = Math.round(s / 60); return m < 1 ? 'unter 1 Min.' : m < 60 ? m + ' Min.' : Math.floor(m / 60) + ' Std.' + (m % 60 ? ' ' + (m % 60) + ' Min.' : ''); };
 async function screentime() {
@@ -241,7 +262,7 @@ async function bookmarks(filter = '') {
   const seen = new Map(), dups = [];
   for (const b of [...all].sort((a, c) => (c.folder ? 1 : 0) - (a.folder ? 1 : 0) || (a.createdAt || 0) - (c.createdAt || 0))) { const k = norm(b.url); if (seen.has(k)) dups.push(b.id); else seen.set(k, b.id); }
   main.innerHTML = `<input class="search" placeholder="Lesezeichen durchsuchen" value="${esc(filter)}">` +
-    (dups.length && !filter ? `<div class="row" style="justify-content:flex-start;margin:6px 2px"><button class="btn" id="bm-dups">${dups.length} doppelte entfernen</button></div>` : '') +
+    (!filter && all.length ? `<div class="row" style="justify-content:flex-start;margin:6px 2px;gap:8px;flex-wrap:wrap">${dups.length ? `<button class="btn" id="bm-dups">${dups.length} doppelte entfernen</button>` : ''}<button class="btn" id="bm-dead">Tote Links suchen</button></div><div id="bm-dead-out"></div>` : '') +
     (list.length ? (() => {
       // Ohne Ordner zuerst, dann jeder Ordner als Gruppe (Ordner legst du am PC an)
       const acts = `<button class="ib" data-act="edit" aria-label="Bearbeiten">✎</button><button class="ib" data-act="del" aria-label="Löschen">✕</button>`;
@@ -255,6 +276,20 @@ async function bookmarks(filter = '') {
   const s = main.querySelector('.search');
   if (keep) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); }
   s.oninput = () => bookmarks(s.value);
+  // Tote Links: Seiten, die es nicht mehr gibt (404/410) oder deren Adresse nicht mehr existiert
+  if ($('#bm-dead')) $('#bm-dead').onclick = async () => {
+    const b = $('#bm-dead'); b.disabled = true; b.textContent = 'Wird geprüft …';
+    const dead = (await api.call('bmDeadCheck')) || [];
+    if (location.hash && location.hash !== '#bookmarks') return;
+    const T = x => (window.SakuraI18n ? SakuraI18n.t(x) : x);
+    const out = $('#bm-dead-out'); b.remove();
+    if (dead.error) { out.innerHTML = `<p class="err" style="margin:8px 4px">${esc(dead.error)}</p>`; return; }
+    const items = all.filter(x => dead.includes(x.id));
+    out.innerHTML = items.length ? `<p style="margin:8px 4px;color:var(--usuzumi)">${esc(items.length === 1 ? T('Ein Lesezeichen führt ins Leere:') : T('{0} Lesezeichen führen ins Leere:').replace('{0}', items.length))}</p>` + items.map(x => item(x, '')).join('') +
+      `<div class="row" style="justify-content:flex-start;margin:6px 2px"><button class="btn danger" id="bm-dead-del">Alle entfernen</button></div>`
+      : `<p style="margin:8px 4px;color:var(--usuzumi)">${esc(T('Keine toten Links gefunden.'))}</p>`;
+    if ($('#bm-dead-del')) $('#bm-dead-del').onclick = async () => { for (const x of items) await api.call('removeBookmark', x.id); bookmarks(); };
+  };
   if ($('#bm-dups')) $('#bm-dups').onclick = async () => {
     if (!confirm(`${dups.length} doppelte Lesezeichen löschen? Das älteste bleibt jeweils erhalten – auch auf deinen anderen Geräten.`)) return;
     for (const id of dups) await api.call('removeBookmark', id);
