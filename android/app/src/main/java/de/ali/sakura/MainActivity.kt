@@ -20,6 +20,7 @@ import android.os.Message
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -140,6 +141,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var updates: UpdateCheck
     private lateinit var watches: Watches
     private lateinit var screenTime: ScreenTime
+    private lateinit var pad: PadCursor
     private lateinit var anilist: AniList
     private lateinit var live: LiveWatch
     /** Gemeinsam schauen: ein Raum, an den ein Tab gebunden ist */
@@ -354,6 +356,7 @@ class MainActivity : ComponentActivity() {
 
     private fun bindViews() {
         content = findViewById(R.id.content)
+        pad = PadCursor(this, content, { active?.web }) { act -> padAction(act) }
         address = findViewById(R.id.address)
         btnStar = findViewById(R.id.btnStar)
         btnReload = findViewById(R.id.btnReload)
@@ -558,6 +561,7 @@ class MainActivity : ComponentActivity() {
         content.removeAllViews()
         (tab.web.parent as? ViewGroup)?.removeView(tab.web)
         content.addView(tab.web, FrameLayout.LayoutParams(-1, -1))
+        if (::pad.isInitialized) pad.reattach()
         // sanfter Übergang beim Tab-Wechsel
         tab.web.alpha = 0.35f
         tab.web.animate().alpha(1f).setDuration(200).start()
@@ -1066,6 +1070,43 @@ class MainActivity : ComponentActivity() {
             contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
             uri
         } catch (_: Exception) { null }
+    }
+
+    // ---------- Controller und TV-Fernbedienung (PadCursor.kt): Zeiger über der Seite, Knöpfe für Tabs und Menü
+    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean = (::pad.isInitialized && pad.onMotion(ev)) || super.dispatchGenericMotionEvent(ev)
+
+    override fun dispatchKeyEvent(ev: KeyEvent): Boolean {
+        if (!::pad.isInitialized) return super.dispatchKeyEvent(ev)
+        val fromPad = ev.isFromSource(android.view.InputDevice.SOURCE_DPAD) || ev.isFromSource(android.view.InputDevice.SOURCE_GAMEPAD) || ev.isFromSource(android.view.InputDevice.SOURCE_JOYSTICK) || KeyEvent.isGamepadButton(ev.keyCode)
+        val f = currentFocus
+        if (fromPad && f is EditText) {
+            // In der Adressleiste: nach unten = zurück zur Seite
+            if (ev.keyCode == KeyEvent.KEYCODE_DPAD_DOWN && f === address) { if (ev.action == KeyEvent.ACTION_UP) { hideKeyboard(); active?.web?.requestFocus(); pad.onKey(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER)) }; return true }
+            return super.dispatchKeyEvent(ev)
+        }
+        if (fromPad && customView == null && (f == null || f is WebView || f === content) && pad.onKey(ev)) return true
+        return super.dispatchKeyEvent(ev)
+    }
+
+    private fun padAction(act: String): Boolean {
+        val t = active ?: return false
+        when (act) {
+            "back" -> onBackPressedDispatcher.onBackPressed()
+            "reload" -> t.web.reload()
+            "address", "top" -> { address.requestFocus(); (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(address, 0) }
+            "prevTab", "nextTab" -> {
+                val list = tabs.filter { it.isPrivate == t.isPrivate }
+                if (list.size > 1) { val i = list.indexOf(t); activate(list[(i + (if (act == "nextTab") 1 else -1) + list.size) % list.size]) }
+            }
+            "zoomIn", "zoomOut" -> {
+                val z = (t.web.settings.textZoom + if (act == "zoomIn") 10 else -10).coerceIn(50, 200)
+                t.web.settings.textZoom = z; toast(I18n.t("Textgröße {0} %", z))
+            }
+            "menu" -> showMenu(address)
+            "tabs" -> showTabs()
+            else -> return false
+        }
+        return true
     }
 
     // ---------- Webseite als App: Verknüpfung auf dem Startbildschirm (wie „Webseite als App“ am PC)

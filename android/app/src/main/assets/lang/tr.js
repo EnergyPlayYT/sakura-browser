@@ -1094,6 +1094,7 @@
 "Text kopiert – füge ihn bei {0} ein.": "Metin kopyalandı – {0} içine yapıştır.",
 "Text kopiert – füge ihn bei {0} mit Strg+V ein.": "Metin kopyalandı – {0} içine Ctrl+V ile yapıştırın.",
 "Textgröße auf {0}": "{0} üzerinde yazı boyutu",
+"Textgröße {0} %": "Yazı boyutu %{0}",
 "Thailändisch": "Tayca",
 "Tief": "Bas frekanslar",
 "Tipp: Exportiere deine Passwörter dort als CSV-Datei und übernimm sie in Sakuras eigenen Passwortmanager – er gleicht sie auch mit deinem Handy ab.": "İpucu: şifrelerinizi orada CSV dosyası olarak dışa aktarın ve Sakura'nın kendi şifre yöneticisine aktarın – telefonunuzla da eşitler.",

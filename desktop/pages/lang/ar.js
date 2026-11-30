@@ -1094,6 +1094,7 @@
 "Text kopiert – füge ihn bei {0} ein.": "نُسخ النص – الصقه في {0}.",
 "Text kopiert – füge ihn bei {0} mit Strg+V ein.": "تم نسخ النص – الصقه في {0} باستخدام Ctrl+V.",
 "Textgröße auf {0}": "حجم النص على {0}",
+"Textgröße {0} %": "حجم النص {0} %",
 "Thailändisch": "التايلاندية",
 "Tief": "الطبقات المنخفضة",
 "Tipp: Exportiere deine Passwörter dort als CSV-Datei und übernimm sie in Sakuras eigenen Passwortmanager – er gleicht sie auch mit deinem Handy ab.": "نصيحة: صدّر كلمات مرورك هناك كملف CSV واستوردها إلى مدير كلمات المرور في Sakura – يزامنها أيضًا مع هاتفك.",

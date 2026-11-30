@@ -1094,6 +1094,7 @@
 "Text kopiert – füge ihn bei {0} ein.": "Text copied – paste it into {0}.",
 "Text kopiert – füge ihn bei {0} mit Strg+V ein.": "Text copied – paste it into {0} with Ctrl+V.",
 "Textgröße auf {0}": "Text size on {0}",
+"Textgröße {0} %": "Text size {0} %",
 "Thailändisch": "Thai",
 "Tief": "Lows",
 "Tipp: Exportiere deine Passwörter dort als CSV-Datei und übernimm sie in Sakuras eigenen Passwortmanager – er gleicht sie auch mit deinem Handy ab.": "Tip: export your passwords there as a CSV file and import them into Sakura’s own password manager – it also syncs them with your phone.",

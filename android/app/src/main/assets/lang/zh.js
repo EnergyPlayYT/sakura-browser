@@ -1094,6 +1094,7 @@
 "Text kopiert – füge ihn bei {0} ein.": "文本已复制——粘贴到 {0} 中。",
 "Text kopiert – füge ihn bei {0} mit Strg+V ein.": "文本已复制——在 {0} 中按 Ctrl+V 粘贴。",
 "Textgröße auf {0}": "{0} 上的文字大小",
+"Textgröße {0} %": "文字大小 {0}%",
 "Thailändisch": "泰语",
 "Tief": "低频",
 "Tipp: Exportiere deine Passwörter dort als CSV-Datei und übernimm sie in Sakuras eigenen Passwortmanager – er gleicht sie auch mit deinem Handy ab.": "提示：在那里把密码导出为 CSV 文件，再导入 Sakura 自带的密码管理器——它还会与手机同步。",

@@ -1094,6 +1094,7 @@
 "Text kopiert – füge ihn bei {0} ein.": "Texte copié – collez-le dans {0}.",
 "Text kopiert – füge ihn bei {0} mit Strg+V ein.": "Texte copié – collez-le dans {0} avec Ctrl+V.",
 "Textgröße auf {0}": "Taille du texte sur {0}",
+"Textgröße {0} %": "Taille du texte {0} %",
 "Thailändisch": "Thaï",
 "Tief": "Graves",
 "Tipp: Exportiere deine Passwörter dort als CSV-Datei und übernimm sie in Sakuras eigenen Passwortmanager – er gleicht sie auch mit deinem Handy ab.": "Astuce : exportez-y vos mots de passe en fichier CSV et importez-les dans le gestionnaire de Sakura – il les synchronise aussi avec votre téléphone.",
