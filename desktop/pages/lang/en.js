@@ -1013,6 +1013,7 @@
 "Server antwortet nicht ({0}).": "Server isn’t responding ({0}).",
 "Sicher verschlüsselt auf deinem PC": "Safely encrypted on your PC",
 "Sicherer Speicher ist auf diesem System nicht verfügbar.": "Secure storage is not available on this system.",
+"Sicherheit": "Security",
 "Sie wird benutzt, wenn du in die Adressleiste etwas eintippst, das keine Adresse ist.": "It’s used when you type something into the address bar that isn’t an address.",
 "Sitzung abgelaufen – bitte neu anmelden.": "Session expired – please sign in again.",
 "Sitzung löschen": "Delete session",

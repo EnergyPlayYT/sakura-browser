@@ -1013,6 +1013,7 @@
 "Server antwortet nicht ({0}).": "الخادم لا يستجيب ({0}).",
 "Sicher verschlüsselt auf deinem PC": "مشفرة بأمان على حاسوبك",
 "Sicherer Speicher ist auf diesem System nicht verfügbar.": "التخزين الآمن غير متاح على هذا النظام.",
+"Sicherheit": "الأمان",
 "Sie wird benutzt, wenn du in die Adressleiste etwas eintippst, das keine Adresse ist.": "يُستخدم عندما تكتب في شريط العنوان شيئًا ليس عنوانًا.",
 "Sitzung abgelaufen – bitte neu anmelden.": "انتهت الجلسة – يرجى تسجيل الدخول مجددًا.",
 "Sitzung löschen": "حذف الجلسة",

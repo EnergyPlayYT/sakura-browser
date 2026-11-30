@@ -1013,6 +1013,7 @@
 "Server antwortet nicht ({0}).": "Sunucu yanıt vermiyor ({0}).",
 "Sicher verschlüsselt auf deinem PC": "Bilgisayarında güvenle şifreli",
 "Sicherer Speicher ist auf diesem System nicht verfügbar.": "Bu sistemde güvenli depolama yok.",
+"Sicherheit": "Güvenlik",
 "Sie wird benutzt, wenn du in die Adressleiste etwas eintippst, das keine Adresse ist.": "Adres çubuğuna adres olmayan bir şey yazdığınızda kullanılır.",
 "Sitzung abgelaufen – bitte neu anmelden.": "Oturum sona erdi – lütfen tekrar giriş yap.",
 "Sitzung löschen": "Oturumu sil",

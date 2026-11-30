@@ -1013,6 +1013,7 @@
 "Server antwortet nicht ({0}).": "Le serveur ne répond pas ({0}).",
 "Sicher verschlüsselt auf deinem PC": "Chiffrés en sécurité sur votre PC",
 "Sicherer Speicher ist auf diesem System nicht verfügbar.": "Le stockage sécurisé n’est pas disponible sur ce système.",
+"Sicherheit": "Sécurité",
 "Sie wird benutzt, wenn du in die Adressleiste etwas eintippst, das keine Adresse ist.": "Il est utilisé quand vous tapez dans la barre d’adresse autre chose qu’une adresse.",
 "Sitzung abgelaufen – bitte neu anmelden.": "Session expirée – veuillez vous reconnecter.",
 "Sitzung löschen": "Supprimer la session",

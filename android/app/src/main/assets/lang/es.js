@@ -1013,6 +1013,7 @@
 "Server antwortet nicht ({0}).": "El servidor no responde ({0}).",
 "Sicher verschlüsselt auf deinem PC": "Cifradas de forma segura en tu PC",
 "Sicherer Speicher ist auf diesem System nicht verfügbar.": "El almacenamiento seguro no está disponible en este sistema.",
+"Sicherheit": "Seguridad",
 "Sie wird benutzt, wenn du in die Adressleiste etwas eintippst, das keine Adresse ist.": "Se usa cuando escribes en la barra de direcciones algo que no es una dirección.",
 "Sitzung abgelaufen – bitte neu anmelden.": "La sesión caducó: vuelve a iniciar sesión.",
 "Sitzung löschen": "Borrar sesión",

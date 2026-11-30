@@ -14,12 +14,20 @@
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; background: var(--yoru); color: var(--washi); font: 15px/1.5 var(--gothic); }
-  nav { position: sticky; top: 0; z-index: 2; display: flex; gap: 6px; padding: 10px 14px; background: var(--yoru); border-bottom: 1px solid var(--line);
-    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%); }
-  nav { overflow-x: auto; scrollbar-width: none; } nav::-webkit-scrollbar { display: none; }
-  nav a { flex: none; padding: 8px 15px; border-radius: 18px; color: var(--usuzumi); text-decoration: none; font: 500 14px var(--gothic); white-space: nowrap;
-    background: rgba(var(--washi-rgb), .06); box-shadow: inset 0 0 0 1px rgba(var(--washi-rgb), .08); transition: background .2s, color .2s; }
-  nav a.on { color: var(--fukai); background: var(--sakura); box-shadow: 0 4px 14px rgba(var(--sakura-rgb), .25); font-weight: 600; }
+  /* Bereiche als Ausklapp-Menü */
+  nav { position: sticky; top: 0; z-index: 5; padding: 10px 14px; background: var(--yoru); border-bottom: 1px solid var(--line); }
+  #nav-btn { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; height: 46px; padding: 0 16px; border: 0; border-radius: 23px;
+    background: rgba(var(--washi-rgb), .07); box-shadow: inset 0 0 0 1px rgba(var(--washi-rgb), .1); color: var(--washi); font: 400 19px var(--mincho); cursor: pointer; }
+  #nav-btn svg { width: 20px; height: 20px; fill: none; stroke: var(--sakura); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .25s; }
+  #nav-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
+  #nav-list { position: absolute; left: 14px; right: 14px; top: 62px; max-height: calc(100vh - 90px); overflow-y: auto; padding: 8px; border-radius: 20px;
+    background: var(--pop);
+    box-shadow: inset 0 1px 0 rgba(var(--washi-rgb), .1), 0 0 0 1px rgba(var(--washi-rgb), .08), 0 20px 50px rgba(4, 2, 12, .55); animation: nav-in .2s ease; }
+  @keyframes nav-in { from { opacity: 0; transform: translateY(-6px); } }
+  #nav-list small { display: block; padding: 10px 12px 4px; color: var(--usuzumi); font-size: 12px; letter-spacing: .04em; }
+  #nav-list small:empty { padding: 4px 0; border-top: 1px solid var(--line); margin: 6px 8px 2px; }
+  #nav-list a { display: block; padding: 11px 12px; border-radius: 12px; color: var(--washi); text-decoration: none; font-size: 15.5px; }
+  #nav-list a.on { background: rgba(var(--sakura-rgb), .18); color: var(--sakura); font-weight: 600; }
   main { padding: 12px 12px 48px; max-width: 680px; margin: 0 auto; }
   input, select, textarea {
     width: 100%; font: 15px var(--gothic); color: var(--washi); background: var(--fukai); border: 0; outline: 0;
@@ -105,7 +113,7 @@
   .dl .txt small.failed { color: var(--err); }
   .dl .fav { font-size: 11px; }
   /* Liquid Glass wie am PC: Glas-Karten, runde Knöpfe, schwebende Reiterleiste */
-  nav { background: rgba(var(--yoru-rgb, 28, 26, 51), .78); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); }
+  nav { background: rgba(var(--yoru-rgb, 28, 26, 51), .82); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); }
   .item { margin: 0 2px 8px; padding: 12px 10px; border-radius: 18px; background: rgba(var(--washi-rgb), .045);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07), inset 0 0 0 1px rgba(var(--washi-rgb), .06); transition: transform .3s cubic-bezier(.34, 1.36, .64, 1), background .2s; }
   .item:active { transform: scale(.98); }
@@ -130,20 +138,27 @@
 </head>
 <body>
 <nav>
-  <a href="#bookmarks" id="t-bookmarks">Lesezeichen</a>
-  <a href="#history" id="t-history">Verlauf</a>
-  <a href="#downloads" id="t-downloads">Downloads</a>
-  <a href="#readlist" id="t-readlist">Leseliste</a>
-  <a href="#notes" id="t-notes">Notizen</a>
-  <a href="#passwords" id="t-passwords">Passwörter</a>
-  <a href="#watches" id="t-watches">Preiswecker</a>
-  <a href="#timetravel" id="t-timetravel">Zeitreise</a>
-  <a href="#tempmail" id="t-tempmail">Wegwerf-Mail</a>
-  <a href="#focus" id="t-focus">Fokus</a>
-  <a href="#screentime" id="t-screentime">Bildschirmzeit</a>
-  <a href="#sessions" id="t-sessions">Sitzungen</a>
-  <a href="#scripts" id="t-scripts">Skripte</a>
-  <a href="#settings" id="t-settings">Einstellungen</a>
+  <button id="nav-btn" aria-haspopup="true" aria-expanded="false"><span id="nav-cur">Lesezeichen</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+  <div id="nav-list" hidden>
+    <small>Bibliothek</small>
+    <a href="#bookmarks" id="t-bookmarks">Lesezeichen</a>
+    <a href="#history" id="t-history">Verlauf</a>
+    <a href="#downloads" id="t-downloads">Downloads</a>
+    <a href="#readlist" id="t-readlist">Leseliste</a>
+    <a href="#notes" id="t-notes">Notizen</a>
+    <a href="#sessions" id="t-sessions">Sitzungen</a>
+    <small>Sicherheit</small>
+    <a href="#passwords" id="t-passwords">Passwörter</a>
+    <a href="#tempmail" id="t-tempmail">Wegwerf-Mail</a>
+    <small>Werkzeuge</small>
+    <a href="#watches" id="t-watches">Preiswecker</a>
+    <a href="#timetravel" id="t-timetravel">Zeitreise</a>
+    <a href="#focus" id="t-focus">Fokus</a>
+    <a href="#screentime" id="t-screentime">Bildschirmzeit</a>
+    <a href="#scripts" id="t-scripts">Skripte</a>
+    <small></small>
+    <a href="#settings" id="t-settings">Einstellungen</a>
+  </div>
 </nav>
 <main id="main"></main>
 <script src="i18n.js"></script>
@@ -175,7 +190,8 @@ function route() {
   if (k === 'settings-bar') { k = 'settings'; window.__jumpBar = true; }
   main.classList.remove('enter'); void main.offsetWidth; main.classList.add('enter'); // sanft einblenden beim Reiterwechsel
   for (const a of document.querySelectorAll('nav a')) a.classList.toggle('on', a.id === 't-' + k);
-  const onTab = document.getElementById('t-' + k); if (onTab) onTab.scrollIntoView({ inline: 'center', block: 'nearest' });
+  const onTab = document.getElementById('t-' + (k.startsWith('read-') ? 'readlist' : k)) || document.getElementById('t-bookmarks');
+  $('#nav-cur').textContent = onTab.textContent; navOpen(false);
   if (k.startsWith('read-')) { for (const a of document.querySelectorAll('nav a')) a.classList.toggle('on', a.id === 't-readlist'); clearTimeout(dlTimer); readItem(k.slice(5)); return; }
   document.title = { bookmarks: 'Lesezeichen', history: 'Verlauf', downloads: 'Downloads', readlist: 'Leseliste', notes: 'Notizen', settings: 'Einstellungen', scripts: 'Eigene Skripte', passwords: 'Passwörter', watches: 'Preiswecker', timetravel: 'Zeitreise', tempmail: 'Wegwerf-E-Mail', focus: 'Fokus-Modus', screentime: 'Bildschirmzeit', sessions: 'Sitzungen' }[k] || 'Sakura';
   clearTimeout(dlTimer);
@@ -183,6 +199,11 @@ function route() {
   ({ bookmarks, history, downloads, readlist, notes, settings, scripts, passwords, watches, timetravel, tempmail, focus, screentime, sessions }[k] || bookmarks)();
 }
 addEventListener('hashchange', route);
+// Ausklapp-Menü der Bereiche
+function navOpen(on) { $('#nav-list').hidden = !on; $('#nav-btn').setAttribute('aria-expanded', String(on)); }
+$('#nav-btn').onclick = e => { e.stopPropagation(); navOpen($('#nav-list').hidden); };
+document.addEventListener('click', e => { if (!e.target.closest('nav')) navOpen(false); });
+addEventListener('keydown', e => { if (e.key === 'Escape') navOpen(false); });
 
 function item(it, extra) {
   return `<div class="item" data-id="${esc(it.id)}"><span class="fav">${esc(letter(it.title || it.url))}</span>

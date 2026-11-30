@@ -1013,6 +1013,7 @@
 "Server antwortet nicht ({0}).": "服务器没有响应（{0}）。",
 "Sicher verschlüsselt auf deinem PC": "安全加密保存在你的电脑上",
 "Sicherer Speicher ist auf diesem System nicht verfügbar.": "此系统不支持安全存储。",
+"Sicherheit": "安全",
 "Sie wird benutzt, wenn du in die Adressleiste etwas eintippst, das keine Adresse ist.": "当你在地址栏输入的不是网址时使用。",
 "Sitzung abgelaufen – bitte neu anmelden.": "会话已过期——请重新登录。",
 "Sitzung löschen": "删除会话",

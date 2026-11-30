@@ -1013,6 +1013,7 @@
 "Server antwortet nicht ({0}).": "Сервер не отвечает ({0}).",
 "Sicher verschlüsselt auf deinem PC": "Надёжно зашифрованы на вашем ПК",
 "Sicherer Speicher ist auf diesem System nicht verfügbar.": "Защищённое хранилище в этой системе недоступно.",
+"Sicherheit": "Безопасность",
 "Sie wird benutzt, wenn du in die Adressleiste etwas eintippst, das keine Adresse ist.": "Используется, когда вы вводите в адресную строку не адрес.",
 "Sitzung abgelaufen – bitte neu anmelden.": "Сеанс истёк — войдите снова.",
 "Sitzung löschen": "Удалить сеанс",
