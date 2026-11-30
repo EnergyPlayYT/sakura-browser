@@ -1,7 +1,7 @@
 // Sakura – Hauptprozess
 const {
   app, BaseWindow, BrowserWindow, WebContentsView, ipcMain, session, protocol, Menu, clipboard, net,
-  dialog, webContents, shell, nativeTheme, screen, webFrameMain, globalShortcut, Notification, safeStorage, nativeImage, powerMonitor
+  dialog, webContents, shell, nativeTheme, screen, webFrameMain, utilityProcess, globalShortcut, Notification, safeStorage, nativeImage, powerMonitor
 } = require('electron');
 const fs = require('fs');
 const os = require('os');
@@ -426,6 +426,8 @@ function prepareSession(ses, isPrivate) {
     const wc = webContents.fromId(id);
     return wc && !wc.isDestroyed() ? wc.getURL() : '';
   });
+  // Ausblende-Regeln der Filterlisten (oberster Rahmen; Unterrahmen siehe adblockFrames)
+  try { ses.registerPreloadScript({ type: 'frame', filePath: require.resolve('@ghostery/adblocker-electron-preload') }); } catch (e) { console.warn('Filter-Preload:', e.message); }
   downloads.attach(ses, isPrivate);
 
   // Berechtigungen: Unbedenkliches erlauben, Kamera/Mikrofon/Standort/Benachrichtigungen nachfragen
@@ -2042,7 +2044,7 @@ function popupVerdict(tab, url, features) {
   const adsOn = p.adblock !== false && !(host && (p.adblockAllow || []).includes(host));
   return Popups.decidePopup({
     url, opener, features, lastInput: tab.lastInput, intent: clickIntents.get(tab.view.webContents.id) || null,
-    isAd: adsOn ? h => blocker.isBlocked(h) : null
+    isAd: adsOn ? h => blocker.isBlocked(h) || blocker.isPopupAd(url, opener) : null
   });
 }
 
@@ -4006,6 +4008,55 @@ app.whenReady().then(async () => {
     return () => { clearTimeout(t); t = setTimeout(broadcastState, 250); };
   })();
   blocker.refreshExtended().catch(() => {});
+  // Große Filterlisten (wie uBlock Origin): gespeicherte Fassung sofort, frische im Hintergrund
+  blocker.build = input => new Promise((resolve, reject) => {
+    const child = utilityProcess.fork(path.join(__dirname, 'lib', 'adblock-worker.js'), [], { serviceName: 'Sakura Filterlisten' });
+    const timer = setTimeout(() => { child.kill(); reject(new Error('Zeitüberschreitung')); }, 120000);
+    child.once('message', m => { clearTimeout(timer); if (m && m.ok) resolve({ bin: new Uint8Array(m.bin), popupBin: new Uint8Array(m.popupBin) }); else reject(new Error((m && m.error) || 'Fehler')); });
+    child.once('exit', () => { clearTimeout(timer); reject(new Error('Prozess beendet')); });
+    child.postMessage(input);
+  });
+  const listFetch = (u, o) => net.fetch(u, { ...o, signal: AbortSignal.timeout(60000) });
+  setTimeout(() => blocker.loadEngine(listFetch).catch(e => console.warn('Filterlisten:', e.message)), 3000);
+  setInterval(() => blocker.loadEngine(listFetch).catch(() => {}), 6 * 3600e3);
+  // Ausblende-Regeln und Gegenmittel-Skripte in die Seite bringen (preload der Filterlisten fragt hier an)
+  const injectFrame = (frame, r, css) => {
+    if (!frame || !r) return;
+    try {
+      if (css && r.styles) frame.executeJavaScript(`(()=>{const s=document.createElement('style');s.textContent=${JSON.stringify(r.styles)};(document.head||document.documentElement).appendChild(s)})()`).catch(() => {});
+      for (const sc of r.scripts) frame.executeJavaScript(sc).catch(() => {});
+    } catch {}
+  };
+  ipcMain.handle('@ghostery/adblocker/inject-cosmetic-filters', (e, _url, msg) => {
+    const f = e.senderFrame;
+    if (!f || !/^https?:/.test(f.url)) return;
+    const r = blocker.cosmetics(f.url, msg);
+    if (!r) return;
+    if (r.styles) e.sender.insertCSS(r.styles, { cssOrigin: 'user' }).catch(() => {});
+    injectFrame(f, { styles: '', scripts: r.scripts }, false);
+  });
+  ipcMain.handle('@ghostery/adblocker/is-mutation-observer-enabled', () => !!(blocker.engine && store.prefs().adblock));
+  // Eingebettete Rahmen (z. B. Videoplayer) bekommen ihre Regeln direkt vom Hauptprozess
+  app.on('web-contents-created', (ev, wc) => {
+    const frameOf = (pid, rid) => { try { return webFrameMain.fromId(pid, rid); } catch { return null; } };
+    wc.on('did-frame-navigate', (e2, url, code, status, isMain, pid, rid) => {
+      if (isMain || !/^https?:/.test(url) || /^sakura:/.test(wc.getURL())) return;
+      injectFrame(frameOf(pid, rid), blocker.cosmetics(url), false);
+    });
+    wc.on('did-frame-finish-load', (e2, isMain, pid, rid) => {
+      if (isMain || /^sakura:/.test(wc.getURL())) return;
+      const f = frameOf(pid, rid);
+      if (!f || !/^https?:/.test(f.url)) return;
+      const base = blocker.cosmetics(f.url);
+      if (!base) return;
+      // Klassen und IDs im Rahmen sammeln → passende allgemeine Ausblende-Regeln (Antwort der Seite: nur Text, begrenzt)
+      const strs = (a, n) => (Array.isArray(a) ? a.filter(x => typeof x === 'string' && x.length < 200).slice(0, n) : []);
+      f.executeJavaScript(`(()=>{const c=new Set(),i=new Set(),h=new Set();for(const e of document.querySelectorAll('[class],[id],a[href]')){if(c.size>3000)break;for(const x of e.classList)c.add(x);if(e.id)i.add(e.id);if(e.href&&h.size<300)h.add(e.href)}return{classes:[...c],ids:[...i],hrefs:[...h]}})()`)
+        .then(dom => blocker.cosmetics(f.url, { classes: strs(dom && dom.classes, 3000), ids: strs(dom && dom.ids, 3000), hrefs: strs(dom && dom.hrefs, 300) }))
+        .catch(() => null)
+        .then(r2 => injectFrame(f, { styles: base.styles + (r2 && r2.styles ? '\n' + r2.styles : ''), scripts: [] }, true));
+    });
+  });
   pinLock = new PinLock(store);
   phishGuard = new PhishGuard({ userDir, fetch: u => net.fetch(u) });
   blocker.phish = phishGuard;

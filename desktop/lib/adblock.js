@@ -3,6 +3,26 @@ const fs = require('fs');
 const path = require('path');
 
 const EXTENDED_URL = 'https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts';
+// Große Filterlisten wie bei uBlock Origin (EasyList, uBlock-Listen, EasyPrivacy) plus deutsche Liste.
+// Damit erkennt Sakura auch Werbung, die ständig neue Adressen nutzt, und blendet Werbeflächen in der Seite aus.
+const ENGINE_FILE = 'filter-engine.bin';
+const ENGINE_MAX_AGE = 4 * 864e5; // alle 4 Tage frisch laden
+const EXTRA_LISTS = ['https://easylist.to/easylistgermany/easylistgermany.txt'];
+let Ghostery = null;
+/** Regeln nur für Werbefenster ($popup) – die Bibliothek ignoriert sie, Sakura prüft sie selbst (ohne „popup“) */
+function popupRules(text) {
+  const out = [];
+  for (const line of text.split(/\r?\n/)) {
+    const i = line.lastIndexOf('$');
+    if (i < 1 || line.startsWith('!') || line.includes('##') || line.includes('#@#')) continue;
+    const opts = line.slice(i + 1).split(',');
+    if (!opts.includes('popup')) continue;
+    const rest = opts.filter(o => o !== 'popup' && o !== 'popunder');
+    out.push(line.slice(0, i) + (rest.length ? '$' + rest.join(',') : ''));
+  }
+  return out.join('\n');
+}
+const ghostery = () => (Ghostery = Ghostery || require('@ghostery/adblocker-electron'));
 
 function parseList(text, set) {
   for (let line of text.split(/\r?\n/)) {
@@ -30,6 +50,7 @@ class AdBlocker {
     // Eigene Ergänzungen: %APPDATA%/Sakura/eigene-filter.txt
     try { parseList(fs.readFileSync(path.join(userDir, 'eigene-filter.txt'), 'utf8'), this.base); } catch {}
     this.extendedFile = path.join(userDir, 'filter-erweitert.txt');
+    this.build = null; // optional: (lists) => Promise<Uint8Array> – baut die Filterlisten außerhalb des Hauptprozesses
     try { parseList(fs.readFileSync(this.extendedFile, 'utf8'), this.extended); } catch {}
   }
 
@@ -47,6 +68,87 @@ class AdBlocker {
     parseList(text, set);
     this.extended = set;
     fs.writeFileSync(this.extendedFile, text);
+  }
+
+  /** Filterlisten laden: zuerst die gespeicherte Fassung, danach (wenn alt) neu bauen. fetchImpl = net.fetch */
+  async loadEngine(fetchImpl, force = false) {
+    const G = ghostery();
+    const file = path.join(this.userDir, ENGINE_FILE);
+    let fresh = false;
+    if (!this.engine || force) {
+      try {
+        const st = fs.statSync(file);
+        this.engine = G.ElectronBlocker.deserialize(new Uint8Array(fs.readFileSync(file)));
+        try { this.popupEngine = G.ElectronBlocker.deserialize(new Uint8Array(fs.readFileSync(file + '.popups'))); } catch { this.popupEngine = null; }
+        fresh = Date.now() - st.mtimeMs < ENGINE_MAX_AGE;
+      } catch { /* noch keine oder veraltete Fassung */ }
+    }
+    if (fresh && !force) return this.engine;
+    // Hauptlisten müssen klappen; Zusatzlisten dürfen fehlen (z. B. wenn ein Netz sie sperrt)
+    const [main, extra, resources] = await Promise.all([
+      G.fetchLists(fetchImpl, G.adsAndTrackingLists),
+      Promise.all(EXTRA_LISTS.map(u => G.fetchLists(fetchImpl, [u]).then(x => x[0]).catch(() => ''))),
+      G.fetchResources(fetchImpl).catch(() => undefined)
+    ]);
+    const config = { loadCosmeticFilters: true, enableMutationObserver: true, guessRequestTypeFromUrl: true };
+    const text = [...main, ...extra].join('\n');
+    const popupText = popupRules(text);
+    let engine, popups;
+    if (this.build) { // eigener Prozess (main.js), damit Sakura dabei nicht hängt
+      try {
+        const r = await this.build({ text, popupText, resources, config });
+        engine = G.ElectronBlocker.deserialize(r.bin); popups = G.ElectronBlocker.deserialize(r.popupBin);
+      } catch (e) { console.warn('Filterlisten im eigenen Prozess fehlgeschlagen:', e.message); }
+    }
+    if (!engine) {
+      engine = G.ElectronBlocker.parse(text, config);
+      if (resources !== undefined) engine.updateResources(resources, '' + resources.length);
+      popups = G.ElectronBlocker.parse(popupText, { loadCosmeticFilters: false });
+    }
+    this.engine = engine; this.popupEngine = popups;
+    try { fs.writeFileSync(file, Buffer.from(engine.serialize())); fs.writeFileSync(file + '.popups', Buffer.from(popups.serialize())); } catch {}
+    return engine;
+  }
+
+  /** Seite auf der Ausnahmeliste? */
+  allowed(pageUrl) {
+    try { return (this.store.prefs().adblockAllow || []).includes(new URL(pageUrl).hostname.replace(/^www\./, '')); } catch { return false; }
+  }
+
+  /** Netzwerk-Regeln der Filterlisten: { cancel } oder { redirect } oder null */
+  matchRequest(url, type, sourceUrl) {
+    if (!this.engine) return null;
+    try {
+      const req = ghostery().Request.fromRawDetails({ url, type: type || 'other', sourceUrl: sourceUrl || '' });
+      if (req.type === 'other') req.guessTypeOfRequest();
+      const { match, redirect } = this.engine.match(req);
+      if (redirect) return { redirect: redirect.dataUrl };
+      return match ? { cancel: true } : null;
+    } catch { return null; }
+  }
+
+  /** Werbe-Popup laut Filterlisten ($popup-Regeln)? */
+  isPopupAd(url, opener) {
+    try {
+      const R = ghostery().Request;
+      if (this.popupEngine && this.popupEngine.match(R.fromRawDetails({ url, type: 'other', sourceUrl: opener || '' })).match) return true;
+      // Adressen, die die Listen ganz sperren (z. B. ||werbung.example^), sind auch als Fenster Werbung
+      return !!(this.engine && this.engine.match(R.fromRawDetails({ url, type: 'other', sourceUrl: opener || '' })).match);
+    } catch { return false; }
+  }
+
+  /** Ausblende-Regeln und Skript-Gegenmittel für eine Seite: { styles, scripts } */
+  cosmetics(url, msg) {
+    if (!this.engine || !this.store.prefs().adblock || this.allowed(url)) return null;
+    const { parse } = require('tldts-experimental');
+    const pr = parse(url);
+    const first = msg === undefined;
+    const r = this.engine.getCosmeticsFilters({
+      url, hostname: pr.hostname || '', domain: pr.domain || '',
+      classes: msg && msg.classes, hrefs: msg && msg.hrefs, ids: msg && msg.ids,
+      getBaseRules: first, getInjectionRules: first, getExtendedRules: false, getRulesFromHostname: first, getRulesFromDOM: !first
+    });
+    return r && r.active !== false ? { styles: r.styles || '', scripts: r.scripts || [] } : null;
   }
 
   get size() { return this.base.size + (this.store.prefs().adblockExtended ? this.extended.size : 0); }
@@ -82,14 +184,15 @@ class AdBlocker {
       if (!p.adblock) return cb({});
       let host;
       try { host = new URL(d.url).hostname; } catch { return cb({}); }
-      if (!this.isBlocked(host)) return cb({});
-      const page = getPageUrl(d.webContentsId);
-      if (page) {
-        try {
-          const ph = new URL(page).hostname.replace(/^www\./, '');
-          if ((p.adblockAllow || []).includes(ph)) return cb({});
-        } catch {}
+      let verdict = this.isBlocked(host) ? { cancel: true } : null;
+      // Filterlisten: Herkunft ist die Seite bzw. der Rahmen der Anfrage (z. B. ein eingebetteter Videoplayer)
+      if (!verdict && this.engine && d.webContentsId) {
+        const src = d.referrer || '';
+        if (!/^sakura:/.test(src)) verdict = this.matchRequest(d.url, d.resourceType, src);
       }
+      if (!verdict) return cb({});
+      const page = getPageUrl(d.webContentsId);
+      if (page && (this.allowed(page) || /^sakura:/.test(page))) return cb({});
       if (d.webContentsId) {
         this.counts.set(d.webContentsId, (this.counts.get(d.webContentsId) || 0) + 1);
         let hm = this.hosts.get(d.webContentsId);
@@ -99,7 +202,7 @@ class AdBlocker {
       }
       this.total++;
       if (this.store.data) this.store.data.blockedTotal = this.total;
-      cb({ cancel: true });
+      cb(verdict.redirect ? { redirectURL: verdict.redirect } : { cancel: true });
     });
   }
 
@@ -114,3 +217,4 @@ class AdBlocker {
 }
 
 module.exports = AdBlocker;
+module.exports.popupRules = popupRules;
