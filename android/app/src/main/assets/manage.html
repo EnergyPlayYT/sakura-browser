@@ -201,6 +201,7 @@ function route() {
   let k = (location.hash || '#bookmarks').slice(1);
   // #settings-bar: Einstellungen öffnen und zur Leiste springen (langes Drücken auf einen Knopf unten)
   if (k === 'settings-bar') { k = 'settings'; window.__jumpBar = true; }
+  scrollTo(0, 0); // neuer Bereich beginnt oben (nicht an der Stelle des vorigen)
   main.classList.remove('enter'); void main.offsetWidth; main.classList.add('enter'); // sanft einblenden beim Reiterwechsel
   for (const a of document.querySelectorAll('nav a')) a.classList.toggle('on', a.id === 't-' + k);
   const onTab = document.getElementById('t-' + (k.startsWith('read-') ? 'readlist' : k)) || document.getElementById('t-bookmarks');

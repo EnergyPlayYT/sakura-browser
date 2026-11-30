@@ -725,6 +725,7 @@ function openPanel(kind) {
   $('#panel').hidden = false;
   $('#panel').classList.toggle('wide', kind === 'scripts');
   $('#panel-title').textContent = TITLES[kind];
+  $('#panel-body').scrollTop = 0; // neue Liste immer oben beginnen (nicht an der Stelle der vorigen)
   RENDER()[kind]();
 }
 api.on('downloads-changed', () => { if (panelKind === 'downloads') renderDownloads(); });
