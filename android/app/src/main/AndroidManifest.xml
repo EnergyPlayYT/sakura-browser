@@ -41,6 +41,11 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+        <!-- Live-Benachrichtigungen: prüft gemerkte Kanäle im Hintergrund -->
+        <service
+            android:name=".LiveJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
         <!-- Widget für den Startbildschirm (Suchfeld) -->
         <receiver
             android:name=".SearchWidget"

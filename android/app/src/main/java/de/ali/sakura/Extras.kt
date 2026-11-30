@@ -561,3 +561,75 @@ class AniList(private val store: Store) {
         return true to text
     }
 }
+
+// ================================================================ Twitch-Emotes von 7TV, BTTV und FFZ (wie desktop/lib/emotes.js)
+object Emotes {
+    private val cache = HashMap<String, Pair<Long, JSONObject>>()
+    private fun json(url: String): Any {
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.connectTimeout = 10000; c.readTimeout = 15000; c.setRequestProperty("Accept", "application/json")
+        if (c.responseCode != 200) throw java.io.IOException("HTTP " + c.responseCode)
+        return org.json.JSONTokener(c.inputStream.bufferedReader().use { it.readText() }).nextValue()
+    }
+    private fun seven(e: JSONObject): JSONObject? {
+        val host = e.optJSONObject("data")?.optJSONObject("host") ?: return null
+        val files = host.optJSONArray("files") ?: JSONArray()
+        val names = (0 until files.length()).mapNotNull { files.optJSONObject(it)?.optString("name") }
+        val file = names.firstOrNull { it == "1x.webp" } ?: names.firstOrNull() ?: "1x.webp"
+        return JSONObject().put("url", "https:" + host.optString("url") + "/" + file).put("src", "7tv")
+    }
+    private fun bttv(e: JSONObject) = JSONObject().put("url", "https://cdn.betterttv.net/emote/${e.optString("id")}/1x").put("src", "bttv")
+    private fun ffz(e: JSONObject): JSONObject? {
+        val u = e.optJSONObject("urls")?.let { it.optString("1").ifEmpty { it.optString("2") } }?.takeIf { it.isNotEmpty() } ?: return null
+        return JSONObject().put("url", if (u.startsWith("//")) "https:$u" else u).put("src", "ffz")
+    }
+    private fun cached(key: String, ms: Long, fn: () -> JSONObject): JSONObject = synchronized(cache) {
+        cache[key]?.takeIf { System.currentTimeMillis() - it.first < ms }?.second
+    } ?: (try { fn() } catch (_: Exception) { synchronized(cache) { cache[key]?.second } ?: JSONObject() }).also { synchronized(cache) { cache[key] = System.currentTimeMillis() to it } }
+
+    private fun global(): JSONObject = cached("global", 6 * 3600_000L) {
+        val out = JSONObject()
+        fun add(n: String?, v: JSONObject?) { if (!n.isNullOrEmpty() && v != null && !out.has(n)) out.put(n, v) }
+        try { val a = (json("https://7tv.io/v3/emote-sets/global") as JSONObject).optJSONArray("emotes") ?: JSONArray(); for (i in 0 until a.length()) a.optJSONObject(i)?.let { add(it.optString("name"), seven(it)) } } catch (_: Exception) { }
+        try { val a = json("https://api.betterttv.net/3/cached/emotes/global") as JSONArray; for (i in 0 until a.length()) a.optJSONObject(i)?.let { add(it.optString("code"), bttv(it)) } } catch (_: Exception) { }
+        try {
+            val f = json("https://api.frankerfacez.com/v1/set/global") as JSONObject
+            val sets = f.optJSONObject("sets") ?: JSONObject()
+            val ids = f.optJSONArray("default_sets")?.let { d -> (0 until d.length()).map { d.opt(it).toString() } } ?: sets.keys().asSequence().toList()
+            for (id in ids) sets.optJSONObject(id)?.optJSONArray("emoticons")?.let { em -> for (i in 0 until em.length()) em.optJSONObject(i)?.let { add(it.optString("name"), ffz(it)) } }
+        } catch (_: Exception) { }
+        out
+    }
+
+    private fun channel(login: String): JSONObject {
+        if (!Regex("^[a-z0-9_]{2,25}$").matches(login)) return JSONObject()
+        return cached("ch:$login", 3600_000L) {
+            val out = JSONObject()
+            var id: String? = null
+            try {
+                val f = json("https://api.frankerfacez.com/v1/room/$login") as JSONObject
+                id = f.optJSONObject("room")?.opt("twitch_id")?.toString()
+                f.optJSONObject("sets")?.let { sets -> for (k in sets.keys()) sets.optJSONObject(k)?.optJSONArray("emoticons")?.let { em -> for (i in 0 until em.length()) em.optJSONObject(i)?.let { e -> ffz(e)?.let { v -> if (!out.has(e.optString("name"))) out.put(e.optString("name"), v) } } } }
+            } catch (_: Exception) { }
+            if (id == null) try { id = ((json("https://api.ivr.fi/v2/twitch/user?login=$login") as JSONArray).optJSONObject(0))?.optString("id") } catch (_: Exception) { }
+            if (id != null && Regex("^\\d+$").matches(id)) {
+                val first = JSONObject()
+                try { val em = (json("https://7tv.io/v3/users/twitch/$id") as JSONObject).optJSONObject("emote_set")?.optJSONArray("emotes") ?: JSONArray(); for (i in 0 until em.length()) em.optJSONObject(i)?.let { e -> seven(e)?.let { first.put(e.optString("name"), it) } } } catch (_: Exception) { }
+                try {
+                    val b = json("https://api.betterttv.net/3/cached/users/twitch/$id") as JSONObject
+                    for (key in listOf("channelEmotes", "sharedEmotes")) b.optJSONArray(key)?.let { em -> for (i in 0 until em.length()) em.optJSONObject(i)?.let { e -> if (!first.has(e.optString("code"))) first.put(e.optString("code"), bttv(e)) } }
+                } catch (_: Exception) { }
+                for (k in first.keys()) out.put(k, first.get(k))
+            }
+            out
+        }
+    }
+
+    /** Alles für einen Kanal: Kanal-Emotes gewinnen vor globalen. Im Hintergrund aufrufen. */
+    fun forChannel(login: String): JSONObject {
+        val out = JSONObject(global().toString())
+        val c = channel(login.lowercase(Locale.ROOT))
+        for (k in c.keys()) out.put(k, c.get(k))
+        return out
+    }
+}

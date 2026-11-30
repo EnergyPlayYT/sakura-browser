@@ -755,6 +755,11 @@ async function settings() {
     <label class="sw"><input type="checkbox" id="vd-intro"${p.skipIntro !== false ? ' checked' : ''}><span>Intro und Rückblick überspringen</span></label>
     <label class="sw"><input type="checkbox" id="vd-next"${p.autoNext !== false ? ' checked' : ''}><span>Nächste Folge automatisch starten</span></label>
   </section>
+  <section>
+    <h2>Twitch und YouTube</h2>
+    <label class="sw"><input type="checkbox" id="tw-emotes"${p.twitchEmotes !== false ? ' checked' : ''}><span>Emotes von 7TV, BTTV und FFZ im Twitch-Chat anzeigen</span></label>
+    <div id="live-list"></div>
+  </section>
   <section id="anilist-sec"></section>
   <section id="profiles-sec"></section>
   <section>
@@ -794,6 +799,14 @@ async function settings() {
   $('#engine').onchange = e => api.call('setPrefs', { searchEngine: e.target.value });
   bindAniList();
   bindProfiles();
+  $('#tw-emotes').onchange = e => api.call('setPrefs', { twitchEmotes: e.target.checked });
+  const liveDraw = list => {
+    const T = x => (window.SakuraI18n ? SakuraI18n.t(x) : x);
+    $('#live-list').innerHTML = `<p>Live-Benachrichtigungen: Öffne einen Twitch- oder YouTube-Kanal und wähle im Menü „Bei Live benachrichtigen“.</p>` +
+      (list || []).map(c => `<div class="item" data-key="${esc(c.key)}"><span class="fav">${esc(letter(c.name))}</span><div class="txt"><div>${esc(c.name)}</div><small>${esc(c.kind === 'twitch' ? 'Twitch' : 'YouTube')}${c.live ? ' · ' + esc(T('gerade live')) : ''}</small></div><button class="ib" data-act="del" aria-label="Löschen">✕</button></div>`).join('');
+    $('#live-list').onclick = async e => { const b = e.target.closest('[data-act=del]'); if (b) liveDraw(await api.call('liveRemove', b.closest('.item').dataset.key)); };
+  };
+  api.call('liveList').then(liveDraw);
   // Ruhemodus
   api.call('quietGet').then(q => {
     if (!q) return;

@@ -120,6 +120,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var watches: Watches
     private lateinit var screenTime: ScreenTime
     private lateinit var anilist: AniList
+    private lateinit var live: LiveWatch
     /** Gemeinsam schauen: ein Raum, an den ein Tab gebunden ist */
     private var party: Party? = null
     private var partyTab: Tab? = null
@@ -229,6 +230,8 @@ class MainActivity : ComponentActivity() {
         watches = Watches(store)
         screenTime = ScreenTime(store)
         anilist = AniList(store)
+        live = LiveWatch(store)
+        LiveJob.schedule(this, live.list().length() > 0)
         phish = PhishGuard(filesDir)
         bg.execute { phish.refresh(); flushCookieReports() }
         timeTravel = TimeTravel(java.io.File(Profiles.dir(this), "zeitreise"))
@@ -448,8 +451,8 @@ class MainActivity : ComponentActivity() {
         }
         // Gemeinsam schauen und AniList: das Video der Seite meldet sich (nur Hauptrahmen, nur wenn Sakura das Skript einsetzt)
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
-            WebViewCompat.addWebMessageListener(web, "sakuraPage", setOf("*")) { _, message, _, isMainFrame, _ ->
-                if (isMainFrame) onPageMessage(tab, message.data ?: "")
+            WebViewCompat.addWebMessageListener(web, "sakuraPage", setOf("*")) { _, message, _, isMainFrame, reply ->
+                if (isMainFrame) onPageMessage(tab, message.data ?: "", reply)
             }
         }
         // Passwortmanager: Anmeldeformulare melden sich (Herkunft prüft Android, nicht die Seite)
@@ -989,6 +992,28 @@ class MainActivity : ComponentActivity() {
         I18n.dialog(dlg.apply { show() })
     }
 
+    // ---------- Twitch: Emotes von 7TV/BTTV/FFZ im Chat (assets/twitch.js wie am PC)
+    private val twitchScript: String by lazy { try { assets.open("twitch.js").bufferedReader().use { it.readText() } } catch (_: Exception) { "" } }
+    private fun runTwitch(tab: Tab, view: WebView, url: String) {
+        val host = Uri.parse(url).host ?: return
+        if (!(host == "twitch.tv" || host.endsWith(".twitch.tv")) || twitchScript.isEmpty() || !store.prefs().optBoolean("twitchEmotes", true)) return
+        val shim = """(function(){ if (window.sakuraTwitch || !window.sakuraPage) return; var n = 0, w = {};
+  sakuraPage.addEventListener('message', function(e){ try { var m = JSON.parse(e.data); if (m && w[m.id]) { w[m.id](m.emotes || {}); delete w[m.id]; } } catch (x) {} });
+  window.sakuraTwitch = { emotes: function(login){ return new Promise(function(res){ var id = ++n; w[id] = res; sakuraPage.postMessage(JSON.stringify({ kind: 'emotes', login: login, id: id })); }); } };
+})();"""
+        view.evaluateJavascript("$shim\nwindow.__sakuraTwitchConfig = { emotes: true, points: false };\n$twitchScript", null)
+    }
+
+    // ---------- Live-Benachrichtigungen für Twitch- und YouTube-Kanäle
+    private fun toggleLive(t: Tab) {
+        val ch = LiveWatch.channelFromUrl(realUrl(t)) ?: return
+        if (live.has(ch.optString("key"))) { live.remove(ch.optString("key")); toast(I18n.t("Keine Live-Meldungen mehr für {0}", ch.optString("name"))); LiveJob.schedule(this, live.list().length() > 0); return }
+        if (!live.add(ch)) { toast("Mehr Kanäle gehen nicht."); return }
+        LiveJob.schedule(this, true)
+        toast(I18n.t("Sakura meldet sich, wenn {0} live geht.", ch.optString("name")))
+        bg.execute { live.check({ c -> LiveJob.notifyLive(this, c) }); runOnUiThread { store.save() } }
+    }
+
     // ---------- Webseite als App: Verknüpfung auf dem Startbildschirm (wie „Webseite als App“ am PC)
     private fun pinWebApp(t: Tab) {
         val url = realUrl(t)
@@ -1089,9 +1114,19 @@ class MainActivity : ComponentActivity() {
         if (!tab.isPrivate && anilist.connected && AniList.SITES.containsMatchIn(Uri.parse(url).host ?: "")) view.evaluateJavascript(animePageJs, null)
     }
 
-    private fun onPageMessage(tab: Tab, data: String) {
+    private fun onPageMessage(tab: Tab, data: String, reply: JavaScriptReplyProxy) {
         val m = try { JSONObject(data) } catch (_: Exception) { return }
         when (m.optString("kind")) {
+            "emotes" -> {
+                // Twitch-Emotes für den Kanal der Seite (nur auf twitch.tv)
+                val host = Uri.parse(realUrl(tab)).host ?: ""
+                if (!(host == "twitch.tv" || host.endsWith(".twitch.tv")) || store.prefs().optBoolean("twitchEmotes", true).not()) return
+                val login = m.optString("login").lowercase(); val id = m.optInt("id")
+                bg.execute {
+                    val map = try { Emotes.forChannel(login) } catch (_: Exception) { JSONObject() }
+                    runOnUiThread { try { reply.postMessage(JSONObject().put("id", id).put("emotes", map).toString()) } catch (_: Exception) { } }
+                }
+            }
             "party" -> {
                 val room = party ?: return
                 if (tab !== partyTab) return
@@ -1434,6 +1469,7 @@ class MainActivity : ComponentActivity() {
             runVideoHelper(view, url)
             runUserScripts(view, url)
             runPartyAndAnime(tab, view, url)
+            runTwitch(tab, view, url)
             paintHighlights(tab, view, url)
             applySiteMedia(tab, view, url)
             remindNote(tab, url)
@@ -1698,6 +1734,8 @@ class MainActivity : ComponentActivity() {
                 pool.shutdown(); pool.awaitTermination(90, java.util.concurrent.TimeUnit.SECONDS)
                 runOnUiThread { send(JSONArray(dead.toList())) }
             }
+            "liveList" -> send(live.list())
+            "liveRemove" -> { live.remove(str); LiveJob.schedule(this, live.list().length() > 0); send(live.list()) }
             "anilistInfo" -> send(anilist.info())
             "anilistConnect" -> { newTab(AniList.AUTH_URL); send(true) }
             "anilistLogout" -> { anilist.logout(); send(anilist.info()) }
@@ -2273,6 +2311,7 @@ class MainActivity : ComponentActivity() {
                 items.add("Notiz zur Seite …" to { editNote(t) })
                 if (profilesSupported) items.add("In Konto-Tab öffnen …" to { chooseAccount(realUrl(t)) })
                 items.add("Video schweben lassen" to { startPip(t) })
+                LiveWatch.channelFromUrl(realUrl(t))?.let { ch -> items.add((if (live.has(ch.optString("key"))) "Live-Benachrichtigung aus" else "Bei Live benachrichtigen") to { toggleLive(t) }) }
                 items.add("Ansicht, Video und Ton …" to { showViewSheet(t) })
                 items.add((if (party != null) "Gemeinsam schauen – im Raum" else "Gemeinsam schauen …") to { showParty(t) })
                 items.add((if (watches.has(realUrl(t))) "Preiswecker öffnen" else "Preis beobachten") to { if (watches.has(realUrl(t))) openManage("watches") else watchPage(t) })
