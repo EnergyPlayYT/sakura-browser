@@ -457,6 +457,10 @@ class MainActivity : ComponentActivity() {
             userAgentString = userAgentString.replace("; wv)", ")").replace(Regex("Version/\\d+\\.\\d+ "), "")
         }
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, !isPrivate)
+        // Passkeys (Anmelden ohne Passwort): WebView gibt Anfragen der Seite an Androids Passwort-/Passkey-Dienst weiter
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_AUTHENTICATION)) {
+            try { WebSettingsCompat.setWebAuthenticationSupport(web.settings, WebSettingsCompat.WEB_AUTHENTICATION_SUPPORT_FOR_BROWSER) } catch (_: Exception) { }
+        }
         applyDark(web)
 
         val tab = Tab(++tabCounter, web, isPrivate, opener?.id)
