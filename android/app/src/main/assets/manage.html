@@ -649,6 +649,13 @@ async function settings() {
     </div>
   </section>
   <section>
+    <h2>Ruhemodus</h2>
+    <label class="sw"><input type="checkbox" id="q-on"><span>Ruhemodus</span></label>
+    <p>Zu dieser Zeit zeigt Sakura keine Meldungen (z. B. vom Preiswecker) und nimmt ruhigere, dunklere Farben.</p>
+    <div class="row" style="gap:10px"><label class="f" style="flex:1">Von<input type="time" id="q-from"></label><label class="f" style="flex:1">Bis<input type="time" id="q-to"></label></div>
+    <label class="f">Pausen-Erinnerung<select id="q-pause"><option value="0">Aus</option><option value="30">alle 30 Min.</option><option value="45">alle 45 Min.</option><option value="60">jede Stunde</option><option value="90">alle 90 Min.</option></select></label>
+  </section>
+  <section>
     <h2>Darstellung</h2>
     <label class="f">Sprache<select id="lang" data-no-i18n></select></label>
     <label class="sw"><input type="checkbox" id="dark"${p.siteTheme === 'force' ? ' checked' : ''}><span>Auch Seiten ohne Dunkelmodus dunkel anzeigen</span></label>
@@ -709,6 +716,13 @@ async function settings() {
     <div class="row" style="justify-content:flex-start"><button class="btn danger" id="clr">Verlauf und Cache löschen</button></div>
   </section>`;
   $('#engine').onchange = e => api.call('setPrefs', { searchEngine: e.target.value });
+  // Ruhemodus
+  api.call('quietGet').then(q => {
+    if (!q) return;
+    const c = q.cfg; $('#q-on').checked = c.on; $('#q-from').value = c.from; $('#q-to').value = c.to; $('#q-pause').value = String(c.pause);
+    const save = () => api.call('quietSet', { on: $('#q-on').checked, from: $('#q-from').value, to: $('#q-to').value, pause: Number($('#q-pause').value) });
+    for (const id of ['#q-on', '#q-from', '#q-to', '#q-pause']) $(id).onchange = save;
+  });
   // Sprache der App: „Automatisch“ = Sprache des Handys
   api.call('langGet').then(L => {
     if (!L) return;

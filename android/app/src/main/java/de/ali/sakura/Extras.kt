@@ -456,3 +456,26 @@ object Pwned {
         return 0
     }
 }
+
+// ================================================================ Ruhemodus (wie desktop/lib/quiet.js)
+object Quiet {
+    private fun time(v: String?): String? = if (v != null && Regex("^([01]\\d|2[0-3]):[0-5]\\d$").matches(v)) v else null
+    private fun minutes(hhmm: String) = hhmm.split(':').let { it[0].toInt() * 60 + it[1].toInt() }
+
+    fun normalize(c: JSONObject?): JSONObject {
+        val cfg = c ?: JSONObject()
+        val pause = cfg.optInt("pause", 0).takeIf { it in listOf(0, 30, 45, 60, 90) } ?: 0
+        return JSONObject().put("on", cfg.optBoolean("on", false)).put("from", time(cfg.optString("from")) ?: "22:00")
+            .put("to", time(cfg.optString("to")) ?: "07:00").put("pause", pause)
+    }
+
+    /** Ist gerade Ruhezeit? (auch über Mitternacht) */
+    fun active(c: JSONObject?, now: Long = System.currentTimeMillis()): Boolean {
+        val q = normalize(c)
+        if (!q.optBoolean("on")) return false
+        val cal = Calendar.getInstance().apply { timeInMillis = now }
+        val cur = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+        val a = minutes(q.optString("from")); val b = minutes(q.optString("to"))
+        return if (a == b) true else if (a < b) cur in a until b else cur >= a || cur < b
+    }
+}

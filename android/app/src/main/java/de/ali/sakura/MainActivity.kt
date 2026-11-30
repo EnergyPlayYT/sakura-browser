@@ -209,7 +209,7 @@ class MainActivity : ComponentActivity() {
         watches = Watches(store)
         screenTime = ScreenTime(store)
         phish = PhishGuard(filesDir)
-        bg.execute { phish.refresh() }
+        bg.execute { phish.refresh(); flushCookieReports() }
         timeTravel = TimeTravel(java.io.File(filesDir, "zeitreise"))
         tempMail = TempMail(store)
         vault = PasswordVault(this)
@@ -250,6 +250,7 @@ class MainActivity : ComponentActivity() {
         val now = System.currentTimeMillis()
         val dt = if (stLast == 0L) 0.0 else ((now - stLast) / 1000.0).coerceAtMost(60.0)
         stLast = now
+        pauseTick(dt)
         val t = active ?: return
         if (t.isPrivate || dt <= 0) return
         val u = realUrl(t)
@@ -258,8 +259,22 @@ class MainActivity : ComponentActivity() {
         if (++stTicks % 4 == 0) store.save()
     }
 
+    /** Ruhemodus: nach X Minuten am Stück an eine Pause erinnern (wie am PC) */
+    private var pauseSec = 0.0
+    private var pausedAt = 0L
+    private fun pauseTick(dt: Double) {
+        val mins = Quiet.normalize(store.data.optJSONObject("quiet")).optInt("pause")
+        if (mins == 0) { pauseSec = 0.0; return }
+        pauseSec += dt
+        if (pauseSec >= mins * 60) {
+            pauseSec = 0.0
+            Toast.makeText(this, I18n.t("Du bist seit {0} Minuten am Bildschirm – Zeit für eine kurze Pause. Schau ein paar Sekunden in die Ferne.", mins), Toast.LENGTH_LONG).show()
+        }
+    }
+
     override fun onResume() {
         super.onResume()
+        if (pausedAt > 0 && System.currentTimeMillis() - pausedAt > 5 * 60_000) pauseSec = 0.0 // Pause gemacht
         stLast = System.currentTimeMillis(); stHandler.removeCallbacks(stTick); stHandler.postDelayed(stTick, 15000)
         active?.web?.onResume()
         if (sync.configured) sync.syncNow()
@@ -273,6 +288,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        pausedAt = System.currentTimeMillis()
         screenTimeTick(); stLast = 0L; stHandler.removeCallbacks(stTick)
         super.onPause()
         active?.web?.onPause()
@@ -658,7 +674,45 @@ class MainActivity : ComponentActivity() {
         if (!store.prefs().optBoolean("cookieReject", true) || cookieScript.isEmpty()) return
         val host = hostOf(url) ?: return
         if (host in cookieAllowList()) return
-        view.evaluateJavascript(cookieScript, null)
+        // Gemeldete Seiten: gründlicher ablehnen und den Banner notfalls ausblenden (wie am PC)
+        val top = host.removePrefix("www.")
+        val hard = cookieHard().any { top == it || top.endsWith(".$it") }
+        view.evaluateJavascript((if (hard) "window.__sakuraCookieHard = true;\n" else "") + cookieScript, null)
+    }
+
+    // ---------- Cookie-Banner melden: Seitenname + Version an den Sakura-Server, fließt ins wöchentliche Update ein
+    private fun cookieHard(): List<String> = store.data.optJSONArray("cookieHard")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
+
+    private fun cookieReport(t: Tab) {
+        val host = hostOf(displayUrl(t.url))?.removePrefix("www.")
+        if (host == null || t.isPrivate) { toast("Auf dieser Seite nicht möglich."); return }
+        store.data.put("cookieHard", JSONArray((cookieHard() + host).distinct().takeLast(500)))
+        val q = store.data.optJSONArray("cookieReportQueue")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
+        store.data.put("cookieReportQueue", JSONArray((q + host).distinct().takeLast(100)))
+        store.save()
+        runCookieReject(t.web, realUrl(t)) // gleich noch einmal, jetzt gründlicher
+        bg.execute {
+            val left = flushCookieReports()
+            runOnUiThread { toast(if (host in left) I18n.t("Gemeldet – wird gesendet, sobald du online bist.") else I18n.t("Danke! {0} ist gemeldet und wird mit dem nächsten Update verbessert.", host)) }
+        }
+    }
+
+    /** Warteschlange senden (im Hintergrund) – Ergebnis: was noch nicht gesendet werden konnte */
+    private fun flushCookieReports(): List<String> {
+        val q = store.data.optJSONArray("cookieReportQueue")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: return emptyList()
+        if (q.isEmpty()) return emptyList()
+        val left = ArrayList<String>()
+        for (host in q) {
+            try {
+                val c = java.net.URL("https://sakura-sync.netlify.app/api/report").openConnection() as java.net.HttpURLConnection
+                c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 15000; c.readTimeout = 15000
+                c.setRequestProperty("Content-Type", "application/json")
+                c.outputStream.use { it.write(JSONObject().put("kind", "cookie").put("host", host).put("v", BuildConfig.VERSION_NAME).toString().toByteArray()) }
+                if (c.responseCode >= 500) left.add(host) // 4xx: Meldung ungültig, nicht wiederholen
+            } catch (_: Exception) { left.add(host) }
+        }
+        runOnUiThread { store.data.put("cookieReportQueue", JSONArray(left)); store.save() }
+        return left
     }
 
     // ---------- YouTube: Werbung und Sponsoren überspringen, Qualität (assets/youtube.js + youtube.css, wie am PC)
@@ -1046,6 +1100,9 @@ class MainActivity : ComponentActivity() {
         val str = (arg as? String) ?: ""
         when (msg.optString("cmd")) {
             "platform" -> send("android")
+            "quietGet" -> send(JSONObject().put("cfg", Quiet.normalize(store.data.optJSONObject("quiet"))).put("now", Quiet.active(store.data.optJSONObject("quiet"))))
+            "quietSet" -> { store.data.put("quiet", Quiet.normalize(obj)); store.save(); refreshStartPages()
+                send(JSONObject().put("cfg", Quiet.normalize(store.data.optJSONObject("quiet"))).put("now", Quiet.active(store.data.optJSONObject("quiet")))) }
             "screenTime" -> send(screenTime.summary())
             "screenTimeClear" -> { screenTime.clear(); send(true) }
             "screenTimeOff" -> { screenTime.off = arg == true; send(true) }
@@ -1088,7 +1145,7 @@ class MainActivity : ComponentActivity() {
             "prefs" -> {
                 val p = JSONObject(store.prefs().toString())
                 p.put("engines", JSONArray(SyncModel.ENGINES.keys.toList())).put("blocklistSize", blocker.size)
-                    .put("privateProfiles", profilesSupported)
+                    .put("privateProfiles", profilesSupported).put("quietNight", Quiet.active(store.data.optJSONObject("quiet")))
                 send(p)
             }
             "setPrefs" -> {
@@ -1523,6 +1580,7 @@ class MainActivity : ComponentActivity() {
 
     private fun notifyWatch(w: JSONObject, text: String) {
         val title = w.optString("title")
+        if (Quiet.active(store.data.optJSONObject("quiet"))) return // Ruhemodus: steht trotzdem im Preiswecker
         try {
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
             if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(android.app.NotificationChannel("preiswecker", "Preiswecker", android.app.NotificationManager.IMPORTANCE_DEFAULT))
@@ -1575,11 +1633,17 @@ class MainActivity : ComponentActivity() {
         // Ausnahme für Cookie-Banner auf dieser Seite
         if (host != null && store.prefs().optBoolean("cookieReject", true)) {
             val ckAllowed = host in cookieAllowList()
-            b.setNeutralButton(if (ckAllowed) "Cookie-Banner wieder ablehnen" else "Cookie-Banner hier zeigen") { _, _ ->
-                val set = cookieAllowList().toMutableSet()
-                if (ckAllowed) set.remove(host) else set.add(host)
-                store.setPrefs(JSONObject().put("cookieAllow", JSONArray(set.toList())))
-                t.web.reload()
+            b.setNeutralButton("Cookie-Banner …") { _, _ ->
+                val labels = mutableListOf<String>()
+                if (!ckAllowed && !t.isPrivate) labels.add(I18n.t(if (host.removePrefix("www.") in cookieHard()) "Gemeldet – wird beim nächsten Update nachgebessert" else "Banner nicht weggegangen? Seite melden"))
+                labels.add(I18n.t(if (ckAllowed) "Cookie-Banner wieder ablehnen" else "Cookie-Banner hier zeigen"))
+                I18n.dialog(AlertDialog.Builder(this).setTitle("Cookie-Banner").setItems(labels.toTypedArray()) { _, i ->
+                    if (labels.size == 2 && i == 0) { if (host.removePrefix("www.") !in cookieHard()) cookieReport(t); return@setItems }
+                    val set = cookieAllowList().toMutableSet()
+                    if (ckAllowed) set.remove(host) else set.add(host)
+                    store.setPrefs(JSONObject().put("cookieAllow", JSONArray(set.toList())))
+                    t.web.reload()
+                }.setNegativeButton("Abbrechen", null).show())
             }
         }
         I18n.dialog(b.show())
