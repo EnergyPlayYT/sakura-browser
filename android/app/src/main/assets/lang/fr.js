@@ -217,6 +217,7 @@
 "Code löschen:": "Supprimer le code :",
 "Code scannen": "Scanner le code",
 "Code teilen": "Partager le code",
+"Controller verbunden – linker Stick: Zeiger, A: klicken, B: zurück, rechter Stick: scrollen, LB/RB: Tabs.": "Manette connectée – stick gauche : pointeur, A : clic, B : retour, stick droit : défiler, LB/RB : onglets.",
 "Cookie-Banner": "Bannières cookies",
 "Cookie-Banner auf dieser Seite ablehnen": "Refuser les bannières cookies sur ce site",
 "Cookie-Banner automatisch ablehnen": "Refuser automatiquement les bannières cookies",

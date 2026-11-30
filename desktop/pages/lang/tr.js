@@ -217,6 +217,7 @@
 "Code löschen:": "Kodu sil:",
 "Code scannen": "Kodu tara",
 "Code teilen": "Kodu paylaş",
+"Controller verbunden – linker Stick: Zeiger, A: klicken, B: zurück, rechter Stick: scrollen, LB/RB: Tabs.": "Kumanda bağlandı – sol çubuk: imleç, A: tıkla, B: geri, sağ çubuk: kaydır, LB/RB: sekmeler.",
 "Cookie-Banner": "Çerez bildirimleri",
 "Cookie-Banner auf dieser Seite ablehnen": "Bu sitede çerez bildirimlerini reddet",
 "Cookie-Banner automatisch ablehnen": "Çerez bildirimlerini otomatik reddet",

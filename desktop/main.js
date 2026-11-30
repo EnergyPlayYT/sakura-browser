@@ -4123,6 +4123,35 @@ app.whenReady().then(async () => {
     const c = vault.totpCode(String(id), e.senderFrame ? e.senderFrame.url : '');
     return c ? c.code : null;
   });
+  // Controller (preload-page.js): Zeiger-Klick, Scrollen, Tabs – nur im aktiven Tab eines Fensters im Vordergrund
+  let padHello = false;
+  ipcMain.on('pad', (e, m) => {
+    const f = tabOfSender(e.sender);
+    if (!f || !m || typeof m.act !== 'string' || f.w.active !== f.t || f.w.win.isDestroyed() || !f.w.win.isFocused()) return;
+    const w = f.w, wc = f.t.view.webContents;
+    const x = Math.round(Number(m.x) || 0), y = Math.round(Number(m.y) || 0);
+    switch (m.act) {
+      case 'hello':
+        if (!padHello) { padHello = true; w.ui.webContents.send('toast', 'Controller verbunden – linker Stick: Zeiger, A: klicken, B: zurück, rechter Stick: scrollen, LB/RB: Tabs.'); }
+        break;
+      case 'click':
+        f.t.lastInput = Date.now();
+        wc.sendInputEvent({ type: 'mouseMove', x, y });
+        wc.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 });
+        wc.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1 });
+        break;
+      case 'wheel':
+        wc.sendInputEvent({ type: 'mouseWheel', x, y, deltaX: -Math.max(-200, Math.min(200, Number(m.dx) || 0)), deltaY: -Math.max(-200, Math.min(200, Number(m.dy) || 0)) });
+        break;
+      case 'back': if (wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack(); break;
+      case 'reload': wc.reload(); break;
+      case 'address': w.ui.webContents.focus(); w.ui.webContents.send('focus-address'); break;
+      case 'tab': w.cycle(m.dir < 0 ? -1 : 1); break;
+      case 'zoom': w.zoom(m.dir < 0 ? -.5 : .5); break;
+      case 'newtab': w.newTab(NEWTAB); break;
+      case 'menu': w.ui.webContents.send('open-menu'); break;
+    }
+  });
   ipcMain.handle('pw-gen-ok', e => store.prefs().passwordManager !== false && !!tabOfSender(e.sender));
   ipcMain.handle('pw-fill', (e, id) => {
     const f = tabOfSender(e.sender);

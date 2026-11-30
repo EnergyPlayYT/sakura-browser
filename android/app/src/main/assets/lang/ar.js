@@ -217,6 +217,7 @@
 "Code löschen:": "حذف الرمز:",
 "Code scannen": "مسح الرمز",
 "Code teilen": "مشاركة الرمز",
+"Controller verbunden – linker Stick: Zeiger, A: klicken, B: zurück, rechter Stick: scrollen, LB/RB: Tabs.": "تم توصيل وحدة التحكم – العصا اليسرى: المؤشر، A: نقر، B: رجوع، العصا اليمنى: تمرير، LB/RB: علامات التبويب.",
 "Cookie-Banner": "لافتات ملفات تعريف الارتباط",
 "Cookie-Banner auf dieser Seite ablehnen": "رفض لافتات ملفات تعريف الارتباط في هذا الموقع",
 "Cookie-Banner automatisch ablehnen": "رفض لافتات ملفات تعريف الارتباط تلقائيًا",

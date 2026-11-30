@@ -578,6 +578,7 @@ $('#menu').addEventListener('click', e => {
   api.call(b.dataset.cmd);
 });
 api.on('open-panel', kind => openPanel(kind));
+api.on('open-menu', () => { if (overlay !== 'menu') $('#menu-btn').click(); }); // Controller: Start-Knopf
 
 // Werbeblocker
 $('#shield-report').onclick = async () => {

@@ -217,6 +217,7 @@
 "Code löschen:": "删除代码：",
 "Code scannen": "扫描代码",
 "Code teilen": "分享代码",
+"Controller verbunden – linker Stick: Zeiger, A: klicken, B: zurück, rechter Stick: scrollen, LB/RB: Tabs.": "手柄已连接——左摇杆：指针，A：点击，B：返回，右摇杆：滚动，LB/RB：切换标签页。",
 "Cookie-Banner": "Cookie 横幅",
 "Cookie-Banner auf dieser Seite ablehnen": "在此网站拒绝 Cookie 横幅",
 "Cookie-Banner automatisch ablehnen": "自动拒绝 Cookie 横幅",

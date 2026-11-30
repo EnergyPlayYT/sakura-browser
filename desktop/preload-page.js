@@ -366,6 +366,81 @@ if (/^https?:$/.test(location.protocol) && /(^|\.)(crunchyroll\.com|aniworld\.to
   }, true);
 }
 
+// Controller (Xbox, PlayStation …): läuft hier im geschützten Bereich, nicht in der Seite – eine Webseite kann so keine Klicks vortäuschen.
+// Linker Stick / Steuerkreuz: Zeiger · A: klicken · B: zurück · X: neu laden · Y: Adressleiste · rechter Stick: scrollen
+// LB/RB: Tab wechseln · LT/RT: verkleinern/vergrößern · Start: Menü · View: neuer Tab
+if (window.top === window && /^(https?|sakura):$/.test(location.protocol)) (function () {
+  const zoom = () => { try { return require('electron').webFrame.getZoomFactor(); } catch (e) { return 1; } };
+  const send = m => { const z = zoom(); ipcRenderer.send('pad', { act: m.act, x: (m.x || 0) * z, y: (m.y || 0) * z, dx: m.dx || 0, dy: m.dy || 0, dir: m.dir || 0 }); };
+  let x = innerWidth / 2, y = innerHeight / 2, running = false, prev = [], lastMove = 0, shown = false, el = null, hinted = false;
+  const DEAD = 0.18;
+
+  function cursor() {
+    if (el && el.isConnected) return el;
+    el = document.createElement('div');
+    const sr = el.attachShadow({ mode: 'closed' });
+    const st = document.createElement('style');
+    st.textContent = `.c{position:fixed;left:0;top:0;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;pointer-events:none;z-index:2147483647;
+      background:rgba(242,179,197,.35);box-shadow:0 0 0 2px #F2B3C5,0 0 0 4px rgba(28,26,51,.6),0 4px 14px rgba(0,0,0,.4);transition:transform .12s,opacity .3s}
+      .c.press{transform:scale(.75)} .c.hide{opacity:0}`;
+    const c = document.createElement('div'); c.className = 'c hide';
+    sr.append(st, c);
+    el.__dot = c;
+    document.documentElement.appendChild(el);
+    return el;
+  }
+  function draw() {
+    const d = cursor().__dot;
+    d.style.left = x + 'px'; d.style.top = y + 'px';
+    d.classList.toggle('hide', !shown);
+  }
+  const pressed = (pad, i) => !!(pad.buttons[i] && pad.buttons[i].pressed);
+
+  function frame() {
+    running = false;
+    if (document.hidden) return;
+    const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
+    const pad = pads[0];
+    if (!pad) return;
+    const now = performance.now();
+    const ax = v => Math.abs(v) < DEAD ? 0 : (v - Math.sign(v) * DEAD) / (1 - DEAD);
+    let dx = ax(pad.axes[0] || 0), dy = ax(pad.axes[1] || 0);
+    if (pressed(pad, 14)) dx = -0.6; if (pressed(pad, 15)) dx = 0.6;
+    if (pressed(pad, 12)) dy = -0.6; if (pressed(pad, 13)) dy = 0.6;
+    if (dx || dy) {
+      const speed = 14 * Math.max(Math.abs(dx), Math.abs(dy)) ** 1.6 + 2;
+      const len = Math.hypot(dx, dy) || 1;
+      x = Math.max(0, Math.min(innerWidth - 1, x + dx / len * speed));
+      y = Math.max(0, Math.min(innerHeight - 1, y + dy / len * speed));
+      shown = true; lastMove = now;
+      if (!hinted) { hinted = true; send({ act: 'hello' }); }
+    }
+    const sx = ax(pad.axes[2] || 0), sy = ax(pad.axes[3] || 0);
+    if (sx || sy) send({ act: 'wheel', x, y, dx: sx * 28, dy: sy * 40 });
+    const edge = i => pressed(pad, i) && !prev[i];
+    if (edge(0)) { shown = true; lastMove = now; cursor().__dot.classList.add('press'); send({ act: 'click', x, y }); setTimeout(() => cursor().__dot.classList.remove('press'), 140); }
+    if (edge(1)) send({ act: 'back' });
+    if (edge(2)) send({ act: 'reload' });
+    if (edge(3)) send({ act: 'address' });
+    if (edge(4)) send({ act: 'tab', dir: -1 });
+    if (edge(5)) send({ act: 'tab', dir: 1 });
+    if (edge(6)) send({ act: 'zoom', dir: -1 });
+    if (edge(7)) send({ act: 'zoom', dir: 1 });
+    if (edge(8)) send({ act: 'newtab' });
+    if (edge(9)) send({ act: 'menu' });
+    prev = pad.buttons.map(b => b.pressed);
+    if (shown && now - lastMove > 6000) shown = false; // nach 6 s ohne Bewegung ausblenden
+    draw();
+    loop();
+  }
+  function loop() { if (!running) { running = true; requestAnimationFrame(frame); } }
+  addEventListener('gamepadconnected', loop);
+  addEventListener('focus', loop);
+  document.addEventListener('visibilitychange', loop);
+  // Schon verbunden, bevor die Seite geladen war?
+  setTimeout(() => { try { if ([...navigator.getGamepads()].some(Boolean)) loop(); } catch (e) {} }, 500);
+})()
+
 // Chrome Web Store: „Zu Chrome hinzufügen“ wird zu „Zu Sakura hinzufügen“
 if (location.hostname === 'chromewebstore.google.com') {
   const ID_RE = /\/detail\/(?:[^/?#]+\/)?([a-p]{32})(?:[/?#]|$)/;

@@ -217,6 +217,7 @@
 "Code löschen:": "Удалить код:",
 "Code scannen": "Сканировать код",
 "Code teilen": "Поделиться кодом",
+"Controller verbunden – linker Stick: Zeiger, A: klicken, B: zurück, rechter Stick: scrollen, LB/RB: Tabs.": "Контроллер подключён — левый стик: указатель, A: щелчок, B: назад, правый стик: прокрутка, LB/RB: вкладки.",
 "Cookie-Banner": "Cookie-баннеры",
 "Cookie-Banner auf dieser Seite ablehnen": "Отклонять cookie-баннеры на этом сайте",
 "Cookie-Banner automatisch ablehnen": "Автоматически отклонять cookie-баннеры",

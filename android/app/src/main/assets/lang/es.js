@@ -217,6 +217,7 @@
 "Code löschen:": "Borrar código:",
 "Code scannen": "Escanear código",
 "Code teilen": "Compartir código",
+"Controller verbunden – linker Stick: Zeiger, A: klicken, B: zurück, rechter Stick: scrollen, LB/RB: Tabs.": "Mando conectado: stick izquierdo: puntero, A: clic, B: atrás, stick derecho: desplazar, LB/RB: pestañas.",
 "Cookie-Banner": "Avisos de cookies",
 "Cookie-Banner auf dieser Seite ablehnen": "Rechazar avisos de cookies en este sitio",
 "Cookie-Banner automatisch ablehnen": "Rechazar avisos de cookies automáticamente",

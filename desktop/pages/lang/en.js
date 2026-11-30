@@ -217,6 +217,7 @@
 "Code löschen:": "Delete code:",
 "Code scannen": "Scan code",
 "Code teilen": "Share code",
+"Controller verbunden – linker Stick: Zeiger, A: klicken, B: zurück, rechter Stick: scrollen, LB/RB: Tabs.": "Controller connected – left stick: pointer, A: click, B: back, right stick: scroll, LB/RB: tabs.",
 "Cookie-Banner": "Cookie banners",
 "Cookie-Banner auf dieser Seite ablehnen": "Reject cookie banners on this site",
 "Cookie-Banner automatisch ablehnen": "Reject cookie banners automatically",
