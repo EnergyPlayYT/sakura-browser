@@ -730,18 +730,18 @@ function bindSync() {
 }
 
 // ------------------------------------------------------------ Aufbau: Kategorien und Suche
+// Kategorien in vier kleinen Gruppen (leichter zu überblicken als eine lange Liste)
 const CATS = [
-  ['sync', 'Synchronisation', ['Synchronisation']],
-  ['start', 'Startseite', ['Startseite']],
-  ['search', 'Suche', ['Suche']],
+  ['start', 'Startseite und Suche', ['Startseite', 'Suche'], 'Grundlagen'],
   ['look', 'Erscheinungsbild', ['Design', 'Darstellung und Start']],
-  ['privacy', 'Datenschutz & Sicherheit', ['Werbeblocker', 'Cookie-Banner', 'Popups', 'Streamer-Modus', 'Daten']],
-  ['passwords', 'Passwörter', ['Passwörter']],
-  ['tabs', 'Tabs und Surfen', ['Konto-Tabs', 'Seitenüberwachung', 'Fokus-Modus', 'Web-Apps']],
+  ['sync', 'Synchronisation', ['Synchronisation']],
+  ['privacy', 'Datenschutz & Sicherheit', ['Werbeblocker', 'Cookie-Banner', 'Popups', 'Streamer-Modus', 'Daten', 'Fernsteuerung'], 'Schutz'],
+  ['passwords', 'Passwörter und PIN', ['Passwörter', 'PIN-Sperre']],
+  ['tabs', 'Tabs und Surfen', ['Konto-Tabs', 'Seitenüberwachung', 'Fokus-Modus', 'Web-Apps'], 'Surfen und Medien'],
   ['video', 'Videos und YouTube', ['YouTube', 'Videos und Serien']],
   ['twitch', 'Twitch und Steam', ['Twitch', 'Multistream', 'Steam', 'Discord-Anzeige', 'AniList']],
   ['perf', 'Leistung und Gaming', ['Leistung']],
-  ['import', 'Daten importieren', ['Daten importieren']],
+  ['import', 'Daten importieren', ['Daten importieren'], 'Sakura'],
   ['about', 'Über Sakura', ['Über Sakura']]
 ];
 const ICONS = {
@@ -761,7 +761,8 @@ const ICONS = {
 
 let current = 'sync';
 function buildNav() {
-  $('#nav').innerHTML = CATS.map(([id, label]) => `<a href="#${id}" data-cat="${id}"><svg viewBox="0 0 24 24">${ICONS[id]}</svg><span>${esc(label)}</span></a>`).join('');
+  $('#nav').innerHTML = CATS.map(([id, label, , group]) => (group ? `<small class="nav-h">${esc(group)}</small>` : '') +
+    `<a href="#${id}" data-cat="${id}"><svg viewBox="0 0 24 24">${ICONS[id]}</svg><span>${esc(label)}</span></a>`).join('');
 }
 function tagSections() {
   for (const sec of document.querySelectorAll('#content section.set')) {
@@ -771,12 +772,17 @@ function tagSections() {
     const tr = t => (window.SakuraI18n ? SakuraI18n.t(t) : t);
     const cat = CATS.find(c => c[2].some(t => t === title || tr(t) === title));
     sec.dataset.cat = cat ? cat[0] : 'privacy';
+    sec.dataset.ord = cat ? Math.max(0, cat[2].findIndex(t => t === title || tr(t) === title)) : 99;
   }
+  // Innerhalb einer Kategorie die Reihenfolge aus CATS (Wichtiges zuerst)
+  for (const sec of [...document.querySelectorAll('#content section.set')].sort((a, b) => a.dataset.ord - b.dataset.ord)) sec.parentNode.appendChild(sec);
 }
 function showCat(id) {
   if (id === 'focus') { showCat('tabs'); setTimeout(() => { const s = $('#focus-sec'); if (s) s.scrollIntoView({ block: 'start' }); }, 120); return; }
   if (id === 'remote') { showCat('privacy'); setTimeout(() => { const s = $('#remote-sec'); if (s) s.scrollIntoView({ block: 'start' }); }, 120); return; }
-  if (!CATS.some(c => c[0] === id)) id = 'sync';
+  if (id === 'search') id = 'start'; // alte Links
+  if (id === 'pin') id = 'passwords';
+  if (!CATS.some(c => c[0] === id)) id = 'start';
   current = id;
   $('#q').value = '';
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.cat === id));
@@ -814,7 +820,7 @@ async function render() {
   $('#about-open').onclick = () => openPanel('about');
   bindUpdate(info);
   tagSections();
-  showCat(location.hash.slice(1) || 'sync');
+  showCat(location.hash.slice(1) || 'start');
 }
 
 buildNav();
