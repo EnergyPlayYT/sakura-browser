@@ -406,8 +406,18 @@ class MainActivity : ComponentActivity() {
             } else false
         }
         address.setOnFocusChangeListener { _, has ->
-            if (!has) active?.let { address.setText(displayUrl(it.url)) }
+            if (!has) { hideSuggest(); active?.let { address.setText(displayUrl(it.url)) } }
         }
+        // Vorschläge beim Tippen: Suchmaschine, Lesezeichen, Verlauf (wie am PC)
+        address.addTextChangedListener(object : android.text.TextWatcher {
+            override fun afterTextChanged(e: android.text.Editable?) {
+                suggestHandler.removeCallbacks(suggestRun)
+                if (!address.hasFocus() || e.isNullOrBlank()) { hideSuggest(); return }
+                suggestHandler.postDelayed(suggestRun, 120)
+            }
+            override fun beforeTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
+            override fun onTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
+        })
         btnStar.setOnClickListener {
             val t = active ?: return@setOnClickListener
             val u = realUrl(t)
@@ -756,6 +766,7 @@ class MainActivity : ComponentActivity() {
 
     private fun navigate(input: String) {
         val url = SyncModel.toUrl(input, store.prefs().optString("searchEngine")) ?: return
+        hideSuggest()
         address.clearFocus()
         hideKeyboard()
         active?.web?.loadUrl(url)
@@ -1650,6 +1661,116 @@ class MainActivity : ComponentActivity() {
         (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(address.windowToken, 0)
     }
 
+    // ---------- Vorschläge unter (bzw. über) der Adressleiste
+    private class Suggestion(val text: String, val url: String?, val kind: String) // kind: typed | search | bookmark | history
+    private var suggestPopup: PopupWindow? = null
+    private var suggestSeq = 0
+    private val suggestHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val suggestIo = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val suggestRun = Runnable { updateSuggest() }
+
+    private fun hideSuggest() { suggestSeq++; suggestPopup?.dismiss(); suggestPopup = null }
+
+    private fun localSuggest(q: String): List<Suggestion> {
+        val ql = q.trim().lowercase()
+        val out = ArrayList<Suggestion>(); val seen = HashSet<String>()
+        val bm = store.bookmarks()
+        for (i in 0 until bm.length()) {
+            val b = bm.optJSONObject(i) ?: continue
+            val u = b.optString("url"); val t = b.optString("title")
+            if (u.isEmpty() || !(t.lowercase().contains(ql) || u.lowercase().contains(ql)) || !seen.add(u)) continue
+            out.add(Suggestion(t.ifEmpty { u }, u, "bookmark")); if (out.size >= 2) break
+        }
+        val h = store.history(ql, 30)
+        for (i in 0 until h.length()) {
+            if (out.size >= 4) break
+            val x = h.optJSONObject(i) ?: continue
+            val u = x.optString("url")
+            if (u.isEmpty() || !seen.add(u)) continue
+            out.add(Suggestion(x.optString("title").ifEmpty { u }, u, "history"))
+        }
+        return out
+    }
+
+    private fun updateSuggest() {
+        val q = address.text.toString()
+        if (!address.hasFocus() || q.isBlank()) { hideSuggest(); return }
+        val seq = ++suggestSeq
+        val local = localSuggest(q)
+        showSuggest(listOf(Suggestion(q.trim(), null, "typed")) + local)
+        val t = active
+        if (store.prefs().optBoolean("searchSuggest", true) && t != null && !t.isPrivate) {
+            val engine = store.prefs().optString("searchEngine", "google")
+            val lang = store.data.optString("language").ifEmpty { java.util.Locale.getDefault().language }
+            suggestIo.execute {
+                val words = SearchSuggest.fetch(engine, q, lang)
+                if (words.isEmpty()) return@execute
+                runOnUiThread {
+                    if (seq != suggestSeq || address.text.toString() != q || !address.hasFocus()) return@runOnUiThread
+                    showSuggest(listOf(Suggestion(q.trim(), null, "typed")) + words.take(5).map { Suggestion(it, null, "search") } + local)
+                }
+            }
+        }
+    }
+
+    private fun showSuggest(items: List<Suggestion>) {
+        val anchor = findViewById<View>(R.id.addressBox)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.popup_bg)
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+        }
+        for (s in items) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                setBackgroundResource(R.drawable.ripple)
+                setPadding(dp(10), dp(9), dp(4), dp(9))
+            }
+            row.addView(ImageView(this).apply {
+                setImageResource(when (s.kind) { "bookmark" -> R.drawable.ic_star; "history" -> R.drawable.ic_history; else -> R.drawable.ic_search })
+                alpha = 0.75f
+            }, LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(12) })
+            val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            texts.addView(TextView(this).apply {
+                text = s.text; tag = I18n.RAW
+                setTextColor(getColor(R.color.washi)); textSize = 15f; maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+            if (s.url != null) texts.addView(TextView(this).apply {
+                text = displayUrl(s.url).removePrefix("https://").removePrefix("www."); tag = I18n.RAW
+                setTextColor(getColor(R.color.usuzumi)); textSize = 12f; maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+            row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
+            // Pfeil: Vorschlag ins Feld übernehmen und weiter tippen
+            if (s.kind == "search" || s.kind == "typed") row.addView(ImageButton(this).apply {
+                setImageResource(R.drawable.ic_up); rotation = -45f; alpha = 0.6f
+                setBackgroundResource(R.drawable.ripple)
+                contentDescription = I18n.t("Übernehmen")
+                setOnClickListener { address.setText(s.text + if (s.kind == "search") " " else ""); address.setSelection(address.text.length) }
+            }, LinearLayout.LayoutParams(dp(40), dp(40)))
+            row.setOnClickListener { navigate(s.url ?: s.text) }
+            box.addView(row, LinearLayout.LayoutParams(-1, -2))
+        }
+        val width = anchor.width.takeIf { it > 0 } ?: (resources.displayMetrics.widthPixels - dp(24))
+        val bottom = barConfig().optBoolean("addressBottom", false)
+        box.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+        val old = suggestPopup
+        if (old != null && old.isShowing) {
+            old.contentView = box
+            old.update(anchor, 0, if (bottom) -(anchor.height + box.measuredHeight + dp(6)) else dp(6), width, box.measuredHeight)
+            return
+        }
+        val pw = PopupWindow(box, width, ViewGroup.LayoutParams.WRAP_CONTENT, false).apply {
+            isOutsideTouchable = true
+            inputMethodMode = PopupWindow.INPUT_METHOD_NEEDED
+            elevation = dp(8).toFloat()
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        }
+        suggestPopup = pw
+        try { pw.showAsDropDown(anchor, 0, if (bottom) -(anchor.height + box.measuredHeight + dp(6)) else dp(6)) } catch (_: Exception) { suggestPopup = null }
+    }
+
     // ================================================================ Seiten-Client
     private inner class PageClient(val tab: Tab) : WebViewClient() {
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
@@ -2094,6 +2215,15 @@ class MainActivity : ComponentActivity() {
             "navigate" -> {
                 SyncModel.toUrl(str, store.prefs().optString("searchEngine"))?.let { tab.web.loadUrl(it) }
                 send(null)
+            }
+            // Startseite: Suchfeld in der Mitte gibt an die obere Leiste ab (mit dem schon Getippten)
+            "focusAddress" -> {
+                if (tab === active) {
+                    address.requestFocus()
+                    if (str.isNotEmpty()) { address.setText(str.take(500)); address.setSelection(address.text.length) } else address.selectAll()
+                    (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(address, InputMethodManager.SHOW_IMPLICIT)
+                }
+                send(true)
             }
             "openUrl" -> { if (str.startsWith("http")) tab.web.loadUrl(str); send(null) }
             "openUrlInNewTab" -> { if (str.startsWith("http")) newTab(str, isPrivate = tab.isPrivate); send(null) }

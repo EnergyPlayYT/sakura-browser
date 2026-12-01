@@ -54,6 +54,7 @@ const Quiet = require('./lib/quiet');
 const PartyLib = require('./lib/party');
 const AniListLib = require('./lib/anilist');
 const WebAuthnCore = require('./lib/webauthn-core');
+const SearchSuggest = require('./lib/searchsuggest');
 const WinHello = require('./lib/winhello');
 let winHello, winHelloLast = null; // Windows Hello (lib/winhello.js) und letzte Passkey-Anfrage für die Einstellungen
 let anilist = null;
@@ -3065,6 +3066,17 @@ const uiCommands = {
   },
   devtools: w => w.active && w.active.view.webContents.toggleDevTools(),
   suggest: (w, q) => store.suggest(q),
+  // Suchvorschläge der Suchmaschine (nicht in privaten Fenstern, abschaltbar in den Einstellungen)
+  searchSuggest: async (w, q) => {
+    const p = store.prefs();
+    if (p.searchSuggest === false || w.isPrivate) return [];
+    const url = SearchSuggest.suggestUrl(p.searchEngine, q, store.data.language || app.getLocale());
+    if (!url) return [];
+    try {
+      const r = await net.fetch(url, { signal: AbortSignal.timeout(2000), credentials: 'omit' });
+      return r.ok ? SearchSuggest.parseSuggest(await r.text(), q) : [];
+    } catch { return []; }
+  },
   bookmarks: () => store.bookmarks(),
   // Lesezeichen aufräumen: doppelte und tote Links
   bmCleanScan: async () => {
@@ -3839,6 +3851,13 @@ const pageCommands = {
     if (url) wc.loadURL(url);
   },
   suggest: (wc, q) => store.suggest(q, 6),
+  // Startseite: Suchfeld in der Mitte gibt an die obere Adressleiste ab (mit dem schon Getippten)
+  focusAddress: (wc, text) => {
+    const w = [...windows].find(x => x.tabs.some(t => t.view.webContents === wc));
+    if (!w) return;
+    w.ui.webContents.focus();
+    w.ui.webContents.send('focus-address', String(text || '').slice(0, 500));
+  },
   builtinBackgrounds: () => builtinBackgrounds(),
   isPrivate: wc => [...windows].some(w => w.isPrivate && w.tabs.some(t => t.view.webContents === wc)),
   platform: () => 'desktop',

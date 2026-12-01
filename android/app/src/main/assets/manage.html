@@ -888,6 +888,7 @@ async function settings() {
   <section data-g="basis">
     <h2>Suche</h2>
     <label class="f">Suchmaschine<select id="engine">${p.engines.map(e => `<option value="${e}"${e === p.searchEngine ? ' selected' : ''}>${NAMES[e] || e}</option>`).join('')}</select></label>
+    <label class="sw"><input type="checkbox" id="suggest-on"${p.searchSuggest !== false ? ' checked' : ''}><span>Suchvorschläge beim Tippen in die Adressleiste (nicht in privaten Tabs)</span></label>
   </section>
   <section id="bar-sec" data-g="basis"></section>
   <section id="design" data-g="look">
@@ -976,6 +977,7 @@ async function settings() {
   </section>`;
   groupSettings();
   $('#engine').onchange = e => api.call('setPrefs', { searchEngine: e.target.value });
+  $('#suggest-on').onchange = e => api.call('setPrefs', { searchSuggest: e.target.checked });
   bindAniList();
   bindProfiles();
   bindBar();

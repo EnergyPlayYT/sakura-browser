@@ -474,8 +474,21 @@ async function renderDeals() {
 }
 
 // ---------- Suche
+// Gesucht wird über die obere Leiste (wie bei Chrome): das Feld hier gibt Fokus und schon Getipptes dorthin weiter
 $('#search').addEventListener('submit', e => { e.preventDefault(); const v = $('#q').value.trim(); if (v) api.call('navigate', v); });
-setTimeout(() => $('#q').focus(), 60);
+(q => {
+  let busy = false;
+  const handOff = async () => {
+    if (busy) return;
+    busy = true;
+    const v = q.value;
+    const ok = await api.call('focusAddress', v).then(r => r !== false, () => false);
+    if (ok) { q.value = ''; q.blur(); }
+    busy = false;
+  };
+  q.addEventListener('focus', handOff);
+  q.addEventListener('input', handOff);
+})($('#q'));
 
 // ---------- Kacheln
 let tiles = [];

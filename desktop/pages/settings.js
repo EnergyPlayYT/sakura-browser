@@ -46,6 +46,7 @@ async function renderSettings() {
     <label class="field">Suchmaschine für die Adressleiste
       <select id="engine">${p.engines.map(e => `<option value="${e}"${e === p.searchEngine ? ' selected' : ''}>${ENGINE_NAMES[e] || e}</option>`).join('')}</select>
     </label>
+    <label class="switch"><input type="checkbox" id="suggest-on"${p.searchSuggest !== false ? ' checked' : ''}><span>Suchvorschläge beim Tippen in die Adressleiste (von der Suchmaschine; nicht in privaten Fenstern)</span></label>
   </section>
   <section class="set" id="design-section">
     <h3>Design</h3>
@@ -229,6 +230,7 @@ async function renderSettings() {
   </section>`;
 
   $('#engine').onchange = e => api.call('setPrefs', { searchEngine: e.target.value });
+  $('#suggest-on').onchange = e => api.call('setPrefs', { searchSuggest: e.target.checked });
   // Sprache: Namen in der jeweiligen Sprache; ein Wechsel gilt nach dem Neustart
   api.call('langGet').then(L => {
     const sel = $('#lang');

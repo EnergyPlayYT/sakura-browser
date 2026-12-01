@@ -458,11 +458,16 @@ $('#reload').onclick = () => api.call(S.loading ? 'stop' : 'reload');
 $('#home').onclick = () => api.call('home');
 $('#star').onclick = () => api.call('toggleBookmark');
 
-function focusAddress() {
+function focusAddress(text) {
   const a = $('#address');
-  setTimeout(() => { a.focus(); a.select(); }, 30);
+  setTimeout(() => {
+    a.focus();
+    // Von der Startseite: dort Getipptes in die obere Leiste übernehmen
+    if (typeof text === 'string' && text) { a.value = text.slice(0, 500); a.setSelectionRange(a.value.length, a.value.length); a.dispatchEvent(new Event('input')); }
+    else a.select();
+  }, 30);
 }
-api.on('focus-address', focusAddress);
+api.on('focus-address', text => focusAddress(text));
 
 // Rückfrage im Sakura-Stil statt Windows-confirm – gibt true/false zurück
 function uiConfirm(text, okText = 'OK', danger = false) {
@@ -640,15 +645,24 @@ addr.addEventListener('input', async () => {
   if (!typed.trim()) { hideSuggest(); return; }
   const list = await api.call('suggest', typed);
   if (addr.value !== typed) return;
-  sugg = [{ kind: 'typed', url: typed, title: typed }, ...(list || [])];
+  const local = (list || []).slice(0, 4);
+  sugg = [{ kind: 'typed', url: typed, title: typed }, ...local];
   sel = 0;
   showSuggest();
+  // Suchvorschläge der Suchmaschine kommen kurz danach dazu
+  const asked = typed;
+  const words = await api.call('searchSuggest', asked).catch(() => []);
+  if (addr.value !== asked || overlay !== 'suggest' || !words || !words.length) return;
+  const keep = sel > 0 ? sugg[sel] : null;
+  sugg = [sugg[0], ...words.slice(0, 5).map(w => ({ kind: 'search', url: w, title: w })), ...local];
+  sel = keep ? Math.max(0, sugg.indexOf(keep)) : 0;
+  paintSuggest();
 });
 addr.addEventListener('keydown', e => {
   if (overlay === 'suggest' && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
     e.preventDefault();
     sel = (sel + (e.key === 'ArrowDown' ? 1 : -1) + sugg.length) % sugg.length;
-    addr.value = sugg[sel].kind === 'typed' ? typed : sugg[sel].url;
+    addr.value = sugg[sel].kind === 'typed' ? typed : sugg[sel].kind === 'search' ? sugg[sel].title : sugg[sel].url;
     paintSuggest();
   } else if (e.key === 'Escape') {
     hideSuggest();
@@ -679,9 +693,10 @@ function showSuggest() {
 function paintSuggest() {
   $('#suggest').innerHTML = sugg.map((s, i) => {
     const icon = s.kind === 'bookmark' ? 'star' : s.kind === 'history' ? 'clock' : 'search';
-    const title = s.kind === 'typed' ? esc(s.title) : esc(s.title || s.url);
-    const sub = s.kind === 'typed' ? '' : ` <span class="u">— ${esc(s.url.replace(/^https?:\/\/(www\.)?/, ''))}</span>`;
-    const lead = s.kind === 'typed' ? `<svg><use href="#i-${icon}"/></svg>` : `<span class="sfav">${iconImg(s.url, s.title)}</span>`;
+    const plain = s.kind === 'typed' || s.kind === 'search';
+    const title = plain ? esc(s.title) : esc(s.title || s.url);
+    const sub = plain ? '' : ` <span class="u">— ${esc(s.url.replace(/^https?:\/\/(www\.)?/, ''))}</span>`;
+    const lead = plain ? `<svg><use href="#i-${icon}"/></svg>` : `<span class="sfav">${iconImg(s.url, s.title)}</span>`;
     return `<li role="option" data-i="${i}" class="${s.kind}${i === sel ? ' sel' : ''}">${lead}<span class="t">${title}</span>${sub}${s.kind === 'bookmark' ? '<svg class="bmk"><use href="#i-star"/></svg>' : ''}</li>`;
   }).join('');
 }
@@ -692,7 +707,7 @@ $('#suggest').addEventListener('mousedown', e => {
   const s = sugg[Number(li.dataset.i)];
   hideSuggest();
   addr.blur();
-  api.call('navigate', s.kind === 'typed' ? typed : s.url);
+  api.call('navigate', s.kind === 'typed' ? typed : s.kind === 'search' ? s.title : s.url);
 });
 function hideSuggest() { if (overlay === 'suggest') closeOverlay(); sugg = []; sel = -1; }
 
